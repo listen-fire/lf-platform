@@ -140,7 +140,7 @@
     "@listen-fire/google-drive": "0.12.10",
     "@listen-fire/google-sheets": "0.13.0",
     "@listen-fire/granola": "0.14.0",
-    "@listen-fire/handbook": "0.16.0",
+    "@listen-fire/handbook": "0.16.1",
     "@listen-fire/ask": "workspace:*",
     "@listen-fire/judge-llm": "0.12.9",
     "@listen-fire/lang-0.15": "workspace:*",
