@@ -143,6 +143,15 @@ describe('a current pin is checked by the wasm only', () => {
   });
 });
 
+describe('checkInstalled, on a source the wasm will not read', () => {
+  it('places the refusal where the parser stopped, not at the start of the file', () => {
+    const diagnostics = checkInstalled({ source: `${BARE_MANUAL}\nfunction broken( {{{{\n`, snapshot, pin: LANGUAGE_VERSION });
+    expect(diagnostics).toEqual([
+      expect.objectContaining({ code: 'MOV_PARSE', span: { start: { line: 6, col: 18 }, end: { line: 6, col: 18 } } }),
+    ]);
+  });
+});
+
 describe('routeOf', () => {
   it('reads a legacy id as legacy, the installed line as installed, and refuses any other line', () => {
     expect(routeOf('4')).toEqual({ kind: 'legacy', pin: '4' });

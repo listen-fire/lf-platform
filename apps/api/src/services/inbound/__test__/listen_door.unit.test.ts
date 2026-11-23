@@ -31,6 +31,7 @@ jest.mock('../../lf_store/records_door', () => ({ waitingListens: jest.fn() }));
 
 import { judgeArrivals, WAITING_BEHIND, type JudgeHost, type SavedListen } from '../listen_door';
 import { HostFunctionRefused } from '../plugin_answers';
+import { unfiredHere } from '../../translation_graph/movement/listen_plans';
 
 const corpusPath = join(dirname(require.resolve('engine-contracts/package.json')), 'dist/conformance/listen-arrivals.json');
 const corpus = listenArrivalCasesSchema.parse(JSON.parse(readFileSync(corpusPath, 'utf-8')));
@@ -374,5 +375,50 @@ describe('a base-and-table-narrowed Airtable listen is judged from what the arri
     });
     expect(judged.minted).toEqual([]);
     expect(judged.lines).toEqual([]);
+  });
+});
+
+// 0.16.1's judge answers undecided, where it answered fires, for a listen
+// whose `resolved` hop the arrival does not carry, unless the host says it
+// kept the arrival to the records that hop lists (`scoped`). This host never
+// says so: it subscribes by those records but does not keep each arrival to
+// them, and it refuses such a listen at save instead (`unfiredHere`).
+describe('the judge on a resolved hop the arrival does not carry', () => {
+  const DECIDED_ALONE = new Set(['fires', 'skips', 'undecided']);
+  const savable = corpus.cases.filter((c) => {
+    const plan = corpus.plans[c.plan]?.plan;
+    // A case the judge decides only on its host's answers is the asking door's (above).
+    return plan !== undefined && unfiredHere(plan) === null && c.answers === undefined && DECIDED_ALONE.has(Object.keys(c.verdict)[0] ?? '');
+  });
+
+  it('covers the listens the save keeps, the base-and-table Airtable listen among them', () => {
+    expect(savable.map((c) => c.plan)).toContain('carried');
+    expect(savable.map((c) => c.plan)).toContain('lunch');
+  });
+
+  it.each(savable.map((c) => [c.plan, c.case, c] as const))('%s: %s — fires as the corpus says, with nothing scoped', async (_plan, _case, c) => {
+    const { scoped: _scoped, ...unscoped } = c.arrival as Exclude<Arrival, { gone: true }> & { scoped?: boolean };
+    const plan = corpus.plans[c.plan]!.plan;
+    const judged = await judgeArrivals({
+      listens: [listen({ plan })],
+      delivery: { adapterType: plan.adapter, credentialsId: null },
+      arrivals: [{ ...unscoped, identity: 'c1' } as Exclude<Arrival, { gone: true }>],
+      now: new Date(c.now),
+    });
+    expect(judged.minted).toHaveLength('fires' in c.verdict ? 1 : 0);
+  });
+
+  it('fires neither the cursed sword nor its twin, where 0.16.0 fired both; the save refuses the listen', async () => {
+    const twins = corpus.plans.twins!.plan;
+    const hits = corpus.cases
+      .filter((c) => c.plan === 'twins' && !(c.arrival as { scoped?: boolean }).scoped)
+      .map((c, i) => ({ ...c.arrival, identity: `hit-${i}` }) as Exclude<Arrival, { gone: true }>);
+    expect(hits).toHaveLength(2);
+
+    const judged = await judgeArrivals({ listens: [listen({ plan: twins })], delivery: { adapterType: twins.adapter, credentialsId: null }, arrivals: hits, now: NOW });
+
+    expect(judged.minted).toEqual([]);
+    expect(judged.unjudged.map((u) => u.fact.reason)).toEqual([expect.stringContaining('(`scoped`)'), expect.stringContaining('(`scoped`)')]);
+    expect(unfiredHere(twins)).toContain('`Things`');
   });
 });

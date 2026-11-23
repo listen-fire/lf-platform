@@ -13,6 +13,7 @@ import {
 } from 'movement-lang';
 import { projectStoryFrom, type StoryResult, type StoryValidityStatus } from 'legacy-lang';
 
+import { parseRefusalDiagnostic } from './language_route';
 import { analysisFacts } from './story_analysis_facts';
 
 export function storyFromAnalysis(input: {
@@ -28,11 +29,7 @@ export function storyFromAnalysis(input: {
   } catch (error) {
     if (!(error instanceof RustCheckRefused)) throw error;
     // As `checkInstalled` reports a source the artifact will not read.
-    const diagnostic: Diagnostic = {
-      code: 'MOV_PARSE',
-      message: error.message,
-      span: { start: { line: 1, col: 1 }, end: { line: 1, col: 1 } },
-    };
+    const diagnostic = parseRefusalDiagnostic(error);
     return { result: unreadable([diagnostic]), diagnostics: [diagnostic] };
   }
   // A pin this release does not read is analysed into nothing but its version

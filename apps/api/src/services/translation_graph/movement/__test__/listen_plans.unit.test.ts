@@ -47,6 +47,22 @@ describe('unfiredHere', () => {
     expect(why).toContain('this host cannot judge it');
   });
 
+  it('refuses the second resolved hop on an edge its last edge carries only once, as the judge counts', () => {
+    const twice: ListenPlan = {
+      movement: 'changed',
+      connection: 'crm',
+      adapter: 'airtable',
+      carries: ['Bases'],
+      hops: [
+        hop('Bases', '', 'Base', { judged: 'resolved', taken: byName }),
+        hop('Bases', 'Base', 'Base', { judged: 'resolved', taken: byName }),
+        hop('Changes', 'Base', 'Change', { judged: 'arrival' }),
+      ],
+    };
+    expect(unfiredHere(twice)).toContain('`Bases`');
+    expect(unfiredHere({ ...twice, carries: ['Bases', 'Bases'] })).toBeNull();
+  });
+
   it('does not refuse a listen with no resolved hop', () => {
     const plain: ListenPlan = {
       movement: 'changed',

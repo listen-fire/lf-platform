@@ -756,12 +756,12 @@ describe('projectStoryView', () => {
     expect(result.view.records.map((r) => r.binding)).toEqual(['org']);
   });
 
-  it("a source the artifact will not read is unreadable with its refusal at 1:1, as the check reports it", async () => {
-    const result = await projectStoryView({ ...row, source: 'function m( {{{{', languageVersion: LANGUAGE_VERSION });
+  it('a source the artifact will not read is unreadable with its refusal where the parser stopped, as the check reports it', async () => {
+    const result = await projectStoryView({ ...row, source: '\n\nfunction m( {{{{', languageVersion: LANGUAGE_VERSION });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.problems).toHaveLength(1);
-    expect(result.problems[0]).toMatchObject({ code: 'MOV_PARSE', span: { start: { line: 1, col: 1 } } });
+    expect(result.problems[0]).toMatchObject({ code: 'MOV_PARSE', span: { start: { line: 3, col: 13 } } });
   });
 
   it('a pin from a line the installed language does not read is unreadable with its version problem', async () => {

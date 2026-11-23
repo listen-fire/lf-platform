@@ -72,6 +72,14 @@ function refusalOf(pin: LanguageVersion): Diagnostic {
   return diagnostic;
 }
 
+/** A source the artifact will not read, as a diagnostic at the place the
+ *  parser stopped. A catalog snapshot that does not load is refused at no
+ *  place in the source, so it is put at the file's start. */
+export function parseRefusalDiagnostic(refusal: RustCheckRefused): Diagnostic {
+  const at = refusal.loc ?? { line: 1, col: 1 };
+  return { code: 'MOV_PARSE', message: refusal.message, span: { start: at, end: at } };
+}
+
 /** The compatibility key of the release whose engine this platform carried
  *  until it dropped it: its pins are read by legacy-lang's frozen parser,
  *  whose dialect of the same surface keeps them checkable and upgradable. */
@@ -118,7 +126,7 @@ export function checkInstalled(input: {
     });
   } catch (error) {
     if (!(error instanceof RustCheckRefused)) throw error;
-    return [{ code: 'MOV_PARSE', message: error.message, span: { start: { line: 1, col: 1 }, end: { line: 1, col: 1 } } }];
+    return [parseRefusalDiagnostic(error)];
   }
   if (!fromLegacy) return checked;
   const resolveFile = input.resolveFile ?? resolveFileFromSnapshot(snapshot);

@@ -17,6 +17,11 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+- **Language 0.16.1.** The platform takes listen-fire 0.16.1, a patch of the 0.16 line: every automation that checked and ran on 0.16.0 checks and runs the same, and a new save pins 0.16.1. An automation that relies on 0.16.1's wider narrowing is refused by a release on 0.16.0, so roll back past this release only with that in mind. The language's own entries are in `listen-fire`'s `CHANGELOG.md`.
+- **Logs go to stderr.** The api, the drain and every script now write their log lines to stderr, where they wrote to stdout: the platform logs through the engine's logger, whose default stream moved. Under `LOG_FORMAT=json` Cloud Run and `docker logs` read both streams alike, and the severity comes from each line; a deploy that reads plain text lines and takes stderr as errors should set `LOG_FORMAT=json`. The line each run logged (`movement engine: engine=rust run=… outcome=…`) is no longer logged in production; the run's engine is still recorded on the run.
+- A parse error in an automation is placed at its line and column in the check's answer and the story view, where the installed check put it at the start of the file.
+- A listen whose filtered hop is named twice on one edge, but whose module's arrivals carry that edge once, is refused at save, as the language's listen judge refuses to fire it. No module the platform hosts can write one.
+
 ## [0.16.2] - 2026-11-17
 
 A patch on 0.16.1, with no schema change and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.

@@ -25,11 +25,21 @@ import { keylessInboxListen } from '../adapters/email/listen_keys';
  *  its base and table), the judge fires from the arrival and the host only
  *  lists the hop to subscribe per base (listen_resolve.ts); where it does
  *  not, the host would fire under every member. Over a union, each member's
- *  own `carries`. */
+ *  own `carries`. `carries` names an edge once for each hop on it that it
+ *  carries, so the k-th hop on an edge is carried only when the edge is named
+ *  more than k times: the engine's judge counts the same way, and a hop it
+ *  finds uncarried it answers undecided. */
 export function unfiredHere(plan: ListenPlan): string | null {
-  const unlisted = memberPlans(plan).flatMap((traversal) =>
-    traversal.hops.filter((hop) => hop.judged === 'resolved' && !(traversal.carries ?? []).includes(hop.edge)).map((hop) => `\`${hop.edge}\``),
-  );
+  const unlisted = memberPlans(plan).flatMap((traversal) => {
+    const carries = traversal.carries ?? [];
+    return traversal.hops
+      .filter((hop, at) => {
+        if (hop.judged !== 'resolved') return false;
+        const earlierOnEdge = traversal.hops.slice(0, at).filter((h) => h.edge === hop.edge).length;
+        return carries.filter((edge) => edge === hop.edge).length <= earlierOnEdge;
+      })
+      .map((hop) => `\`${hop.edge}\``);
+  });
   if (unlisted.length === 0) return null;
   return `the listen that fires ${plan.movement} filters ${[...new Set(unlisted)].join(', ')} by a WHERE its module's arrivals do not carry the record for: this host cannot judge it, and would fire under every one. Filter that hop on the landing's fields instead`;
 }
