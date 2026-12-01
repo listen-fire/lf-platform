@@ -3791,6 +3791,19 @@ CREATE TABLE automations.write_ledger (
 CREATE INDEX write_ledger_record_idx ON automations.write_ledger (team_id, adapter, record_type, external_id, at);
 CREATE INDEX write_ledger_at_idx ON automations.write_ledger (team_id, at);
 
+-- run_written_record — the records each run wrote, kept 30 days, for the re-run
+-- confirmation: another run that wrote the same records around the same time.
+CREATE TABLE automations.run_written_record (
+    team_id uuid NOT NULL,
+    run_id text NOT NULL,
+    adapter text NOT NULL,
+    record_type text NOT NULL,
+    external_id text NOT NULL,
+    at timestamptz NOT NULL,
+    PRIMARY KEY (team_id, run_id, adapter, record_type, external_id)
+);
+CREATE INDEX run_written_record_record_idx ON automations.run_written_record (team_id, adapter, record_type, external_id, at);
+
 -- release_seen — each listen-fire release the store was opened under, once,
 -- with when it was first seen: what the records door reports as a release.
 CREATE TABLE automations.release_seen (

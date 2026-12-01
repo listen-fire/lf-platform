@@ -1825,6 +1825,14 @@ export interface RunHistoryPage {
     nextCursor: string | null;
 }
 
+export interface SameRecordsRun {
+    runId: string;
+    automationId: string | null;
+    automationName: string;
+    at: string;
+    sharedRecords: number;
+}
+
 /** One offered option, in the `{ id, label, value }` shape the checklist /
  *  button controls consume. */
 export interface AskViewOption {
@@ -1873,14 +1881,6 @@ export interface LandedWrite {
     target: string;
     action: string;
     externalId: string | null;
-}
-/** Another run that wrote some of the same records around the same time (filled in by the same records warning). */
-export interface SameRecordsRun {
-    runId: string;
-    automationId: string | null;
-    automationName: string;
-    at: string;
-    sharedRecords: number;
 }
 export type RerunPreview = {
     ok: true;

@@ -4,7 +4,7 @@ const base = { status: 'failed', delivery_id: 'd1', adapter_type: 'gmail', trigg
 
 function args(run: Partial<RerunRunRow>, options: { eventCount?: number | null; paused?: string; replayOf?: string; owner?: { automationId: string | null } | undefined } = {}) {
   const deps: RerunDeps = {
-    loadRun: async () => ({ id: 'r1', steps: [], movement_version_id: null, ...base, ...run }),
+    loadRun: async () => ({ id: 'r1', steps: [], movement_version_id: null, started_at: new Date(0), ...base, ...run }),
     ownerOf: async () => ('owner' in options ? options.owner : { automationId: 'a1' }),
     automationName: async () => 'triage',
     eventCountOf: async () => (options.eventCount === undefined ? 1 : options.eventCount),

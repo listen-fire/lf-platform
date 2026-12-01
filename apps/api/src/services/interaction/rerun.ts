@@ -22,6 +22,7 @@ export interface RerunRunRow {
   dry_run: boolean;
   steps: unknown;
   movement_version_id: string | null;
+  started_at: Date;
 }
 
 export interface RerunDeps {
@@ -44,7 +45,7 @@ const realDeps: RerunDeps = {
     if (!/^[0-9a-f-]{36}$/i.test(runId)) return null;
     const { rows } = await sql<RerunRunRow>`
       select id::text as id, status, delivery_id::text as delivery_id, trigger_payload #>> '{adapterType}' as adapter_type,
-             trigger_id, dry_run, steps, movement_version_id::text as movement_version_id
+             trigger_id, dry_run, steps, movement_version_id::text as movement_version_id, started_at
       from automations.trigger_run where id = ${runId}::uuid and team_id = ${teamId}::uuid`.execute(getAutomationsQb(['trigger_run']));
     return rows[0] ?? null;
   },

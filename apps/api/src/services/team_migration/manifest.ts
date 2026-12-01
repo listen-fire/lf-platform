@@ -306,6 +306,11 @@ export const MANIFEST: Record<Product, TableSpec[]> = {
       exportExcludedBecause: 'the loop breaker’s window of recent writes by the source’s runs; it expires in minutes and names runs the target never ran',
     },
     {
+      table: 'run_written_record',
+      tenancy: { kind: 'team_column' },
+      exportExcludedBecause: 'names runs the target never ran',
+    },
+    {
       table: 'release_seen',
       tenancy: { kind: 'team_column' },
       exportExcludedBecause: 'the releases the source deployment ran the team under; the target reports its own',

@@ -88,6 +88,7 @@ const TABLES_TEAM_SCOPED: readonly (readonly [
   ['automations', 'wait_row'],
   ['automations', 'listen_state'],
   ['automations', 'write_ledger'],
+  ['automations', 'run_written_record'],
   ['automations', 'release_seen'],
   ['automations', 'arrival_unjudged'],
   // Statements name their thing by id, with no FK to it.

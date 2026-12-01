@@ -155,6 +155,12 @@ export async function recordWrite(scope: LfTenant, input: LedgerWrite & { forget
       insert into automations.write_ledger (team_id, adapter, record_type, external_id, run_id, depth, at)
       values (${scope.tenant}::uuid, ${input.adapter}::text, ${input.recordType}::text, ${input.externalId}::text, ${input.runId}::text,
               ${input.depth}::int4, ${input.at}::timestamptz)`.execute(trx);
+    // Kept past the loop window, for the re-run confirmation (services/interaction/same_records.ts).
+    await sql`delete from automations.run_written_record where team_id = ${scope.tenant}::uuid and at < now() - interval '30 days'`.execute(trx);
+    await sql`
+      insert into automations.run_written_record (team_id, run_id, adapter, record_type, external_id, at)
+      values (${scope.tenant}::uuid, ${input.runId}::text, ${input.adapter}::text, ${input.recordType}::text, ${input.externalId}::text, ${input.at}::timestamptz)
+      on conflict (team_id, run_id, adapter, record_type, external_id) do update set at = excluded.at`.execute(trx);
   });
   return null;
 }

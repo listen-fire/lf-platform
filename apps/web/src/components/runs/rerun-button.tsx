@@ -2,7 +2,22 @@
 
 import { useState } from "react";
 
+import Link from "next/link";
+
 import { trpc } from "@/lib/trpc";
+import { sinceLabel } from "@/lib/run-time";
+
+// Records a re-run sends again as messages people read, keyed adapter:RecordType (as the api names them).
+const SENT_RECORDS: Record<string, string> = { "slack:Message": "Slack message", "email:Email": "email" };
+
+function sentSummary(landed: { target: string }[]): string {
+  const counts = new Map<string, number>();
+  for (const write of landed) {
+    const noun = SENT_RECORDS[write.target];
+    if (noun !== undefined) counts.set(noun, (counts.get(noun) ?? 0) + 1);
+  }
+  return [...counts].map(([noun, count]) => `${count} ${noun}${count === 1 ? "" : "s"}`).join(", ");
+}
 
 /**
  * Run a finished run's stored event again, behind a confirmation that says which
@@ -78,6 +93,27 @@ export function RerunButton(props: { runId: string; prominent?: boolean; onDone?
                       </li>
                     ))}
                   </ul>
+                )}
+                {data.sameRecords.length > 0 && (
+                  <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900" data-testid="rerun-same-records">
+                    Another run wrote the same {data.sameRecords.reduce((sum, run) => sum + run.sharedRecords, 0)} records within the hour:{" "}
+                    {data.sameRecords.map((run, index) => (
+                      <span key={run.runId}>
+                        {index > 0 && ", "}
+                        <Link href={run.automationId ? `/runs?automation=${run.automationId}` : "/runs"} className="underline">
+                          {run.automationName}
+                        </Link>{" "}
+                        ({sinceLabel(run.at, new Date())})
+                      </span>
+                    ))}
+                    . A re-run repeats every step that landed here, including messages sent.
+                    {sentSummary(data.landed) !== "" && <> This run sent {sentSummary(data.landed)}.</>}
+                  </div>
+                )}
+                {!data.recordsKept && (
+                  <p className="mt-3 text-[12.5px] text-amber-900" data-testid="rerun-records-not-kept">
+                    Writes by other runs from around then are no longer kept.
+                  </p>
                 )}
                 {refusal !== null && (
                   <p className="mt-3 rounded-lg bg-bad-wash px-3 py-2 text-[13px] text-red-800" data-testid="rerun-refusal">

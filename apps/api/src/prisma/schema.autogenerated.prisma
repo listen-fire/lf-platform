@@ -726,6 +726,20 @@ model RemoteAdapter {
   @@schema("automations")
 }
 
+model RunWrittenRecord {
+  teamId     String   @map("team_id") @db.Uuid
+  runId      String   @map("run_id")
+  adapter    String
+  recordType String   @map("record_type")
+  externalId String   @map("external_id")
+  at         DateTime @db.Timestamptz(6)
+
+  @@id([teamId, runId, adapter, recordType, externalId])
+  @@index([teamId, adapter, recordType, externalId, at], map: "run_written_record_record_idx")
+  @@map("run_written_record")
+  @@schema("automations")
+}
+
 model SystemEvent {
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   teamId     String   @map("team_id") @db.Uuid
@@ -871,7 +885,6 @@ model TriggerRun {
   limitPause                  Json?              @map("limit_pause")
   costCapBaselineMicrodollars BigInt             @default(0) @map("cost_cap_baseline_microdollars")
   lastHeartbeatAt             DateTime?          @map("last_heartbeat_at") @db.Timestamptz(6)
-  triggerEventId              String?            @map("trigger_event_id") @db.Uuid
   leaseOwner                  String?            @map("lease_owner")
   leaseUntil                  DateTime?          @map("lease_until") @db.Timestamptz(6)
   leaseToken                  String?            @map("lease_token") @db.Uuid
@@ -881,6 +894,7 @@ model TriggerRun {
   deliveryId                  String?            @map("delivery_id") @db.Uuid
   leaseMark                   BigInt?            @map("lease_mark")
   chains                      String[]           @default([]) @map("chain")
+  triggerEventId              String?            @map("trigger_event_id") @db.Uuid
   adapterAwaits               AdapterAwait[]
   callbacks                   Callback[]
   joinBranchExports           JoinBranchExport[]

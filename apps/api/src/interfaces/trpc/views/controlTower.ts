@@ -26,6 +26,7 @@ import { UserService } from '../../../services/user';
 import { trpc } from '../trpc';
 import { listParkedRuns, type ParkedRunSummary } from '../../../services/interaction/observability';
 import { listRunHistory, type RunHistoryPage } from '../../../services/interaction/run_history';
+import { recordsKept, sameRecordsRuns, type SameRecordsRun } from '../../../services/interaction/same_records';
 import { planRerun } from '../../../services/interaction/rerun';
 import { projectRunWrites, runWithEvent } from '../../../services/translation_graph/movement/run_now';
 import { describeExecutedVersion } from '../../../services/translation_graph/movement/version_store';
@@ -55,15 +56,6 @@ export interface LandedWrite {
   target: string;
   action: string;
   externalId: string | null;
-}
-
-/** Another run that wrote some of the same records around the same time (filled in by the same records warning). */
-export interface SameRecordsRun {
-  runId: string;
-  automationId: string | null;
-  automationName: string;
-  at: string;
-  sharedRecords: number;
 }
 
 export type RerunPreview =
@@ -187,8 +179,12 @@ const controlTowerRouter = (procedure: typeof trpc.procedure) => {
           willRunVersion: version?.currentNumber ?? null,
           ranVersion: version?.number ?? null,
           landed,
-          sameRecords: [],
-          recordsKept: true,
+          sameRecords: await sameRecordsRuns({
+            teamId: ctx.user.teamId,
+            runId: input.runId,
+            visible: (rows) => readableRuns(rows, ctx.user.teamId),
+          }),
+          recordsKept: recordsKept(plan.run.started_at),
         };
       }),
 

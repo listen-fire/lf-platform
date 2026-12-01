@@ -24,6 +24,7 @@ import type { default as PhoneNumberTable } from './PhoneNumber';
 import type { default as TeamSettingsTable } from './TeamSettings';
 import type { default as EventReceiptTable } from './EventReceipt';
 import type { default as WaitRowTable } from './WaitRow';
+import type { default as RunWrittenRecordTable } from './RunWrittenRecord';
 import type { default as WorkTable } from './Work';
 import type { default as CallbackTable } from './Callback';
 import type { default as LfMovementsListingTable } from './LfMovementsListing';
@@ -100,6 +101,8 @@ export default interface AutomationsSchema {
   event_receipt: EventReceiptTable;
 
   wait_row: WaitRowTable;
+
+  run_written_record: RunWrittenRecordTable;
 
   work: WorkTable;
 

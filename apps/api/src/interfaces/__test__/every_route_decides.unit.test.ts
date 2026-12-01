@@ -451,10 +451,15 @@ jest.mock('../../services/interaction/home_counts', () => ({
   runCountsOfListens: async () => ({ grouped: [], events: 0, lastRuns: [] }),
 }));
 
+jest.mock('../../services/interaction/same_records', () => ({
+  ...jest.requireActual('../../services/interaction/same_records'),
+  sameRecordsRuns: async () => [],
+}));
+
 jest.mock('../../services/interaction/rerun', () => ({
   planRerun: async (asked: { runId: string }) =>
     asked.runId === mockSeeded.runId
-      ? { ok: true, automationId: mockSeeded.automationId, automationName: 'Deals', deliveryId: 'd', triggerId: 't', run: { steps: [], dry_run: false, movement_version_id: null } }
+      ? { ok: true, automationId: mockSeeded.automationId, automationName: 'Deals', deliveryId: 'd', triggerId: 't', run: { steps: [], dry_run: false, movement_version_id: null, started_at: new Date() } }
       : { ok: false, refusal: 'Run not found.' },
 }));
 
