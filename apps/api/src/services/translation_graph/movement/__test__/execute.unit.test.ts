@@ -26,6 +26,7 @@ const markParked = jest.fn(async () => undefined);
 const beginLiveTrace = jest.fn();
 const endLiveTrace = jest.fn();
 
+const fixRecording = jest.fn(async () => undefined);
 const noteFirstFiringLeaseLost = jest.fn(async () => undefined);
 jest.mock('../../runs/trigger_run', () => ({
   noteFirstFiringLeaseLost: (...args: unknown[]) => noteFirstFiringLeaseLost(...(args as [])),
@@ -39,6 +40,7 @@ jest.mock('../../runs/trigger_run', () => ({
     beginLiveTrace,
     endLiveTrace,
     holdLease: jest.fn(),
+    fixRecording,
     startOpsRun: jest.fn(async () => undefined),
     adoptOpsRun: jest.fn(async () => undefined),
     triggerRunId: 'run-1',
@@ -106,6 +108,13 @@ jest.mock('movement-engine/public/movement-engine', () => {
 
 jest.mock('../catalog', () => ({
   runCatalogSnapshotForTeam: jest.fn(),
+}));
+
+// The team's step-values setting is a Postgres row; the run's start only
+// needs its answer, so it is stubbed to the default (keep nothing).
+jest.mock('../../../step_values/setting', () => ({
+  ...jest.requireActual('../../../step_values/setting'),
+  readStepValues: jest.fn(async () => ({ keep: false, days: 7, changedAt: null, changedBy: null })),
 }));
 
 // A carried version's run host: which version runs a pin is the real
@@ -301,6 +310,7 @@ describe('runMovementFiring', () => {
       sourceAdapterType: 'email',
       result: runResult,
     });
+    expect(fixRecording).toHaveBeenCalledWith({ level: 'places', reason: 'team_setting' });
     expect(finish).toHaveBeenCalledTimes(1);
     expect(outcome).toEqual({ result: runResult });
   });
