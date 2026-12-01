@@ -42,16 +42,21 @@ const BODY_WIDTHS = {
   wide: "max-w-4xl",
 } as const;
 
+/** `container`: lists inside switch between cards and rows by this body's own width (`@[680px]:`), not the device's. */
 export function PageBody({
   width = "default",
+  container = false,
   children,
 }: {
   width?: keyof typeof BODY_WIDTHS;
+  container?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className={`mx-auto w-full px-6 pb-12 pt-8 ${BODY_WIDTHS[width]}`}>
+      <div
+        className={`mx-auto w-full px-6 pb-12 pt-8 ${BODY_WIDTHS[width]} ${container ? "@container" : ""}`}
+      >
         {children}
       </div>
     </div>

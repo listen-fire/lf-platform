@@ -1,239 +1,139 @@
 "use client";
 
-// `/runs` — every automation run that's currently live or paused, in one
-// place, with the two things an operator can do about it:
-//
-//   - cancel it     (stops the run; keeps everything it already did)
-//   - resume it     (only offered when the pause is one the operator can
-//                     clear themselves — e.g. it's over its cost limit)
-//
-// Copy is deliberately plain — no "parked" / "TG" / "cost_exhausted".
+// `/runs` — every run the team has had, live and past, newest first and grouped
+// by day. Filter by automation and by outcome (the choice lives in the URL, so
+// Home's tiles can link here with it set). Stopping a run keeps everything it
+// already did; Resume is offered only for a pause the operator can clear.
 
-import Link from "next/link";
-import { Activity, Play, X } from "lucide-react";
+import { useMemo } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import { trpc, type RouterOutputs } from "@/lib/trpc";
+import { trpc } from "@/lib/trpc";
 import { usePageTitle } from "@/components/page-title";
-import {
-  Badge,
-  EmptyState,
-  PageBody,
-  PageHeader,
-  PageIntro,
-  SectionHeader,
-} from "@/components/ui";
+import { PageBody, PageHeader } from "@/components/ui";
+import { RunRow } from "@/components/runs/run-row";
+import { groupRunsByDay } from "@/lib/run-time";
 
-type Run = RouterOutputs["views"]["controlTower"]["listRuns"][number];
+const OUTCOMES = [
+  { value: "all", label: "All" },
+  { value: "failed", label: "Failed" },
+  { value: "running", label: "Running" },
+] as const;
 
-function sinceLabel(date: string | Date): string {
-  const d = new Date(date);
-  const diffMs = Date.now() - d.getTime();
-  const min = Math.floor(diffMs / 60000);
-  if (min < 1) return "just now";
-  if (min < 60) return `${min}m ago`;
-  const hrs = Math.floor(min / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
-}
+type Outcome = (typeof OUTCOMES)[number]["value"];
 
-const WAITING_ON_LABEL: Record<NonNullable<Run["waitingOn"]>, string> = {
-  limit: "reached its cost limit",
-  ask: "waiting for an answer",
-  timer: "waiting (scheduled pause)",
-};
-
-function WaitingOnLabel({ run }: { run: Run }) {
-  if (!run.waitingOn) return null;
-  if (run.waitingOn === "ask") {
-    return (
-      <Link href="/asks" className="text-primary hover:underline">
-        {WAITING_ON_LABEL.ask}
-      </Link>
-    );
-  }
-  return <>{WAITING_ON_LABEL[run.waitingOn]}</>;
-}
-
-function RunningRow({
-  run,
-  onCancel,
-  busy,
-}: {
-  run: Run;
-  onCancel: () => void;
-  busy: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-4">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-[14px] font-medium text-gray-900">
-            {run.automationName}
-          </span>
-          <Badge tone="emerald">Running</Badge>
-        </div>
-        <div className="mt-0.5 text-[12px] text-gray-400">
-          started {sinceLabel(run.startedAt)}
-        </div>
-      </div>
-      <button
-        type="button"
-        onClick={onCancel}
-        disabled={busy || run.cancelRequested}
-        title="Stop this run and keep everything it already did"
-        className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50"
-      >
-        <X size={12} /> {run.cancelRequested ? "Stopping…" : "Cancel"}
-      </button>
-    </div>
-  );
-}
-
-function ParkedRow({
-  run,
-  onCancel,
-  onResume,
-  busy,
-}: {
-  run: Run;
-  onCancel: () => void;
-  onResume: () => void;
-  busy: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 p-4">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-[14px] font-medium text-gray-900">
-            {run.automationName}
-          </span>
-          <Badge tone="amber">Paused</Badge>
-        </div>
-        <div className="mt-0.5 text-[12px] text-gray-400">
-          {run.waitingOn && (
-            <>
-              <WaitingOnLabel run={run} /> ·{" "}
-            </>
-          )}
-          started {sinceLabel(run.startedAt)}
-        </div>
-      </div>
-      <div className="flex shrink-0 items-center gap-1">
-        {run.waitingOn === "limit" && (
-          <button
-            type="button"
-            onClick={onResume}
-            disabled={busy || run.cancelRequested}
-            title="Carry on from where it stopped. Its cost limit applies afresh."
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-primary transition-colors hover:bg-gray-50 disabled:opacity-50"
-          >
-            <Play size={12} /> Resume
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={busy || run.cancelRequested}
-          title="Stop this run and keep everything it already did"
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-red-600 transition-colors hover:bg-red-50 disabled:opacity-50"
-        >
-          <X size={12} /> {run.cancelRequested ? "Stopping…" : "Cancel"}
-        </button>
-      </div>
-    </div>
-  );
+function outcomeOf(value: string | null): Outcome {
+  return OUTCOMES.find((o) => o.value === value)?.value ?? "all";
 }
 
 export default function RunsPage() {
   usePageTitle("Runs — Listen-Fire");
 
-  const utils = trpc.useUtils();
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const automationId = params.get("automation") ?? undefined;
+  const outcome = outcomeOf(params.get("outcome"));
 
-  const shouldPoll = (runs: Run[] | undefined) =>
-    (runs ?? []).some((run) => run.status === "running" || run.cancelRequested);
-
-  const { data: runs, isLoading } = trpc.views.controlTower.listRuns.useQuery(
-    undefined,
-    {
-      refetchInterval: (data) => (shouldPoll(data) ? 5000 : false),
-    }
-  );
-
-  const refresh = () => {
-    void utils.views.controlTower.listRuns.invalidate();
+  const setFilter = (key: "automation" | "outcome", value: string | undefined) => {
+    const next = new URLSearchParams(params.toString());
+    if (value === undefined || value === "all") next.delete(key);
+    else next.set(key, value);
+    const query = next.toString();
+    router.replace(query === "" ? pathname : `${pathname}?${query}`);
   };
 
-  const cancelMut = trpc.views.controlTower.abortRun.useMutation({
-    onSettled: refresh,
-  });
-  const resumeMut = trpc.views.controlTower.resumeRun.useMutation({
-    onSettled: refresh,
-  });
-  const busy = cancelMut.isLoading || resumeMut.isLoading;
+  const utils = trpc.useUtils();
+  const { data: movements } = trpc.views.movement.list.useQuery();
 
-  const running = (runs ?? []).filter((run) => run.status === "running");
-  const parked = (runs ?? []).filter((run) => run.status === "parked");
-  const hasWork = running.length > 0 || parked.length > 0;
+  const runs = trpc.views.controlTower.listRunHistory.useInfiniteQuery(
+    { automationId, outcome },
+    {
+      getNextPageParam: (page) => page.nextCursor ?? undefined,
+      refetchInterval: (data) =>
+        data?.pages.some((p) => p.rows.some((r) => r.outcome === "running" || r.cancelRequested)) ? 5000 : false,
+    },
+  );
+  const rows = useMemo(() => runs.data?.pages.flatMap((p) => p.rows) ?? [], [runs.data]);
+  const now = new Date();
+  const groups = groupRunsByDay(rows, now);
+
+  const refresh = () => void utils.views.controlTower.listRunHistory.invalidate();
+  const stop = trpc.views.controlTower.abortRun.useMutation({ onSettled: refresh });
+  const resume = trpc.views.controlTower.resumeRun.useMutation({ onSettled: refresh });
+  const busy = stop.isLoading || resume.isLoading;
+  const filtered = automationId !== undefined || outcome !== "all";
 
   return (
     <div className="flex h-full flex-col">
       <PageHeader title="Runs" />
-      <PageBody>
-        <PageIntro>
-          Every automation that's currently running or paused shows up here.
-          Stopping a run keeps everything it already did — it just won't do
-          anything more.
-        </PageIntro>
-
-        {isLoading ? (
-          <div className="text-[13px] text-gray-400">Loading…</div>
-        ) : !hasWork ? (
-          <EmptyState
-            icon={<Activity size={22} />}
-            title="Nothing's running right now."
-            caption="When an automation starts a run, it'll appear here until it finishes, pauses, or is stopped."
-          />
-        ) : (
-          <div className="space-y-8">
-            {running.length > 0 && (
-              <section>
-                <SectionHeader
-                  title="Running now"
-                  subtitle="automations actively doing work"
-                />
-                <div className="space-y-3">
-                  {running.map((run) => (
-                    <RunningRow
-                      key={run.runId}
-                      run={run}
-                      busy={busy}
-                      onCancel={() => cancelMut.mutate({ runId: run.runId })}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {parked.length > 0 && (
-              <section>
-                <SectionHeader
-                  title="Paused"
-                  subtitle="automations that stopped short of finishing"
-                />
-                <div className="space-y-3">
-                  {parked.map((run) => (
-                    <ParkedRow
-                      key={run.runId}
-                      run={run}
-                      busy={busy}
-                      onCancel={() => cancelMut.mutate({ runId: run.runId })}
-                      onResume={() => resumeMut.mutate({ runId: run.runId })}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
+      <PageBody width="wide" container>
+        <div className="mb-4 flex flex-wrap items-center gap-2.5">
+          <select
+            aria-label="Automation"
+            value={automationId ?? ""}
+            onChange={(e) => setFilter("automation", e.target.value === "" ? undefined : e.target.value)}
+            className="max-w-full rounded-[9px] border border-line-strong bg-white px-2.5 py-1.5 text-[12.5px] text-ink"
+          >
+            <option value="">All automations</option>
+            {(movements ?? []).map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+          <div className="flex overflow-hidden rounded-[9px] border border-line-strong">
+            {OUTCOMES.map((o) => (
+              <button
+                key={o.value}
+                type="button"
+                onClick={() => setFilter("outcome", o.value)}
+                className={`border-l border-line-strong px-3 py-1.5 text-[12.5px] first:border-l-0 ${
+                  outcome === o.value ? "bg-ink text-white" : "text-dim hover:bg-gray-50"
+                }`}
+              >
+                {o.label}
+              </button>
+            ))}
           </div>
+        </div>
+
+        {runs.isLoading ? (
+          <div className="text-[13px] text-faint">Loading…</div>
+        ) : rows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-line-strong px-6 py-10 text-center text-[13px] text-dim">
+            {filtered ? "No runs match." : "No runs yet."}
+          </div>
+        ) : (
+          <>
+            {groups.map((group) => (
+              <section key={group.label}>
+                <div className="mb-1.5 mt-4 text-[12px] font-medium text-faint first:mt-0">{group.label}</div>
+                <div className="overflow-hidden rounded-xl border border-line">
+                  {group.rows.map((run) => (
+                    <RunRow
+                      key={run.runId}
+                      run={run}
+                      now={now}
+                      busy={busy}
+                      onStop={() => stop.mutate({ runId: run.runId })}
+                      onResume={() => resume.mutate({ runId: run.runId })}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+            {runs.hasNextPage && (
+              <button
+                type="button"
+                onClick={() => void runs.fetchNextPage()}
+                disabled={runs.isFetchingNextPage}
+                className="mt-4 rounded-[9px] border border-line-strong bg-white px-3 py-1.5 text-[12.5px] text-ink hover:bg-gray-50 disabled:opacity-50"
+              >
+                {runs.isFetchingNextPage ? "Loading…" : "Load more"}
+              </button>
+            )}
+          </>
         )}
       </PageBody>
     </div>
