@@ -1,5 +1,5 @@
 import { lookupStoryToken } from '../../../services/translation_graph/movement/story_token';
-import { servedDiagram } from '../../../services/translation_graph/movement/diagram';
+import { servedDiagram, type DiagramView } from '../../../services/translation_graph/movement/diagram';
 import { APP_HTML, storyApp, storyAppData } from '../story_app';
 
 jest.mock('../../../services/translation_graph/movement/story_token', () => ({
@@ -12,13 +12,18 @@ jest.mock('../../../services/translation_graph/movement/diagram', () => ({
 const looksUp = lookupStoryToken as jest.MockedFunction<typeof lookupStoryToken>;
 const projects = servedDiagram as jest.MockedFunction<typeof servedDiagram>;
 
-const view = { movement: { id: 'mov_1', name: 'Deal intake', validity: null } } as never;
+const view: DiagramView = {
+  movement: { id: 'mov_1', name: 'Deal intake', validity: 'valid' },
+  xml: '<bpmn:definitions id="Definitions_1"></bpmn:definitions>',
+  steps: [],
+  rendererVersion: '0.16.2',
+};
 
 const result = (body: unknown) => ({
   content: [{ type: 'text' as const, text: JSON.stringify(body) }],
 });
 
-describe('the story handed to the in-chat view', () => {
+describe('the diagram handed to the in-chat view', () => {
   beforeEach(() => {
     looksUp.mockResolvedValue({ teamId: 'team_1', movementId: 'mov_1' });
     projects.mockResolvedValue({ ok: true, view });
@@ -34,6 +39,7 @@ describe('the story handed to the in-chat view', () => {
     expect(looksUp).toHaveBeenCalledWith('story_abc');
     expect(projects).toHaveBeenCalledWith({ teamId: 'team_1', id: 'mov_1' });
     expect(data).toEqual({ 'dev.listen-fire/story': view });
+    expect((data?.['dev.listen-fire/story'] as DiagramView).xml).toContain('<bpmn:definitions');
   });
 
   it('draws nothing when the automation has no link', async () => {

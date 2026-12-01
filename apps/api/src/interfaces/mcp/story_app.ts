@@ -1,8 +1,8 @@
-// The automation's story, drawn INSIDE the conversation.
+// The automation's diagram, drawn INSIDE the conversation.
 //
 // MCP Apps (SEP-1865) let a tool nominate an HTML view the client renders in
 // the chat and hands the tool's result to. `getAutomation` nominates this one:
-// the same board the workbench draws and the same board a story link opens,
+// the same diagram the editor draws and the same diagram a story link opens,
 // so a person asking their agent "what does this actually do?" sees the
 // picture without leaving the thread.
 //
@@ -10,13 +10,13 @@
 //
 //   the view — `apps/api/public/story/app.html`, one self-contained file. An
 //   app is sandboxed with `default-src 'none'`, so a page that fetches its own
-//   script renders nothing at all. Built by `pnpm --filter story-view bundle`
+//   script renders nothing at all. Built by `pnpm --filter diagram-view bundle`
 //   (the API's build runs it); absent, `resources/read` fails and the client
 //   falls back to the tool's text, which is exactly what it did before.
 //
-//   the story — projected here and attached to the result's `_meta`, where it
-//   reaches the view and no model. Projection is the story link's own path
-//   (`servedStoryView`, memoised on the source), so the picture in the chat
+//   the diagram — drawn here and attached to the result's `_meta`, where it
+//   reaches the view and no model. Drawing is the story link's own path
+//   (`servedDiagram`, memoised on the source), so the picture in the chat
 //   and the picture behind the link are the same picture.
 //
 // NOTHING HERE MAY FAIL A TOOL CALL. Every failure returns the result
@@ -87,8 +87,8 @@ async function storyAppData(result: McpToolResult): Promise<Record<string, unkno
 /** The declaration `getAutomation` carries. */
 const storyApp: ToolApp = {
   resourceUri: STORY_APP_RESOURCE_URI,
-  title: 'What an automation does',
-  description: 'The picture of an automation: its triggers, steps, and the records it touches.',
+  title: 'The diagram of what an automation does',
+  description: 'The diagram of an automation: its triggers, steps, and the systems each step reads or writes.',
   html: storyAppHtml,
   data: storyAppData,
 };

@@ -10,6 +10,8 @@
  *   pnpm dev:ui screenshot /messages/<id> --out /tmp/m.png --wait 2000
  *   pnpm dev:ui screenshot / --admin         # apps/admin instead of apps/web
  *   pnpm dev:ui screenshot / --viewport 390x844   # phone-sized (also on interact)
+ *   pnpm dev:ui screenshot http://localhost:3500/api/story/<token>   # an absolute URL
+ *                                          # (the API's own pages) is opened as given
  *
  *   pnpm dev:ui interact /sources/<id>/trigger/<tid> \
  *     --click 'text=Deal' \
@@ -115,7 +117,7 @@ async function screenshot(args: string[]) {
   const viewport = viewportFlag(args);
 
   const seed = await ensureDevLoopTeam();
-  const targetUrl = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+  const targetUrl = /^https?:\/\//.test(path) ? path : `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
 
   const filename = out ?? join(
     DEFAULT_DIR,
@@ -445,7 +447,7 @@ async function interact(args: string[]) {
 
   const baseUrl = useAdmin ? APP_ADMIN_URL : APP_BASE_URL;
   const seed = await ensureDevLoopTeam();
-  const targetUrl = `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
+  const targetUrl = /^https?:\/\//.test(path) ? path : `${baseUrl}${path.startsWith('/') ? path : `/${path}`}`;
 
   const browser = await chromium.launch({ headless: true });
   const log: ActionResult[] = [];

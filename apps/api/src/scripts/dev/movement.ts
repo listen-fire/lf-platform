@@ -72,6 +72,7 @@ import {
   ensureDevLoopTeam,
 } from './_lib';
 import { saveMovement } from '../../services/translation_graph/movement/provision';
+import { storyTokenForMovement, storyUrl } from '../../services/translation_graph/movement/story_token';
 import { exportsSomething, stateRunCreation } from '../../services/translation_graph/movement/save_access';
 import { inOneTransaction } from '../../services/context/one_transaction';
 import { upgradeMovement } from '../../services/translation_graph/movement/language_upgrade';
@@ -588,8 +589,14 @@ async function main() {
     ...(existingId !== undefined ? { id: existingId, acknowledgeErrors: true } : {}),
   });
 
-  console.log(JSON.stringify(result, null, 2));
-  if (!result.ok) process.exit(1);
+  if (!result.ok) {
+    console.log(JSON.stringify(result, null, 2));
+    process.exit(1);
+  }
+  // The automation's public story link, as saveAutomation hands it out, so the
+  // link page and the chat view can be checked without an MCP client.
+  const token = await storyTokenForMovement({ teamId: seed.teamId, movementId: result.movementId });
+  console.log(JSON.stringify({ ...result, storyUrl: storyUrl(token) }, null, 2));
 }
 
 main()

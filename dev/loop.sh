@@ -539,9 +539,9 @@ echo "[dev:loop] profile marker: $PROFILE_FILE"
 # The standalone story bundle, which `GET /api/story/<token>` serves. The API's
 # release build emits it; `pnpm dev` compiles nothing, so the loop builds it
 # here — otherwise the dev stack serves a story page with no script on it.
-echo "[dev:loop] Building the standalone story bundle..."
-pnpm --filter story-view bundle >/dev/null \
-  || echo "[dev:loop]   WARNING: story bundle build failed — /api/story pages will not render."
+echo "[dev:loop] Building the standalone diagram bundle..."
+pnpm --filter diagram-view bundle >/dev/null \
+  || echo "[dev:loop]   WARNING: diagram bundle build failed — /api/story pages and the chat view will not render the diagram."
 
 # The fake third-party services. They are the language's package
 # (@listen-fire/fake-channels, the api's devDependency), not workspace source,

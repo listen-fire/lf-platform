@@ -1,6 +1,6 @@
 // Public capability-link route — `GET /api/story/:token`.
 //
-// A movement's story as a page anyone holding the link can open: no login, no
+// A movement's diagram as a page anyone holding the link can open: no login, no
 // app shell, no session. The token IS the authorisation, so this mounts BEFORE
 // the auth middleware (the asks route's idiom, and for the same reason — the
 // link may be all a recipient ever has).
@@ -10,19 +10,19 @@
 // the link travels through clients that unfurl what they are shown.
 //
 // PROJECTED AT SERVE TIME. The page is not a snapshot taken when the link was
-// minted — it loads the movement, checks it, and joins the display vocabulary
-// on the way out. So the picture is always of the program that is saved right
-// now, and the validity banner is always the truth about it. `servedStoryView`
-// memoises on the source, so a hot link costs one row read.
+// minted — it loads the movement, checks it, and draws it on the way out. So
+// the picture is always of the program that is saved right now, and the
+// validity banner is always the truth about it. `servedDiagram` memoises on
+// the source, so a hot link costs one row read.
 //
-// THE PAGE ITSELF is the story-view package's renderer, the same one the app's
-// workbench panel mounts: this route serves an HTML shell with the projected
-// view inlined as JSON, and the bundle hydrates it. Build the bundle with
+// THE PAGE ITSELF is the diagram-view package's component, the same one the
+// editor's Diagram tab mounts: this route serves an HTML shell with the drawn
+// view inlined as JSON, and the bundle shows it. Build the bundle with
 //
-//     pnpm --filter story-view bundle
+//     pnpm --filter diagram-view bundle
 //
 // (the API's own build runs it, and the dev loop builds it at boot). Without
-// it `/story/story.js` 404s and the page stays empty.
+// it `/story/diagram.js` 404s and the page stays empty.
 
 import { Router } from 'express';
 
@@ -49,16 +49,11 @@ storyRouter.get('/:token', async (req: Request, res: Response) => {
   // matters more than in the app: the reader has no code view to switch to and
   // no way to tell a confident-looking diagram from a guess.
   if (!result.ok) {
-    return res
-      .status(200)
-      .type('html')
-      .send(
-        notice(
-          result.movement.name,
-          'We can’t show this one right now',
-          'There’s a problem in the automation itself, so there’s nothing safe to draw. Whoever set it up will see the details in Listen-Fire.',
-        ),
-      );
+    const why =
+      result.reason === 'pinned'
+        ? 'It’s written in an earlier version of the language, so its diagram shows once whoever set it up upgrades it.'
+        : 'There’s a problem in the automation itself, so there’s nothing safe to draw. Whoever set it up will see the details in Listen-Fire.';
+    return res.status(200).type('html').send(notice(result.movement.name, 'We can’t show this one right now', why));
   }
 
   return res.status(200).type('html').send(storyPage(result.view));
@@ -74,12 +69,12 @@ function storyPage(view: DiagramView): string {
     `<meta name="robots" content="noindex, nofollow">` +
     `<title>${escapeHtml(view.movement.name)} — Listen-Fire</title>` +
     `<link rel="icon" href="/favicon.svg">` +
-    `<link rel="stylesheet" href="/story/story.css">` +
-    `</head><body><div id="story-root"></div>` +
+    `<link rel="stylesheet" href="/story/diagram.css">` +
+    `</head><body><div id="diagram-root"></div>` +
     // JSON in a script tag, not a JS literal: the only escape that can break
     // out of it is `</script`, and the replacement below closes exactly that.
-    `<script type="application/json" id="story-view-data">${escapeJson(view)}</script>` +
-    `<script src="/story/story.js" defer></script>` +
+    `<script type="application/json" id="diagram-data">${escapeJson(view)}</script>` +
+    `<script src="/story/diagram.js" defer></script>` +
     `</body></html>`
   );
 }
@@ -95,8 +90,8 @@ function notice(title: string, heading: string, body: string): string {
     `<title>${escapeHtml(title)}</title>` +
     `<style>body{font-family:-apple-system,system-ui,sans-serif;max-width:28rem;margin:6rem auto;padding:0 1.5rem;color:#1a1a1a;line-height:1.55}` +
     `h1{font-size:1.15rem;margin:0 0 .5rem}p{color:#666;margin:0}` +
-    `.brand{font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;color:#8778F7;margin-bottom:1.5rem}</style>` +
-    `</head><body><div class="brand">Listen-Fire</div>` +
+    `.brand{font-size:.85rem;font-weight:700;color:#0b0d12;margin-bottom:1.5rem}</style>` +
+    `</head><body><div class="brand">listen-fire</div>` +
     `<h1>${escapeHtml(heading)}</h1><p>${escapeHtml(body)}</p></body></html>`
   );
 }

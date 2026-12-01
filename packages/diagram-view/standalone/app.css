@@ -1,0 +1,41 @@
+/* The chat app's document. NO @font-face: an app is sandboxed with
+   `default-src 'none'`, so it may not fetch a font and a data-URI font is
+   refused by the same rule. The panel uses the system stack; `--app-font-sans`
+   lets a host that offers its own typeface win. The diagram's own text stays
+   in bpmn-js's font everywhere. */
+
+html,
+body {
+  margin: 0;
+  background: #ffffff;
+}
+
+#diagram-root {
+  box-sizing: border-box;
+  overflow: auto;
+}
+
+.lf-app {
+  font-family: var(--app-font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  color: #0b0d12;
+}
+
+.lf-app .lf-diagram { --dg-sans: var(--app-font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); }
+
+.lf-app__card { display: flex; flex-direction: column; justify-content: center; padding: 20px 24px; }
+.lf-app__brand { font-weight: 700; font-size: 13px; }
+.lf-app__name { margin: 8px 0 0; font-size: 15px; font-weight: 600; }
+.lf-app__line { margin: 4px 0 0; font-size: 13px; color: #5b6275; }
+.lf-app__open {
+  align-self: flex-start;
+  margin-top: 16px;
+  padding: 6px 12px;
+  border: 1px solid #a1b65b;
+  border-radius: 8px;
+  background: #a1b65b;
+  color: #0b0d12;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
