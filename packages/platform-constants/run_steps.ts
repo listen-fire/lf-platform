@@ -132,9 +132,11 @@ function titleOf(kind: StepKind, entries: Array<Record<string, unknown>>): strin
       return 'Waits here, then resumes';
     case 'write': {
       const write = first('write');
-      const record = isObject(write?.record) ? text(write?.record.target) : '';
+      const target = isObject(write?.record) ? text(write?.record.target) : '';
+      // `slack:message` → `message`: the panel beside it names the record in full.
+      const record = target.includes(':') ? target.slice(target.indexOf(':') + 1) : target;
       const outcome = text(write?.outcome).replace('_', ' ');
-      return record !== '' ? `Write to ${record}: ${outcome}` : `Write: ${outcome}`;
+      return record !== '' ? `Writes a ${record}: ${outcome}` : `Writes: ${outcome}`;
     }
     case 'call':
       return `Calls ${text(first('call')?.callee)}`;
