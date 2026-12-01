@@ -71,7 +71,7 @@ export async function projectDiagram(row: DiagramRow): Promise<DiagramResult> {
     // drawn once the automation is upgraded, never by an older renderer.
     case 'legacy':
     case 'carried':
-      return unreadable(movement, [upgradeProblem(pin)]);
+      return { ok: false, reason: 'pinned', movement, problems: [upgradeProblem(pin)] };
     case 'installed':
       return installedDiagram(row, movement, route.pin);
     default:

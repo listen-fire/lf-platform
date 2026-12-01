@@ -1098,6 +1098,9 @@ importers:
       bpmn-js:
         specifier: 17.11.1
         version: 17.11.1
+      diagram-js:
+        specifier: 14.11.3
+        version: 14.11.3
       esbuild:
         specifier: 0.23.1
         version: 0.23.1
@@ -1463,9 +1466,15 @@ importers:
       '@listen-fire/ask':
         specifier: workspace:*
         version: link:../../modules/ask
+      '@listen-fire/bpmn':
+        specifier: file:/Users/henrystanford/src/listen-fire-bpmn-d/listen-fire-bpmn-0.16.2.tgz
+        version: file:../listen-fire-bpmn-d/listen-fire-bpmn-0.16.2.tgz(@listen-fire/movement-lang@0.16.1)
       '@prisma/client':
         specifier: 5.22.0
         version: 5.22.0(prisma@5.22.0)
+      diagram-view:
+        specifier: workspace:*
+        version: link:../diagram-view
       engine-contracts:
         specifier: 'catalog:'
         version: '@listen-fire/engine-contracts@0.16.1'
@@ -1481,9 +1490,6 @@ importers:
       movement-lang:
         specifier: 'catalog:'
         version: '@listen-fire/movement-lang@0.16.1'
-      story-view:
-        specifier: workspace:*
-        version: link:../story-view
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -3324,7 +3330,7 @@ packages:
       '@listen-fire/movement-lang': '>=0.16.0 <1.0.0'
 
   '@listen-fire/bpmn@file:../listen-fire-bpmn-d/listen-fire-bpmn-0.16.2.tgz':
-    resolution: {integrity: sha512-egZ4Fg297nFPGwBQLE4Dy38/lSZR+nxhI5JEScYInEb5MtI/2vP8W5qvM7aE6ePIem9I06R+8doHDKonMLQv1g==, tarball: file:../listen-fire-bpmn-d/listen-fire-bpmn-0.16.2.tgz}
+    resolution: {integrity: sha512-lWqNFvlj2XpIoYLFwPBpetrobx5an6bZvEpJJygtApsCSXkBcknTdmaih5KUeGjMofBtbTq8RLVwEaWPK/2fGA==, tarball: file:../listen-fire-bpmn-d/listen-fire-bpmn-0.16.2.tgz}
     version: 0.16.2
     engines: {node: '>=22.23.4 <23'}
     hasBin: true
@@ -19323,7 +19329,7 @@ snapshots:
   extract-pg-schema@5.8.0(@electric-sql/pglite@0.3.14)(better-sqlite3@11.10.0):
     dependencies:
       knex: 3.1.0(better-sqlite3@11.10.0)(pg@8.16.3)
-      knex-pglite: 0.12.1(@electric-sql/pglite@0.3.14)(knex@3.1.0(better-sqlite3@11.10.0)(pg@8.16.3))
+      knex-pglite: 0.12.1(@electric-sql/pglite@0.3.14)(knex@3.1.0(better-sqlite3@11.10.0)(pg@8.12.0))
       pg: 8.16.3
       pg-query-emscripten: 5.1.0
       ramda: 0.31.3
@@ -20987,7 +20993,7 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  knex-pglite@0.12.1(@electric-sql/pglite@0.3.14)(knex@3.1.0(better-sqlite3@11.10.0)(pg@8.16.3)):
+  knex-pglite@0.12.1(@electric-sql/pglite@0.3.14)(knex@3.1.0(better-sqlite3@11.10.0)(pg@8.12.0)):
     dependencies:
       '@electric-sql/pglite': 0.3.14
       knex: 3.1.0(better-sqlite3@11.10.0)(pg@8.16.3)

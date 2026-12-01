@@ -22,8 +22,11 @@ export interface DiagramView {
   rendererVersion: string;
 }
 
+/** `unreadable`: the program has an error, so nothing is drawn. `pinned`: it
+ *  is written in a language release this renderer does not read, and is drawn
+ *  once it is upgraded. */
 export type DiagramResult =
   | { ok: true; view: DiagramView }
-  | { ok: false; reason: 'unreadable'; movement: { id: string; name: string }; problems: DiagramProblem[] };
+  | { ok: false; reason: 'unreadable' | 'pinned'; movement: { id: string; name: string }; problems: DiagramProblem[] };
 
 export type { StepFacts };

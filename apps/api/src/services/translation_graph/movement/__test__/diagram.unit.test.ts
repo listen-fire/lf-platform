@@ -85,7 +85,7 @@ describe('projectDiagram', () => {
 
   it('asks a legacy or earlier pin to be upgraded', async () => {
     const result = await projectDiagram(row({ languageVersion: '0.15.3' }));
-    expect(result).toMatchObject({ ok: false, problems: [expect.objectContaining({ code: 'MOV_LANGUAGE_VERSION_UNSUPPORTED', message: expect.stringContaining('Upgrade this automation to see its diagram') })] });
+    expect(result).toMatchObject({ ok: false, reason: 'pinned', problems: [expect.objectContaining({ code: 'MOV_LANGUAGE_VERSION_UNSUPPORTED', message: expect.stringContaining('Upgrade this automation to see its diagram') })] });
   });
 });
 

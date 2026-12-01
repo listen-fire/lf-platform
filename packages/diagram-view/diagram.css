@@ -68,6 +68,8 @@
 
 @container diagram (max-width: 759px) {
   .lf-diagram__body { grid-template-columns: minmax(0, 1fr); }
+  /* Stacked, the panel follows the canvas and the page scrolls to it. */
+  .lf-diagram--fill .lf-diagram__body { flex: none; }
   .lf-diagram__stage { min-height: 0; height: 380px; }
   .lf-diagram__panel { border-left: none; border-top: 1px solid var(--dg-line); }
 }
@@ -218,6 +220,7 @@
 }
 
 .lf-diagram__dim { color: var(--dg-dim); margin: 0; }
+.lf-diagram__failed { position: absolute; inset: 50% 0 auto; text-align: center; }
 
 /* Notices */
 .lf-diagram__banner {

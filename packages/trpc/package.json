@@ -15,13 +15,14 @@
   "type": "commonjs",
   "dependencies": {
     "@listen-fire/ask": "workspace:*",
+    "@listen-fire/bpmn": "file:/Users/henrystanford/src/listen-fire-bpmn-d/listen-fire-bpmn-0.16.2.tgz",
     "@prisma/client": "5.22.0",
     "engine-contracts": "catalog:",
     "kysely": "0.28.18",
     "legacy-lang": "workspace:@listen-fire/legacy-lang@*",
     "movement-engine": "catalog:",
     "movement-lang": "catalog:",
-    "story-view": "workspace:*",
+    "diagram-view": "workspace:*",
     "typescript": "5.5.4",
     "zod": "4.1.12"
   },

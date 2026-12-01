@@ -63,7 +63,7 @@ import {
 } from "@/components/movements/editor-lint";
 import type { LanguageRemote } from "@/components/movements/editor-language";
 import { runConnectAction } from "@/components/movements/connect-actions";
-import { MovementStory } from "@/components/movements/story/movement-story";
+import { MovementDiagram } from "@/components/movements/diagram/movement-diagram";
 import {
   MovementActivity,
   LANE_PARAM,
@@ -91,10 +91,10 @@ const WRAP_PREFERENCE_KEY = "listen-fire.movements.wrap";
 /** Which reading of the movement the page is showing. Absent is the code
  *  editor, which is where this pane opens. */
 const VIEW_PARAM = "view";
-const STORY_VIEW = "story";
+const DIAGRAM_VIEW = "diagram";
 const ACTIVITY_VIEW = "activity";
 
-type WorkbenchView = "code" | typeof STORY_VIEW | typeof ACTIVITY_VIEW;
+type WorkbenchView = "code" | typeof DIAGRAM_VIEW | typeof ACTIVITY_VIEW;
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -895,8 +895,8 @@ export function MovementWorkbench(props: MovementWorkbenchProps) {
   const view: WorkbenchView =
     movementId === undefined
       ? "code"
-      : viewParam === STORY_VIEW
-        ? STORY_VIEW
+      : viewParam === DIAGRAM_VIEW
+        ? DIAGRAM_VIEW
         : viewParam === ACTIVITY_VIEW
           ? ACTIVITY_VIEW
           : "code";
@@ -1312,9 +1312,9 @@ export function MovementWorkbench(props: MovementWorkbenchProps) {
                 [
                   ["Code", "code", "See the script"],
                   [
-                    "Story",
-                    STORY_VIEW,
-                    "See what this automation does, in plain language",
+                    "Diagram",
+                    DIAGRAM_VIEW,
+                    "See what this automation does, as a diagram",
                   ],
                   [
                     "Activity",
@@ -1566,12 +1566,12 @@ export function MovementWorkbench(props: MovementWorkbenchProps) {
 
       <div className="flex min-h-0 flex-1 border-t border-gray-100">
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* The editor stays MOUNTED behind the story — unmounting CodeMirror
+          {/* The editor stays MOUNTED behind the diagram — unmounting CodeMirror
               would throw away an unsaved draft, and a read-only view must
               never cost you your edits. */}
-          {view === STORY_VIEW && movementId !== undefined && (
+          {view === DIAGRAM_VIEW && movementId !== undefined && (
             <div className="min-h-0 flex-1">
-              <MovementStory
+              <MovementDiagram
                 movementId={movementId}
                 unsavedEdits={
                   currentSource !== null &&

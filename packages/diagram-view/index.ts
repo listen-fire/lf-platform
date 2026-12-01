@@ -7,5 +7,6 @@
 export * from './view';
 export { describeStep, type StepRow, type StepSheet } from './describe-step';
 export { StepPanel } from './step-panel';
+export { AutomationDiagram } from './automation-diagram';
 export { Banner, Problems, ValidityNotice } from './notices';
 export { gestureStep, type TouchPoint } from './gestures';

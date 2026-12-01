@@ -677,15 +677,13 @@ const movementRouter = (procedure: typeof trpc.procedure) => {
       }),
 
     /**
-     * The same movement, told as a story instead of shown as code: the
-     * checked program projected to a `StoryIR` and joined with the display
-     * vocabulary its systems declare, so the page that draws it names none
-     * of them. Read-only, static (no run data), and it always carries the
-     * movement's validity — an unreadable file gets a typed no-story rather
-     * than a picture nobody checked.
-     *
+     * The same movement as a diagram instead of code: the checked program
+     * drawn as BPMN on the server, with a fact sheet per step. Read-only,
+     * static (no run data), and it always carries the movement's validity:
+     * a program with an error gets a typed no-diagram rather than a picture
+     * nobody checked.
      */
-    story: userProcedure
+    diagram: userProcedure
       .input(z.object({ id: z.string().uuid() }))
       .query(async ({ input }): Promise<DiagramResult | null> => {
         if (await unseen(input.id)) return null;
@@ -868,7 +866,7 @@ decidesEach('movement', {
   describeInstance: USE_CONNECTION,
   save: EXEMPT.savedPerTarget,
   get: READS,
-  story: READS,
+  diagram: READS,
   list: READS,
   delete: WRITES,
   runs: READS,

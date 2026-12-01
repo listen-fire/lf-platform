@@ -1,0 +1,26 @@
+graph = connect #kg using `Dev Loop Knowledge`
+chat = connect `@lf/slack` using `Dev Loop Slack`
+
+node Company: "the company the message names" {
+  name: <text> "the company's name"
+  website: <text> "its web address, if one is given"
+}
+
+function diagram_probe(go: <manual-[:Invocations]->>) {
+  company = extractOne([go.Text], Company)
+  if (company == null) { fail("no company in ${go.Text}") }
+  write graph-[:Organisation]-> {
+    unique by (Name)
+    Name: company.name
+    Website ?: company.website
+  }
+  write graph-[:Organisation]-> {
+    Name: "Probe follow-up"
+    Sector: "Testing"
+  }
+  channel = only(chat-[c:Channels WHERE c.Name == "general"]->)
+  if (channel == null) { fail("no #general channel") }
+  write channel-[:Messages]-> { Message: "Filed ${company.name}" }
+}
+
+listen to manual-[:Invocations]-> fire diagram_probe
