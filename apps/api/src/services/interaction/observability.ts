@@ -5,7 +5,6 @@
 // own new-store surface (ask_records.ts); what a run is "waiting on" here is its
 // live `await` parks (an ask's Response, a Slack reply, …).
 //
-//   • listTeamRuns   → running + parked runs for the team, with what each waits on.
 //   • listParkedRuns → every parked run, with the automation name, how long it's
 //     been parked, and its await parks (P22 plain-language "waiting on" list).
 //
@@ -42,17 +41,9 @@ export interface ParkedRunSummary {
   awaiting: string[];
 }
 
-export interface TeamRunSummary {
-  runId: string;
-  automationName: string;
-  status: 'running' | 'parked';
-  startedAt: Date;
-  /** Why it's waiting, when parked. 'limit' (paused at its cost limit — the
-   *  operator can resume it) | 'ask' | 'timer' | null (running). */
-  waitingOn: 'limit' | 'ask' | 'timer' | null;
-  openAskCount: number;
-  cancelRequested: boolean;
-}
+/** Why a parked run is waiting: 'limit' (paused at its cost limit — the operator can
+ *  resume it) | 'ask' | 'timer'; null when nothing live holds it. */
+export type WaitingOn = 'limit' | 'ask' | 'timer' | null;
 
 /** The single most user-actionable park reason for a run, from its LIVE
  *  parked leaves' `park_reason`s (runs-cancel task 6). A fan-out can carry
@@ -61,7 +52,7 @@ export interface TeamRunSummary {
  *  (the least actionable — it resolves itself). */
 const WAITING_ON_PRIORITY: readonly {
   reason: string;
-  label: NonNullable<TeamRunSummary['waitingOn']>;
+  label: NonNullable<WaitingOn>;
 }[] = [
   // Paused at its cost limit: nothing moves until an operator resumes it, so
   // it outranks every wait that would resolve on its own.
@@ -71,64 +62,12 @@ const WAITING_ON_PRIORITY: readonly {
   { reason: 'timer', label: 'timer' },
 ];
 
-export function deriveWaitingOn(parkReasons: Iterable<string>): TeamRunSummary['waitingOn'] {
+export function deriveWaitingOn(parkReasons: Iterable<string>): WaitingOn {
   const reasons = new Set(parkReasons);
   for (const { reason, label } of WAITING_ON_PRIORITY) {
     if (reasons.has(reason)) return label;
   }
   return null;
-}
-
-/** Every running/parked run for a team, newest first (runs-cancel task 6, the
- *  control-tower runs view). One query over `trigger_run`, one grouped query
- *  over `parked_run` (live park reasons — NEVER the `state` blob; the
- *  await-park count IS the open-ask count), one over `automations.trigger`
- *  (names). */
-export async function listTeamRuns(teamId: TeamId): Promise<TeamRunSummary[]> {
-  const runs = await getAutomationsQb(['trigger_run'])
-    .selectFrom('trigger_run')
-    .where('team_id', '=', teamId)
-    .where('status', 'in', ['running', 'parked'])
-    .select(['id', 'trigger_id', 'status', 'started_at', 'cancel_requested_at'])
-    .orderBy('started_at', 'desc')
-    .limit(100)
-    .execute();
-  if (runs.length === 0) return [];
-
-  const runIds = runs.map((r) => r.id);
-
-  const parkedLeaves = await getAutomationsQb(['parked_run'])
-    .selectFrom('parked_run')
-    .where('run_id', 'in', runIds)
-    .where('status', '=', 'parked')
-    .select(['run_id', 'park_reason'])
-    .execute();
-  const reasonsByRun = new Map<string, string[]>();
-  for (const leaf of parkedLeaves) {
-    const runId = leaf.run_id as unknown as string;
-    const list = reasonsByRun.get(runId) ?? [];
-    list.push(leaf.park_reason);
-    reasonsByRun.set(runId, list);
-  }
-
-  const names = await automationNames(runs.map((r) => r.trigger_id));
-
-  return runs.map((run) => {
-    const runId = run.id as unknown as string;
-    const reasons = reasonsByRun.get(runId) ?? [];
-    const status = run.status as 'running' | 'parked';
-    return {
-      runId,
-      automationName: names.get(run.trigger_id) ?? 'an automation',
-      status,
-      startedAt: run.started_at,
-      waitingOn: status === 'parked' ? deriveWaitingOn(reasons) : null,
-      // What the run is waiting on now = its `await` parks (an ask's Response,
-      // a Slack reply, …) — the legacy interaction_request count is gone.
-      openAskCount: reasons.filter((r) => r === 'await').length,
-      cancelRequested: run.cancel_requested_at !== null && run.cancel_requested_at !== undefined,
-    };
-  });
 }
 
 /** Parked runs for a team, newest first. One query over `trigger_run`, one over
@@ -203,18 +142,27 @@ export function countPendingJoinGroups(addresses: string[]): number {
   return groups;
 }
 
-/** Map trigger id → its user-facing automation name. A movement-derived
+export interface AutomationRef {
+  /** The movement's id; null for an lf run (lf has no trigger rows) or a trigger with no movement. */
+  id: string | null;
+  name: string;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Map trigger id → the automation it belongs to. A movement-derived
  *  trigger's own `name` is the internal `movement/<file>/<lane>` dispatch
  *  key, so this resolves the real movement (one hop via `movement_id`)
- *  rather than handing that string to `listTeamRuns` / `listParkedRuns`.
- *  An lf run is named by its movement. */
-async function automationNames(triggerIds: string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
+ *  rather than handing that string to the runs list. An lf run is named by
+ *  its movement. A Run now of a carried version has no trigger row: its
+ *  trigger id is the movement's own id. */
+export async function automationRefs(triggerIds: string[]): Promise<Map<string, AutomationRef>> {
+  const out = new Map<string, AutomationRef>();
   const unique: string[] = [];
   for (const id of new Set(triggerIds)) {
     const movement = lfListenMovement(id);
-    if (movement === null) unique.push(id);
-    else out.set(id, movement);
+    if (movement !== null) out.set(id, { id: null, name: movement });
+    else if (UUID.test(id)) unique.push(id);
   }
   if (unique.length === 0) return out;
   const rows = await getAutomationsQb(['trigger'])
@@ -222,9 +170,14 @@ async function automationNames(triggerIds: string[]): Promise<Map<string, string
     .where('id', 'in', unique as never)
     .select(['id', 'name', 'movement_id'])
     .execute();
+  const triggerRowIds = new Set(rows.map((r) => r.id as unknown as string));
+  const carried = unique.filter((id) => !triggerRowIds.has(id));
 
   const movementIds = [
-    ...new Set(rows.map((r) => r.movement_id).filter((id): id is MovementId => id != null)),
+    ...new Set([
+      ...rows.map((r) => r.movement_id).filter((id): id is MovementId => id != null),
+      ...(carried as MovementId[]),
+    ]),
   ];
   const movementNameById = movementIds.length
     ? new Map(
@@ -239,13 +192,20 @@ async function automationNames(triggerIds: string[]): Promise<Map<string, string
     : new Map<string, string>();
 
   for (const r of rows) {
-    out.set(
-      r.id as unknown as string,
-      resolveAutomationName(
-        { name: r.name, movementId: r.movement_id as unknown as string | null },
-        movementNameById,
-      ),
-    );
+    const movementId = r.movement_id as unknown as string | null;
+    out.set(r.id as unknown as string, {
+      id: movementId,
+      name: resolveAutomationName({ name: r.name, movementId }, movementNameById),
+    });
+  }
+  for (const id of carried) {
+    const name = movementNameById.get(id);
+    if (name !== undefined) out.set(id, { id, name });
   }
   return out;
+}
+
+async function automationNames(triggerIds: string[]): Promise<Map<string, string>> {
+  const refs = await automationRefs(triggerIds);
+  return new Map([...refs].map(([id, ref]) => [id, ref.name]));
 }

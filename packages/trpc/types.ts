@@ -1788,6 +1788,32 @@ export interface GrantedSpreadsheet {
     name: string | null;
 }
 
+export type RunOutcome = 'running' | 'paused' | 'succeeded' | 'partial' | 'failed';
+
+export interface RunHistoryRow {
+    runId: string;
+    /** The movement's id; null for an lf run, which has no trigger row to resolve it from. */
+    automationId: string | null;
+    automationName: string;
+    outcome: RunOutcome;
+    dryRun: boolean;
+    cancelRequested: boolean;
+    /** What the run did, in words; empty while it is still running. */
+    did: string;
+    firedBy: string;
+    startedAt: string;
+    durationMs: number | null;
+    costMicrodollars: number;
+    failureReason: string | null;
+    writesLanded: number;
+    rerunnable: boolean;
+    resumable: boolean;
+}
+export interface RunHistoryPage {
+    rows: RunHistoryRow[];
+    nextCursor: string | null;
+}
+
 /** One offered option, in the `{ id, label, value }` shape the checklist /
  *  button controls consume. */
 export interface AskViewOption {
@@ -1851,17 +1877,6 @@ export interface ParkedRunSummary {
      *  recurring `until` checks; empty when the run's only holds are legacy asks
      *  (surfaced as the ask rows) or engine holds. */
     awaiting: string[];
-}
-export interface TeamRunSummary {
-    runId: string;
-    automationName: string;
-    status: 'running' | 'parked';
-    startedAt: Date;
-    /** Why it's waiting, when parked. 'limit' (paused at its cost limit — the
-     *  operator can resume it) | 'ask' | 'timer' | null (running). */
-    waitingOn: 'limit' | 'ask' | 'timer' | null;
-    openAskCount: number;
-    cancelRequested: boolean;
 }
 
 /**
@@ -5392,7 +5407,7 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 runId: string;
                 resumed: number;
             }>;
-            listRuns: _trpc_server.BuildProcedure<"query", {
+            listRunHistory: _trpc_server.BuildProcedure<"query", {
                 _config: _trpc_server.RootConfig<{
                     ctx: {
                         authorise: () => Promise<void>;
@@ -5409,11 +5424,23 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 _ctx_out: {
                     authorise: () => Promise<void>;
                 };
-                _input_in: typeof _trpc_server.unsetMarker;
-                _input_out: typeof _trpc_server.unsetMarker;
+                _input_in: {
+                    automationId?: string | undefined;
+                    outcome?: "running" | "failed" | "all" | undefined;
+                    since?: string | undefined;
+                    cursor?: string | undefined;
+                    limit?: number | undefined;
+                };
+                _input_out: {
+                    automationId?: string | undefined;
+                    outcome?: "running" | "failed" | "all" | undefined;
+                    since?: string | undefined;
+                    cursor?: string | undefined;
+                    limit?: number | undefined;
+                };
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
-            }, TeamRunSummary[]>;
+            }, RunHistoryPage>;
         }>;
         googleSheets: _trpc_server.CreateRouterInner<_trpc_server.RootConfig<{
             ctx: {

@@ -444,7 +444,14 @@ jest.mock('../../services/interaction/answer_surfaces', () => ({
 jest.mock('../../services/interaction/observability', () => ({
   ...jest.requireActual('../../services/interaction/observability'),
   listParkedRuns: async () => [{ runId: mockSeeded.runId, automationName: 'Deals' }],
-  listTeamRuns: async () => [{ runId: mockSeeded.runId, automationName: 'Deals' }],
+}));
+
+jest.mock('../../services/interaction/run_history', () => ({
+  ...jest.requireActual('../../services/interaction/run_history'),
+  listRunHistory: async (asked: { visible: (rows: { runId: string }[]) => Promise<{ runId: string }[]> }) => ({
+    rows: await asked.visible([{ runId: mockSeeded.runId }]),
+    nextCursor: null,
+  }),
 }));
 
 jest.mock('../../services/interaction/ask_records', () => ({
@@ -1040,7 +1047,7 @@ const TRPC_CALLS: Record<string, { input: (refs: Refs) => unknown; list?: true }
   'views.controlTower.answerAskRecord': { input: (r) => ({ askId: r.askId, answer: true }) },
   'views.controlTower.abortRun': { input: (r) => ({ runId: r.runId }) },
   'views.controlTower.resumeRun': { input: (r) => ({ runId: r.runId }) },
-  'views.controlTower.listRuns': { input: () => undefined, list: true },
+  'views.controlTower.listRunHistory': { input: () => ({}), list: true },
   'views.home.getDashboard': { input: () => undefined, list: true },
   'views.credentials.getTgRun': { input: (r) => ({ runId: r.runId }) },
   'views.access.get': { input: (r) => ({ thing: 'automation', id: r.automationId }) },

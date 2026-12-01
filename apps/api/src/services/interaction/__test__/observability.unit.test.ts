@@ -1,8 +1,24 @@
 // Control-tower observability — the pure derivations behind the read queries
-// (§5.6). The DB shape of listParkedRuns / listTeamRuns is exercised through the
-// dev loop; here we pin the address-prefix fan-out math (countPendingJoinGroups).
+// (§5.6). The DB shape of listParkedRuns is exercised through the dev loop; here
+// we pin the address-prefix fan-out math (countPendingJoinGroups) and the
+// park-reason priority (deriveWaitingOn).
 
-import { countPendingJoinGroups } from '../observability';
+import { countPendingJoinGroups, deriveWaitingOn } from '../observability';
+
+describe('deriveWaitingOn — priority (limit > await > timer)', () => {
+  it('picks an await (ask) over a timer', () => {
+    expect(deriveWaitingOn(['timer', 'await'])).toBe('ask');
+  });
+  it('picks a cost limit over everything that would resolve on its own', () => {
+    expect(deriveWaitingOn(['await', 'limit'])).toBe('limit');
+  });
+  it('falls back to the timer when nothing waits on a person', () => {
+    expect(deriveWaitingOn(['timer'])).toBe('timer');
+  });
+  it('returns null for no reasons', () => {
+    expect(deriveWaitingOn([])).toBeNull();
+  });
+});
 
 describe('countPendingJoinGroups', () => {
   it('counts a fan-out with multiple pending siblings as one group', () => {

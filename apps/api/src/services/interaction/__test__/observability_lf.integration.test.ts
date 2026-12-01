@@ -8,7 +8,8 @@ import type { TeamId } from '../../../generated/kysely/core/Team';
 
 import { cleanupTeam } from '../../../test/harness/cleanup';
 import { answerFor } from '../../lf_store/answer';
-import { listParkedRuns, listTeamRuns } from '../observability';
+import { listParkedRuns } from '../observability';
+import { listRunHistory } from '../run_history';
 
 let teamId: TeamId;
 
@@ -30,9 +31,8 @@ describe('lf runs in the runs view', () => {
     const wakeAt = new Date(Date.now() + 60 * 60_000).toISOString();
     await call('parks.commit', { runId, address: 's0', state: {}, fence: lease.token, park: { kind: 'timer', wakeAt } });
 
-    expect(await listTeamRuns(teamId)).toEqual([
-      expect.objectContaining({ runId, status: 'parked', waitingOn: 'timer', automationName: 'welcome', cancelRequested: false }),
-    ]);
+    const { rows } = await listRunHistory({ teamId, input: {}, visible: async (all) => all });
+    expect(rows).toEqual([expect.objectContaining({ runId, outcome: 'paused', automationName: 'welcome', cancelRequested: false })]);
     expect(await listParkedRuns(teamId)).toEqual([expect.objectContaining({ runId, automationName: 'welcome' })]);
   });
 });

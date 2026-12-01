@@ -32,6 +32,7 @@
     "dev:lf-movements-verify": "cd apps/api && pnpm run dev:lf-movements-verify",
     "drain:once": "cd apps/api && pnpm run drain:once",
     "dev:seed": "cd apps/api && pnpm run dev:seed",
+    "dev:seed:runs": "cd apps/api && pnpm run dev:seed:runs",
     "dev:inspect": "cd apps/api && pnpm run dev:inspect",
     "dev:inject": "cd apps/api && pnpm run dev:inject",
     "dev:whatsapp": "cd apps/api && pnpm run dev:whatsapp",

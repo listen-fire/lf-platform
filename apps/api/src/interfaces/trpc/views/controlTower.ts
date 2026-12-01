@@ -24,12 +24,8 @@ import type { AskId } from '../../../generated/kysely/asks/Ask';
 import { currentContext } from '../../../services/context';
 import { UserService } from '../../../services/user';
 import { trpc } from '../trpc';
-import {
-  listParkedRuns,
-  listTeamRuns,
-  type ParkedRunSummary,
-  type TeamRunSummary,
-} from '../../../services/interaction/observability';
+import { listParkedRuns, type ParkedRunSummary } from '../../../services/interaction/observability';
+import { listRunHistory, type RunHistoryPage } from '../../../services/interaction/run_history';
 import { abortRun, resumeRun, runNotFound } from '../../../services/interaction/operator';
 import { RunBusy } from '../../../services/movement_engine/run_lease';
 import {
@@ -42,12 +38,7 @@ import { userProcedure as sharedUserProcedure } from '../procedures';
 import { decidesEach, readableOwned, unseen, type Decision } from '../../access_route';
 import { cannotChange } from '../access';
 import { Whose } from '../../../services/access/whose';
-
-/** The runs whose automation the caller may read. */
-async function readableRuns<T extends { runId: string }>(runs: T[], teamId: string): Promise<T[]> {
-  const owners = await Whose.automationsOfRuns({ runIds: runs.map((r) => r.runId), teamIds: [teamId] });
-  return readableOwned(runs, { owners, keyOf: (r) => r.runId, teamIds: [teamId] });
-}
+import { readableRuns } from '../readable_runs';
 
 /** Refuse an operator action on a run the caller may not change, as for a run that is not there. */
 async function assertChangesRun(runId: string, teamId: string): Promise<void> {
@@ -120,12 +111,27 @@ const controlTowerRouter = (procedure: typeof trpc.procedure) => {
         }
       }),
 
-    /** Every running/parked run for the team, newest first — the runs view
-     *  (runs-cancel task 6). */
-    listRuns: userProcedure.query(async (): Promise<TeamRunSummary[]> => {
-      const ctx = currentContext();
-      return readableRuns(await listTeamRuns(ctx.user.teamId as TeamId), ctx.user.teamId);
-    }),
+    /** The team's runs, live and past, newest first, a page at a time: the Runs
+     *  page, and Home's failed runs. Runs of an automation the caller may not
+     *  read are left out, and a page is still filled past them. */
+    listRunHistory: userProcedure
+      .input(
+        z.object({
+          automationId: z.string().uuid().optional(),
+          outcome: z.enum(['all', 'failed', 'running']).optional(),
+          since: z.string().datetime().optional(),
+          cursor: z.string().optional(),
+          limit: z.number().int().min(1).max(50).optional(),
+        }),
+      )
+      .query(async ({ input }): Promise<RunHistoryPage> => {
+        const ctx = currentContext();
+        return listRunHistory({
+          teamId: ctx.user.teamId,
+          input,
+          visible: (rows) => readableRuns(rows, ctx.user.teamId),
+        });
+      }),
   });
 };
 
@@ -139,7 +145,7 @@ decidesEach('controlTower', {
   answerAskRecord: READS,
   abortRun: WRITES,
   resumeRun: WRITES,
-  listRuns: READS,
+  listRunHistory: READS,
 });
 
 export { controlTowerRouter };
