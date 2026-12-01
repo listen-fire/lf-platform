@@ -28,7 +28,7 @@ COPY apps/web/package.json apps/web/
 COPY apps/admin/package.json apps/admin/
 COPY packages/trpc/package.json packages/trpc/
 COPY packages/legacy-lang/package.json packages/legacy-lang/
-COPY packages/story-view/package.json packages/story-view/
+COPY packages/diagram-view/package.json packages/diagram-view/
 COPY packages/principal/package.json packages/principal/
 RUN pnpm install --frozen-lockfile --filter web... --filter admin...
 

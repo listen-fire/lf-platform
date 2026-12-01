@@ -68,7 +68,7 @@ COPY packages/legacy-lang/package.json packages/legacy-lang/
 COPY packages/language-versions/package.json packages/language-versions/
 COPY --from=language-version-manifests /out/ ./
 COPY packages/platform-constants/package.json packages/platform-constants/
-COPY packages/story-view/package.json packages/story-view/
+COPY packages/diagram-view/package.json packages/diagram-view/
 
 # ---- build: every dependency, the compiler, the source. Never shipped. ----
 FROM base AS build

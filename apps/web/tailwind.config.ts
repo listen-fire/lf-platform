@@ -8,10 +8,6 @@ import containerQueries from '@tailwindcss/container-queries';
 const config: Config = {
   content: [
     './src/**/*.{ts,tsx}',
-    // The story renderer lives in its own package (two mounts: this app's
-    // workbench panel and the standalone HTML page), so its classes have to be
-    // scanned from here too — Tailwind only emits what it can SEE.
-    '../../packages/story-view/**/*.{ts,tsx}',
   ],
   theme: {
     extend: {

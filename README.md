@@ -99,7 +99,7 @@ Packages:
 - [`@listen-fire/legacy-lang`](packages/legacy-lang): the TypeScript parser, checker and editor service for the legacy language ids 1-4, the frozen dialect a 0.12 pin is judged and upgraded in, the legacy formula text parser, and their parity proof against the language's checker. Private.
 - [`packages/principal`](packages/principal): the identity contracts (Principal and Directory) that `core` and the single-tenant stub both satisfy.
 - [`@listen-fire/trpc`](packages/trpc): the generated tRPC types the web app builds against.
-- [`packages/story-view`](packages/story-view): the shareable picture of an automation's structure.
+- [`packages/diagram-view`](packages/diagram-view): an automation's diagram, drawn on the server by `@listen-fire/bpmn` and shown by this package in the editor, on the story link and in the chat app.
 
 Also: [`deploy/`](deploy) for the container images, compose file and self-hosting runbook, and [`docs/`](docs/README.md) for the platform documentation.
 

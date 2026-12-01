@@ -68,8 +68,8 @@ next-env.d.ts
 
 apps/chrome-extension/dist/
 
-# The standalone story bundle — emitted from packages/story-view by the API's
-# build (and on demand: `pnpm --filter story-view bundle`), never pinned.
+# The standalone diagram bundle — emitted from packages/diagram-view by the API's
+# build (and on demand: `pnpm --filter diagram-view bundle`), never pinned.
 apps/api/public/story/
 
 # The parser artifact, copied from the installed movement-lang package's wasm by
