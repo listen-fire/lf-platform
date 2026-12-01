@@ -17,9 +17,19 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
-- **Language 0.16.1.** The platform takes listen-fire 0.16.1, a patch of the 0.16 line: every automation that checked and ran on 0.16.0 checks and runs the same, and a new save pins 0.16.1. An automation that relies on 0.16.1's wider narrowing is refused by a release on 0.16.0, so roll back past this release only with that in mind. The language's own entries are in `listen-fire`'s `CHANGELOG.md`.
+## [0.16.3] - 2026-12-01
+
+The run views, rebuilt: a run opens as a debugger over the code that ran, and a finished run can be run again. Four additive migrations and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
+
+- **A run opens as a debugger.** A run's page shows the code that ran, one file at a time, and steps through it: over, into, out, back, to the start and to the failure. Beside the code are the current step, its scope, the call stack and the writes so far. A run from before this release opens as a summary.
+- **Step values are off by default, and a team admin decides.** Settings → Step values keeps what each step saw for 7, 30 or 90 days; an hourly sweep then deletes the values and keeps where the run went. Off, a run records the lines it went through but not the values; the event that started it and the records it wrote still show. A run an author starts to test keeps its values for the period either way. Values are stored apart from the run's trace, in `run_step_values`.
+- **Re-run a finished run.** From Runs or the run's page, behind a confirmation that lists the records the run already wrote. It warns when another run wrote the same records within the hour.
+- **Home and Runs.** Home is a dashboard: today's numbers, the runs that failed, and each automation with what it listens for, in full, and its runs by hour. Runs lists every run in the team, filtered by automation and outcome.
+- **The diagram replaces the story view.** The editor's Diagram tab, the story link and the chat preview draw the automation as a BPMN diagram; selecting a step shows the fields it sets. An automation pinned before 0.16 shows a prompt to upgrade it instead.
+- **The listen-fire light brand:** palette, fonts, wordmark and favicons.
+- **Language 0.16.2.** The platform takes listen-fire 0.16.2, by way of 0.16.1, patches of the 0.16 line: every automation that checked and ran on 0.16.0 checks and runs the same, and a new save pins 0.16.2. An automation that relies on 0.16.1's wider narrowing is refused by a release on 0.16.0, so roll back past this release only with that in mind. The language's own entries are in `listen-fire`'s `CHANGELOG.md`.
 - **Logs go to stderr.** The api, the drain and every script now write their log lines to stderr, where they wrote to stdout: the platform logs through the engine's logger, whose default stream moved. Under `LOG_FORMAT=json` Cloud Run and `docker logs` read both streams alike, and the severity comes from each line; a deploy that reads plain text lines and takes stderr as errors should set `LOG_FORMAT=json`. The line each run logged (`movement engine: engine=rust run=… outcome=…`) is no longer logged in production; the run's engine is still recorded on the run.
-- A parse error in an automation is placed at its line and column in the check's answer and the story view, where the installed check put it at the start of the file.
+- A parse error in an automation is placed at its line and column in the check's answer, where the installed check put it at the start of the file.
 - A listen whose filtered hop is named twice on one edge, but whose module's arrivals carry that edge once, is refused at save, as the language's listen judge refuses to fire it. No module the platform hosts can write one.
 
 ## [0.16.2] - 2026-11-17
@@ -2360,7 +2370,8 @@ Releases before v0.11 are kept one file per minor line, newest first:
 - [v0.2.x](docs/changelog/v0.2.md) (v0.2.0)
 - [v0.1.x](docs/changelog/v0.1.md) (v0.1.0 to v0.1.2)
 
-[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.2...HEAD
+[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.3...HEAD
+[0.16.3]: https://github.com/listen-fire/lf-platform/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/listen-fire/lf-platform/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/listen-fire/lf-platform/compare/v0.16.0...v0.16.1
 [0.16.0]: https://github.com/listen-fire/lf-platform/compare/v0.15.3...v0.16.0
