@@ -100,7 +100,7 @@ listen to graph-[:Organisation]->-[c:Changes WHERE c.Kind == "created"]-> fire o
     };
     const html = renderToStaticMarkup(createElement(ListenersPanel, props));
     expect(html).toContain('data-testid="listener-card-paused"');
-    expect(html).toContain('data-testid="listener-address"');
+    expect(html).toContain('data-testid="listener-phrase"');
   });
 });
 

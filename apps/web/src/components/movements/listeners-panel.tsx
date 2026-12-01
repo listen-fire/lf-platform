@@ -29,7 +29,7 @@ import { expressionOfSlot, spellPathHead } from 'movement-lang';
 import { MovementParseError, parseProgram } from 'movement-lang';
 import type { ExprSlot, ListenDeclaration, Program } from "movement-lang";
 
-import { ServiceIcon } from "@/components/service-icon";
+import { ListenerLine } from "@/components/listen/listener-line";
 
 // ── Reading the script's listeners ──────────────────────────────────────────
 
@@ -261,10 +261,6 @@ export function suggestedListenLine(message: string): string | null {
 }
 
 // ── The panel ───────────────────────────────────────────────────────────────
-
-function channelLabel(slug: string): string {
-  return slug.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 /** The listens of a text the browser cannot read (a pin on a carried version,
  *  whose parser is on the server), as its own version's parser read them. */
@@ -544,31 +540,9 @@ function ListenerCard(props: {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-              muted ? "bg-gray-100 text-gray-400" : "bg-primary-50 text-primary-600"
-            }`}
-          >
-            <ServiceIcon
-              type={(props.kind ?? "").toUpperCase()}
-              className="h-4 w-4"
-            />
-          </span>
           <div className="min-w-0">
-            {props.address !== null ? (
-              <div
-                className="truncate font-mono text-[11.5px] font-medium text-gray-900"
-                title={props.address}
-                data-testid="listener-address"
-              >
-                {props.address}
-              </div>
-            ) : (
-              <div className="truncate text-[12.5px] font-medium text-gray-900">
-                {props.kind ? channelLabel(props.kind) : "Channel"}
-              </div>
-            )}
-            <div className="truncate text-[11.5px] text-gray-400">
+            <ListenerLine kind={props.kind} address={props.address} configKey={props.configKey} />
+            <div className="mt-1 text-[11.5px] text-gray-400">
               Runs <span className="font-mono text-[11px]">{props.movement}</span>
             </div>
           </div>

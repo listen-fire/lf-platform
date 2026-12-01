@@ -3,32 +3,18 @@
 // hand in just the few values these read.
 
 import { isWriteEffect } from 'movement-engine/public/trace';
+import { systemLabel } from 'platform-constants/listen_phrase';
 
 export type RunOutcome = 'running' | 'paused' | 'succeeded' | 'partial' | 'failed';
 
 /** One planned write, as the list's SQL projection returns it: adapter, record type, kind or outcome, committed. */
 export type WriteGlance = { a: string; t: string; k: string; c: boolean };
 
-export const SYSTEM_LABELS: Record<string, string> = {
-  gmail: 'Gmail',
-  slack: 'Slack',
-  email: 'email',
-  affinity: 'Affinity',
-  attio: 'Attio',
-  airtable: 'Airtable',
-};
-
 /** Records that are messages people read, keyed `adapter:RecordType`: a re-run sends them again. */
 export const SENT_RECORDS: Record<string, string> = {
   'slack:Message': 'Slack message',
   'email:Email': 'email',
 };
-
-export function systemLabel(adapter: string): string {
-  const known = SYSTEM_LABELS[adapter];
-  if (known !== undefined) return known;
-  return adapter.length === 0 ? adapter : adapter[0]!.toUpperCase() + adapter.slice(1);
-}
 
 function plural(count: number, noun: string): string {
   return count === 1 ? `${count} ${noun}` : `${count} ${noun}s`;
