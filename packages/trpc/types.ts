@@ -1670,65 +1670,54 @@ export type MaterializeResult = {
     edgeTypesCreated: number;
 };
 
-/**
- * Tri-state discriminator. Drives which sections the page renders.
- * Keeping the kind on the server avoids the client re-deriving it
- * from row counts and disagreeing with the status pills below.
- */
-export type DashboardKind = 'empty' | 'needs_setup' | 'live';
-export type DashboardAutomation = {
+export interface HourBucket {
+    total: number;
+    failed: number;
+}
+
+export interface ListenLine {
+    kind: string | null;
+    address: string | null;
+    configKey: string | null;
+}
+
+export type DashboardKind = 'empty' | 'live';
+
+export interface FailedCard {
+    runId: string;
+    automationId: string | null;
+    automationName: string;
+    failedAt: string;
+    firedBy: string;
+    writesLanded: number;
+    failureReason: string | null;
+    rerunnable: boolean;
+}
+export interface DashboardAutomation {
     id: string;
     name: string;
-    description: string;
-    status: AutomationStatus;
-    statusLabel: string;
+    listeners: ListenLine[];
+    /** 24 buckets, oldest first; the last is the latest hour. */
+    hours: HourBucket[];
+    lastRunAt: string | null;
+    lastRunFailed: boolean;
+}
+export interface DashboardNumbers {
+    listening: number;
     eventsToday: number;
-    lastEventAt: Date | null;
-    /** The movement this trigger dispatches into, or `null` for a legacy
-     *  movement-less trigger. Lets the client link to the movement page
-     *  (run history + editing live there now) instead of the trigger's
-     *  config-only page. */
-    movementId: string | null;
-};
-export type DashboardEvent = {
-    id: string;
-    at: Date;
-    status: 'success' | 'partial' | 'failed';
-    description: string;
-    automationId: string | null;
-    automationName: string | null;
-    /** See `DashboardAutomation.movementId`. */
-    movementId: string | null;
-    /** True when the firing ran in dry-run (preview) mode — it captured
-     *  writes but committed nothing. The feed badges it as a preview. */
-    dryRun: boolean;
-};
-export type DashboardThingWaiting = {
-    kind: 'setup_incomplete' | 'error' | 'ask';
-    message: string;
-    /** The automation this points at, or `null` for an entry that isn't about
-     *  one automation (the aggregate unanswered-questions entry). */
-    automationId: string | null;
-    actionUrl: string;
-};
-/**
- * The headline counts the page leads with. Each is the subject of a tile that
- * links to where the corresponding action lives.
- */
-export type DashboardStats = {
-    activeAutomations: number;
-    eventsToday: number;
-    runs7d: number;
-    failures7d: number;
-    openAsks: number;
-};
-export type DashboardPayload = {
+    runsToday: number;
+    failedToday: number;
+}
+export interface DashboardPayload {
     kind: DashboardKind;
+    numbers: DashboardNumbers;
+    /** The newest failed runs in the last 24 hours. */
+    failed: FailedCard[];
+    /** Failed runs in the window beyond those shown. */
+    failedMore: number;
+    /** Readable automations with at least one listener: newest last run first, then by name. */
     automations: DashboardAutomation[];
-    recentEvents: DashboardEvent[];
-    thingsWaiting: DashboardThingWaiting[];
-    stats: DashboardStats;
-};
+}
 
 export type BookStatus = 'available' | 'legacy' | 'coming_soon';
 export interface BookChapter {

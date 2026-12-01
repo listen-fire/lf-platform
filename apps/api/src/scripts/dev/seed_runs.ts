@@ -31,6 +31,17 @@ const plan = (adapterType: string, recordType: string) => ({ adapterType, record
 const stepOf = (plans: ReturnType<typeof plan>[]) => ({ tgId: 'seed', status: 'success', appliedActionPlans: plans, diagnostics: { trace: [] }, errors: [] });
 const slackArrival = (from: string) => ({ adapterType: 'slack', arrival: { edge: 'Messages', landing: { fields: { From: from } } } });
 
+interface SeedRun {
+  status: string;
+  startedAt: Date;
+  /** Seconds it ran; absent for a live run. */
+  took?: number;
+  payload: Record<string, unknown>;
+  steps: unknown[];
+  failureReason?: string;
+  deliveryId?: string;
+}
+
 async function main(): Promise<void> {
   const movementId = flag('movement');
   if (movementId === undefined) throw new Error('usage: pnpm dev:seed:runs --movement <id> [--delivery <id>]');
@@ -45,7 +56,7 @@ async function main(): Promise<void> {
     .executeTakeFirst();
   const triggerId = trigger === undefined ? carriedRunTriggerId(movementId) : String(trigger.id);
 
-  const runs = [
+  const runs: SeedRun[] = [
     { status: 'running', startedAt: ago(1), payload: slackArrival('priya@example.com'), steps: [] },
     { status: 'success', startedAt: ago(39), took: 167, payload: slackArrival('sam@example.com'), steps: [stepOf(Array.from({ length: 10 }, () => plan('affinity', 'Organization')))] },
     { status: 'success', startedAt: ago(49), took: 3, payload: slackArrival('lee@example.com'), steps: [stepOf([plan('slack', 'Message')])] },
@@ -67,12 +78,11 @@ async function main(): Promise<void> {
       payload: slackArrival('old@example.com'),
       steps: [stepOf([plan('affinity', 'Person')])],
       failureReason: 'Affinity refused a write: rate limited',
-      deliveryId: undefined,
     },
   ];
 
   for (const run of runs) {
-    const finished = 'took' in run ? new Date(run.startedAt.getTime() + run.took * 1000) : null;
+    const finished = run.took === undefined ? null : new Date(run.startedAt.getTime() + run.took * 1000);
     await getAutomationsQb(['trigger_run'])
       .insertInto('trigger_run')
       .values({
@@ -84,8 +94,8 @@ async function main(): Promise<void> {
         started_at: run.startedAt,
         completed_at: run.status === 'success' ? finished : null,
         failed_at: run.status === 'failed' ? finished : null,
-        failure_reason: 'failureReason' in run ? run.failureReason : null,
-        delivery_id: 'deliveryId' in run ? (run.deliveryId ?? null) : null,
+        failure_reason: run.failureReason ?? null,
+        delivery_id: run.deliveryId ?? null,
         trigger_payload: JSON.stringify(run.payload),
         steps: JSON.stringify(run.steps),
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

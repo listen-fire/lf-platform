@@ -1,492 +1,233 @@
 /**
- * Home dashboard tRPC surface (U3 of the 2026-05-29 UI redesign).
+ * Home dashboard tRPC surface.
  *
- * One query — `getDashboard` — that returns everything the `/` page
- * needs in a single payload:
+ * One query, `getDashboard`, answers the three things Home shows:
  *
- *   - `kind`              — discriminator the client uses to pick the
- *                           rendering state (empty | needs_setup | live).
- *   - `automations`       — derived status + activity counts per
- *                           trigger so the list and the status-pill
- *                           panel can share a source of truth.
- *   - `recentEvents`      — last N runs across all automations,
- *                           shaped as a flat feed.
- *   - `thingsWaiting`     — anything user-actionable: automations in
- *                           setup-incomplete state, automations in
- *                           error, unanswered questions.
- *   - `stats`             — the headline counts the page leads with
- *                           (active automations, events today, runs and
- *                           failures over 7 days, unanswered questions).
+ *   - `numbers`     four counts over the last 24 hours (the same window as
+ *                   the bars): automations listening, events heard, runs,
+ *                   and runs that failed.
+ *   - `failed`      the newest failed runs in that window, each with what it
+ *                   landed before it stopped.
+ *   - `automations` every readable automation that listens for something,
+ *                   its listeners as the source says them, 24 hourly bars
+ *                   of its runs, and when it last ran.
  *
- * Read-only. The page chrome (sidebar etc.) is the same shared shell
- * U2 wired; this router only produces data.
- *
+ * The counts and the bars are trigger based (a run of a listen), so an lf
+ * run, which has no trigger row, shows on Runs only. Everything is limited
+ * to the automations the caller may read.
  */
+
+import { sql } from 'kysely';
 
 import type { TeamId } from '../../../generated/kysely/core/Team';
 import type { MovementId } from '../../../generated/kysely/automations/Movement';
 
 import { currentContext } from '../../../services/context';
 import { trpc } from '../trpc';
-import { getKnowledgeQb, getAutomationsQb, getQb } from '../../../lib/kysely';
+import { getAutomationsQb } from '../../../lib/kysely';
 import { notLeftover } from '../../../services/translation_graph/movement/store';
-import {
-  deriveAutomationStatus,
-  statusLabel,
-  type AutomationStatus,
-} from '../../../lib/automation/status';
-import { describeSource } from '../../../lib/automation/describe';
-import { resolveAutomationName } from '../../../lib/automation/naming';
-import { listAskRecordsForTeam } from '../../../services/interaction/ask_records';
+import { bucketHours, type HourBucket } from '../../../lib/automation/hour_buckets';
+import { listenLinesOf, type ListenLine } from '../../../services/translation_graph/movement/listen_lines';
+import { listenPauses } from '../../../services/inbound/listen_pause';
+import { listRunHistory } from '../../../services/interaction/run_history';
 import { userProcedure as sharedUserProcedure } from '../procedures';
-import { decidesEach, readableAmong, readableOwned } from '../../access_route';
-import { Whose } from '../../../services/access/whose';
+import { decidesEach, readableAmong } from '../../access_route';
+import { readableRuns } from '../readable_runs';
 
-/**
- * Tri-state discriminator. Drives which sections the page renders.
- * Keeping the kind on the server avoids the client re-deriving it
- * from row counts and disagreeing with the status pills below.
- */
-export type DashboardKind = 'empty' | 'needs_setup' | 'live';
+export type DashboardKind = 'empty' | 'live';
 
-export type DashboardAutomation = {
+export type { HourBucket, ListenLine };
+
+export interface FailedCard {
+  runId: string;
+  automationId: string | null;
+  automationName: string;
+  failedAt: string;
+  firedBy: string;
+  writesLanded: number;
+  failureReason: string | null;
+  rerunnable: boolean;
+}
+
+export interface DashboardAutomation {
   id: string;
   name: string;
-  description: string;
-  status: AutomationStatus;
-  statusLabel: string;
+  listeners: ListenLine[];
+  /** 24 buckets, oldest first; the last is the latest hour. */
+  hours: HourBucket[];
+  lastRunAt: string | null;
+  lastRunFailed: boolean;
+}
+
+export interface DashboardNumbers {
+  listening: number;
   eventsToday: number;
-  lastEventAt: Date | null;
-  /** The movement this trigger dispatches into, or `null` for a legacy
-   *  movement-less trigger. Lets the client link to the movement page
-   *  (run history + editing live there now) instead of the trigger's
-   *  config-only page. */
-  movementId: string | null;
-};
+  runsToday: number;
+  failedToday: number;
+}
 
-export type DashboardEvent = {
-  id: string;
-  at: Date;
-  status: 'success' | 'partial' | 'failed';
-  description: string;
-  automationId: string | null;
-  automationName: string | null;
-  /** See `DashboardAutomation.movementId`. */
-  movementId: string | null;
-  /** True when the firing ran in dry-run (preview) mode — it captured
-   *  writes but committed nothing. The feed badges it as a preview. */
-  dryRun: boolean;
-};
-
-export type DashboardThingWaiting = {
-  kind: 'setup_incomplete' | 'error' | 'ask';
-  message: string;
-  /** The automation this points at, or `null` for an entry that isn't about
-   *  one automation (the aggregate unanswered-questions entry). */
-  automationId: string | null;
-  actionUrl: string;
-};
-
-/**
- * The headline counts the page leads with. Each is the subject of a tile that
- * links to where the corresponding action lives.
- */
-export type DashboardStats = {
-  activeAutomations: number;
-  eventsToday: number;
-  runs7d: number;
-  failures7d: number;
-  openAsks: number;
-};
-
-export type DashboardPayload = {
+export interface DashboardPayload {
   kind: DashboardKind;
+  numbers: DashboardNumbers;
+  /** The newest failed runs in the last 24 hours. */
+  failed: FailedCard[];
+  /** Failed runs in the window beyond those shown. */
+  failedMore: number;
+  /** Readable automations with at least one listener: newest last run first, then by name. */
   automations: DashboardAutomation[];
-  recentEvents: DashboardEvent[];
-  thingsWaiting: DashboardThingWaiting[];
-  stats: DashboardStats;
-};
+}
 
-const RECENT_EVENTS_LIMIT = 10;
+const FAILED_SHOWN = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-const EMPTY_STATS: DashboardStats = {
-  activeAutomations: 0,
-  eventsToday: 0,
-  runs7d: 0,
-  failures7d: 0,
-  openAsks: 0,
-};
+const NO_NUMBERS: DashboardNumbers = { listening: 0, eventsToday: 0, runsToday: 0, failedToday: 0 };
+
+/** Mirrors the listeners panel: a routing key, a watched type, or a schedule. */
+function configKeyOfTrigger(config: unknown): string | null {
+  if (config === null || typeof config !== 'object') return null;
+  for (const name of ['key', 'type', 'schedule']) {
+    const value = (config as Record<string, unknown>)[name];
+    if (typeof value === 'string') return value;
+  }
+  return null;
+}
 
 const homeRouter = (procedure: typeof trpc.procedure) => {
   const userProcedure = sharedUserProcedure(procedure);
 
   return trpc.router({
-    /**
-     * Single-shot home payload. One query for the whole page so the
-     * client doesn't have to orchestrate three loading states. Cost
-     * is bounded — we fetch triggers (typically <10), their entries,
-     * their bound TGs (deduped), the last 10 runs across the team,
-     * and per-trigger run counts for the last 24h.
-     */
     getDashboard: userProcedure.query(async (): Promise<DashboardPayload> => {
       const ctx = currentContext();
       const teamId = ctx.user.teamId as TeamId;
-
-      // ---- Empty-team short-circuit ----------------------------------
-      // An empty team has no knowledge.node rows AND no automations.trigger
-      // rows. We return the `empty` discriminator and let the page
-      // render the inline setup funnel. Skipping the rest of the query
-      // also keeps the empty-state page snappy.
-      const nodeRow = await getKnowledgeQb(['node'])
-        .selectFrom('node')
-        .where('team_id', '=', teamId)
-        .select('id')
-        .limit(1)
-        .executeTakeFirst();
+      const now = new Date();
+      const dayAgo = new Date(now.getTime() - DAY_MS);
 
       const listed = await getAutomationsQb(['trigger'])
         .selectFrom('trigger')
         .where('team_id', '=', teamId)
         .where(notLeftover)
-        .select(['id', 'name', 'kind', 'config', 'movement_id', 'created_at'])
-        .orderBy('created_at', 'desc')
+        .select(['id', 'kind', 'config', 'movement_id'])
         .execute();
-
-      if (!nodeRow && listed.length === 0) {
-        return {
-          kind: 'empty',
-          automations: [],
-          recentEvents: [],
-          thingsWaiting: [],
-          stats: EMPTY_STATS,
-        };
+      if (listed.length === 0) {
+        return { kind: 'empty', numbers: NO_NUMBERS, failed: [], failedMore: 0, automations: [] };
       }
 
       // Only what the caller may read is shown or counted. Whether the team has
       // made anything at all (above) is the team's, so it reads every listen.
-      const triggers = await readableAmong(listed, {
+      const readable = await readableAmong(listed, {
         automationOf: (t) => (t.movement_id === null ? null : String(t.movement_id)),
         teamIds: [teamId],
       });
+      const triggers = readable.flatMap((t) => (t.movement_id === null ? [] : [{ ...t, movementId: String(t.movement_id) }]));
+      const triggerIds = triggers.map((t) => String(t.id));
 
-      // ---- Liveness ---------------------------------------------------
-      // A trigger is a movement's `listen` dispatch index — it carries no
-      // orchestration / object code (execution reads the canonical movement
-      // text). Liveness is movement-derived: a trigger "does something" iff
-      // `movement_id` is set (storage/authored.ts) — so the dashboard pill
-      // agrees with the detail page.
-      const triggerIds = triggers.map((t) => t.id as unknown as string);
-      const hasAuthoredByTriggerId = new Map<string, boolean>();
-      for (const t of triggers) {
-        hasAuthoredByTriggerId.set(
-          t.id as unknown as string,
-          (t.movement_id as unknown as string | null) != null,
-        );
-      }
-
-      // ---- Recent firings --------------------------------------------
-      // trigger_run keys on the trigger id (the automation).
-      const triggerIdSet = new Set(triggerIds);
-
-      const runs = triggerIdSet.size
-        ? await getAutomationsQb(['trigger_run'])
-            .selectFrom('trigger_run')
+      const movementIds = [...new Set(triggers.map((t) => t.movementId))];
+      const movements = movementIds.length
+        ? await getAutomationsQb(['movement'])
+            .selectFrom('movement')
+            .where('id', 'in', movementIds as MovementId[])
             .where('team_id', '=', teamId)
-            .where('trigger_id', 'in', Array.from(triggerIdSet))
-            .select([
-              'id',
-              'trigger_id',
-              'trigger_type',
-              'status',
-              'record_id',
-              'steps',
-              'dry_run',
-              'started_at',
-              'completed_at',
-              'failed_at',
-            ])
-            .orderBy('started_at', 'desc')
-            .limit(200)
+            .select(['id', 'name', 'source'])
             .execute()
         : [];
 
-      // ---- Windowed counts -------------------------------------------
-      // Counted in the database rather than off the 200-run page above, so the
-      // headline numbers don't silently cap on a busy team — and so a tile
-      // never disagrees with the per-automation rows it sits above.
-      const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-      const triggerIdList = Array.from(triggerIdSet);
-
-      const dayCounts = triggerIdList.length
-        ? await getAutomationsQb(['trigger_run'])
-            .selectFrom('trigger_run')
-            .where('team_id', '=', teamId)
-            .where('trigger_id', 'in', triggerIdList)
-            .where('started_at', '>=', dayAgo)
-            .select(({ fn }) => ['trigger_id', fn.count<string>('id').as('count')])
-            .groupBy('trigger_id')
-            .execute()
+      const exec = getAutomationsQb(['trigger_run']);
+      const grouped = triggerIds.length
+        ? (
+            await sql<{ trigger_id: string; status: string; hours_ago: number; runs: number }>`
+              select trigger_id, status,
+                     floor(extract(epoch from (${now}::timestamptz - started_at)) / 3600)::int as hours_ago,
+                     count(*)::int as runs
+              from automations.trigger_run
+              where team_id = ${teamId}::uuid and trigger_id in (${sql.join(triggerIds)}) and started_at >= ${dayAgo}::timestamptz
+              group by trigger_id, status, hours_ago
+            `.execute(exec)
+          ).rows
         : [];
-      const eventsTodayByTrigger = new Map(
-        dayCounts.map((row) => [row.trigger_id, Number(row.count)]),
+      const events = triggerIds.length
+        ? (
+            await sql<{ events: number }>`
+              select count(distinct delivery_id)::int as events
+              from automations.trigger_run
+              where team_id = ${teamId}::uuid and trigger_id in (${sql.join(triggerIds)}) and started_at >= ${dayAgo}::timestamptz
+            `.execute(exec)
+          ).rows[0]?.events ?? 0
+        : 0;
+      const lastRuns = triggerIds.length
+        ? (
+            await sql<{ trigger_id: string; status: string; started_at: Date }>`
+              select distinct on (trigger_id) trigger_id, status, started_at
+              from automations.trigger_run
+              where team_id = ${teamId}::uuid and trigger_id in (${sql.join(triggerIds)}) and status in ('success', 'partial', 'failed')
+              order by trigger_id, started_at desc
+            `.execute(exec)
+          ).rows
+        : [];
+
+      const pauses = await listenPauses({ teamId, triggerIds: triggers.filter((t) => t.kind !== 'manual').map((t) => String(t.id)) });
+      const listeningMovements = new Set(
+        triggers.filter((t) => t.kind !== 'manual' && !pauses.has(String(t.id))).map((t) => t.movementId),
       );
 
-      const weekCountsByStatus = triggerIdList.length
-        ? await getAutomationsQb(['trigger_run'])
-            .selectFrom('trigger_run')
-            .where('team_id', '=', teamId)
-            .where('trigger_id', 'in', triggerIdList)
-            .where('started_at', '>=', weekAgo)
-            .select(({ fn }) => ['status', fn.count<string>('id').as('count')])
-            .groupBy('status')
-            .execute()
-        : [];
-
-      // Aggregate per-trigger from the run rows we already have.
-      const lastRunByTrigger = new Map<
-        string,
-        { status: 'success' | 'partial' | 'failed'; at: Date }
-      >();
-      for (const run of runs) {
-        const triggerId = triggerIdSet.has(run.trigger_id) ? run.trigger_id : undefined;
-        if (!triggerId) continue;
-        // Only TERMINAL runs drive the automation pill. A `running`/`parked`
-        // run (async interaction) is in-flight — it must not override a prior
-        // terminal status nor be miscounted as a success.
-        const terminal = terminalRunStatus(run.status);
-        if (terminal !== null) {
-          const existing = lastRunByTrigger.get(triggerId);
-          if (!existing || new Date(run.started_at) > existing.at) {
-            lastRunByTrigger.set(triggerId, {
-              status: terminal,
-              at: new Date(run.started_at),
-            });
-          }
-        }
-      }
-
-      // ---- Display names -----------------------------------------------
-      // A movement-derived trigger's own `name` is the internal
-      // `movement/<file>/<lane>` dispatch key — resolve the real movement
-      // (one hop via `movement_id`) so the feed and "needs your attention"
-      // list never leak it.
-      const movementIds = [
-        ...new Set(
-          triggers
-            .map((t) => t.movement_id)
-            .filter((id): id is MovementId => id != null),
-        ),
-      ];
-      const movementNameById = movementIds.length
-        ? new Map(
-            (
-              await getAutomationsQb(['movement'])
-                .selectFrom('movement')
-                .where('id', 'in', movementIds)
-                .where('team_id', '=', teamId)
-                .select(['id', 'name'])
-                .execute()
-            ).map((m) => [m.id as unknown as string, m.name]),
-          )
-        : new Map<string, string>();
-
-      // ---- Per-automation summary ------------------------------------
-      const automations: DashboardAutomation[] = triggers.map((trigger) => {
-        const triggerId = trigger.id as unknown as string;
-        const lastRun = lastRunByTrigger.get(triggerId) ?? null;
-        const status = deriveAutomationStatus({
-          hasNonEmptyTgBody: hasAuthoredByTriggerId.get(triggerId) ?? false,
-          lastRunStatus: lastRun?.status ?? null,
-          lastRunAt: lastRun?.at ?? null,
-          triggerCreatedAt: new Date(trigger.created_at),
-        });
-        const name = resolveAutomationName(
-          { name: trigger.name, movementId: trigger.movement_id as unknown as string | null },
-          movementNameById,
+      const automations: DashboardAutomation[] = movements.flatMap((movement) => {
+        const id = String(movement.id);
+        const own = triggers.filter((t) => t.movementId === id);
+        const listeners = listenLinesOf(
+          movement.source,
+          own.map((t) => ({ kind: t.kind, configKey: configKeyOfTrigger(t.config) })),
         );
-        return {
-          id: triggerId,
-          name,
-          description: describeSource(trigger.kind, trigger.config),
-          status,
-          statusLabel: statusLabel(status),
-          eventsToday: eventsTodayByTrigger.get(triggerId) ?? 0,
-          lastEventAt: lastRun?.at ?? null,
-          movementId: trigger.movement_id as unknown as string | null,
-        };
+        if (listeners.length === 0) return [];
+        const ownIds = new Set(own.map((t) => String(t.id)));
+        const last = lastRuns
+          .filter((r) => ownIds.has(r.trigger_id))
+          .reduce<(typeof lastRuns)[number] | null>((newest, r) => (newest === null || r.started_at > newest.started_at ? r : newest), null);
+        return [
+          {
+            id,
+            name: movement.name,
+            listeners,
+            hours: bucketHours(
+              grouped.filter((g) => ownIds.has(g.trigger_id)).map((g) => ({ hoursAgo: g.hours_ago, status: g.status, count: g.runs })),
+            ),
+            lastRunAt: last === null ? null : last.started_at.toISOString(),
+            lastRunFailed: last?.status === 'failed',
+          },
+        ];
       });
+      automations.sort((a, b) => (b.lastRunAt ?? '').localeCompare(a.lastRunAt ?? '') || a.name.localeCompare(b.name));
 
-      // ---- Recent events feed ----------------------------------------
-      const automationsById = new Map(automations.map((a) => [a.id, a]));
-      const recentEvents: DashboardEvent[] = runs
-        // In-flight runs (`running`/`parked`) haven't produced an outcome to
-        // narrate yet — the feed shows terminal firings only.
-        .filter((run) => terminalRunStatus(run.status) !== null)
-        .slice(0, RECENT_EVENTS_LIMIT)
-        .map((run): DashboardEvent => {
-          const triggerId = triggerIdSet.has(run.trigger_id) ? run.trigger_id : null;
-          const automation = triggerId ? automationsById.get(triggerId) ?? null : null;
-          const adapters = firingAdapters(run.steps);
-          return {
-            id: run.id as unknown as string,
-            at: new Date(run.started_at),
-            status: normaliseRunStatus(run.status),
-            description: describeRun({
-              status: normaliseRunStatus(run.status),
-              automationName: automation?.name ?? null,
-              sourceAdapterType: adapters.source,
-              targetAdapterType: adapters.target,
-              recordId: run.record_id,
-            }),
-            automationId: triggerId,
-            automationName: automation?.name ?? null,
-            movementId: automation?.movementId ?? null,
-            dryRun: run.dry_run,
-          };
-        });
+      const failedToday = grouped.filter((g) => g.status === 'failed').reduce((sum, g) => sum + g.runs, 0);
+      const failedPage = await listRunHistory({
+        teamId,
+        input: { outcome: 'failed', since: dayAgo.toISOString(), limit: FAILED_SHOWN },
+        visible: (rows) => readableRuns(rows, teamId),
+      });
+      const failed = failedPage.rows.map((run): FailedCard => ({
+        runId: run.runId,
+        automationId: run.automationId,
+        automationName: run.automationName,
+        failedAt: new Date(new Date(run.startedAt).getTime() + (run.durationMs ?? 0)).toISOString(),
+        firedBy: run.firedBy,
+        writesLanded: run.writesLanded,
+        failureReason: run.failureReason,
+        rerunnable: run.rerunnable,
+      }));
 
-      // ---- Things waiting on you -------------------------------------
-      const openRecords = (await listAskRecordsForTeam(teamId)).filter((record) => record.state === 'open');
-      const askOwners = await Whose.automationsOfAsks({ askIds: openRecords.map((r) => r.askId), teamIds: [teamId] });
-      const openAsks = (
-        await readableOwned(openRecords, { owners: askOwners, keyOf: (r) => r.askId, teamIds: [teamId] })
-      ).length;
-
-      const thingsWaiting: DashboardThingWaiting[] = [];
-      // Questions come first — they block a run that is parked right now,
-      // where a broken automation is merely not progressing.
-      if (openAsks > 0) {
-        thingsWaiting.push({
-          kind: 'ask',
-          message:
-            openAsks === 1
-              ? '1 question waiting for an answer.'
-              : `${openAsks} questions waiting for an answer.`,
-          automationId: null,
-          actionUrl: '/asks',
-        });
-      }
-      for (const a of automations) {
-        if (a.status === 'setting_up') {
-          thingsWaiting.push({
-            kind: 'setup_incomplete',
-            message: `${a.name} is set up but not yet running.`,
-            automationId: a.id,
-            actionUrl: automationActionUrl(a),
-          });
-        } else if (a.status === 'error') {
-          thingsWaiting.push({
-            kind: 'error',
-            message: `${a.name} had an error on its last run.`,
-            automationId: a.id,
-            actionUrl: automationActionUrl(a),
-          });
-        }
-      }
-
-      // ---- Headline counts -------------------------------------------
-      const stats: DashboardStats = {
-        activeAutomations: automations.filter((a) => a.status === 'live').length,
-        eventsToday: automations.reduce((sum, a) => sum + a.eventsToday, 0),
-        runs7d: weekCountsByStatus.reduce((sum, row) => sum + Number(row.count), 0),
-        failures7d: weekCountsByStatus
-          .filter((row) => row.status === 'failed')
-          .reduce((sum, row) => sum + Number(row.count), 0),
-        openAsks,
+      return {
+        kind: 'live',
+        numbers: {
+          listening: listeningMovements.size,
+          eventsToday: events,
+          runsToday: grouped.reduce((sum, g) => sum + g.runs, 0),
+          failedToday,
+        },
+        failed,
+        failedMore: Math.max(0, failedToday - failed.length),
+        automations,
       };
-
-      // ---- Page-level discriminator ----------------------------------
-      const anyLive = automations.some((a) => a.status === 'live');
-      const kind: DashboardKind = anyLive ? 'live' : 'needs_setup';
-
-      return { kind, automations, recentEvents, thingsWaiting, stats };
     }),
   });
 };
-
-/**
- * Where a "things waiting" row should send you: the movement page (run
- * history + editing live there now) when the trigger dispatches into one,
- * else the trigger's own config-only page — the fallback legacy
- * movement-less triggers still need.
- */
-function automationActionUrl(a: { id: string; movementId: string | null }): string {
-  return a.movementId ? `/movements/${a.movementId}` : `/automations/${a.id}`;
-}
-
-function normaliseRunStatus(status: string): 'success' | 'partial' | 'failed' {
-  if (status === 'partial') return 'partial';
-  if (status === 'failed') return 'failed';
-  return 'success';
-}
-
-/**
- * A run's TERMINAL outcome, or `null` while it is still in flight
- * (`running`/`parked` — the async-interaction states, §5.3). Callers that
- * aggregate outcomes (the automation pill, the events feed) skip `null` so an
- * in-flight run is never coerced to `success`.
- */
-function terminalRunStatus(status: string): 'success' | 'partial' | 'failed' | null {
-  if (status === 'running' || status === 'parked') return null;
-  return normaliseRunStatus(status);
-}
-
-/**
- * One-line description of a single run for the activity feed.
- * Intentionally short — the feed is scannable, not a full audit log.
- * For a successful run we mention the automation name and the
- * source→target adapters; for failures we surface that fact prominently
- * so the user notices and clicks through.
- */
-function describeRun(input: {
-  status: 'success' | 'partial' | 'failed';
-  automationName: string | null;
-  sourceAdapterType: string | null;
-  targetAdapterType: string | null;
-  recordId: string | null;
-}): string {
-  const automation = input.automationName ?? 'An automation';
-  if (input.status === 'failed') {
-    return `${automation} hit an error processing an event.`;
-  }
-  const source = input.sourceAdapterType ? titleCase(input.sourceAdapterType) : null;
-  const target = input.targetAdapterType ? titleCase(input.targetAdapterType) : null;
-  if (source && target) {
-    return `${automation} synced a record from ${source} to ${target}.`;
-  }
-  if (target) {
-    return `${automation} wrote a record to ${target}.`;
-  }
-  return `${automation} processed an event.`;
-}
-
-/**
- * Derive the firing's source / target adapter from its steps jsonb: the
- * first non-null source and the last non-null target across the chain. Used
- * only for the dashboard's plain-English run description.
- */
-function firingAdapters(steps: unknown): {
-  source: string | null;
-  target: string | null;
-} {
-  if (!Array.isArray(steps)) return { source: null, target: null };
-  let source: string | null = null;
-  let target: string | null = null;
-  for (const step of steps as Array<Record<string, unknown>>) {
-    const s = typeof step?.sourceAdapterType === 'string' ? step.sourceAdapterType : null;
-    const t = typeof step?.targetAdapterType === 'string' ? step.targetAdapterType : null;
-    if (source === null && s) source = s;
-    if (t) target = t;
-  }
-  return { source, target };
-}
-
-function titleCase(value: string): string {
-  return value
-    .replace(/[-_]/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 decidesEach('home', { getDashboard: { thing: 'automation', verb: 'read' } });
 
