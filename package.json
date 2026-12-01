@@ -169,7 +169,10 @@
       "tmp@>=0.2.0 <0.2.6": "0.2.7",
       "undici@>=6.0.0 <6.28.1": "6.29.1",
       "ws@>=8.0.0 <8.21.0": "8.22.0",
-      "zod@>=4.0.0 <4.6.6": "4.6.7"
+      "zod@>=4.0.0 <4.6.6": "4.6.7",
+      "@listen-fire/engine@^0.16.1": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-engine-0.16.1.tgz",
+      "@listen-fire/engine-contracts@^0.16.1": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-engine-contracts-0.16.1.tgz",
+      "@listen-fire/movement-lang@^0.16.1": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-movement-lang-0.16.1.tgz"
     },
     "auditConfig": {
       "ignoreCves": [

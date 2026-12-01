@@ -15,17 +15,17 @@
   "types": "index.ts",
   "type": "commonjs",
   "dependencies": {
-    "@listen-fire/engine": "catalog:",
-    "@listen-fire/engine-contracts": "catalog:",
+    "@listen-fire/engine": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-engine-0.16.1.tgz",
+    "@listen-fire/engine-contracts": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-engine-contracts-0.16.1.tgz",
     "@listen-fire/kg": "workspace:*",
     "@listen-fire/lang-0.15": "workspace:*",
-    "@listen-fire/movement-lang": "catalog:",
+    "@listen-fire/movement-lang": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-movement-lang-0.16.1.tgz",
     "@listen-fire/system": "workspace:*",
     "@listen-fire/slack": "0.14.0",
     "legacy-lang": "workspace:@listen-fire/legacy-lang@*",
     "module-kit": "npm:@listen-fire/module-kit@0.15.0",
-    "movement-engine": "catalog:",
-    "movement-lang": "catalog:"
+    "movement-engine": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-engine-0.16.1.tgz",
+    "movement-lang": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-movement-lang-0.16.1.tgz"
   },
   "devDependencies": {
     "@listen-fire/affinity": "0.14.2",

@@ -237,7 +237,9 @@ export interface ManualInvocation {
 
 /** A carried version's run host for segments someone starts. */
 export interface RunningLane {
-  runSegment: (request: SegmentRequest, platform: RunPlatform) => Promise<SegmentOutcome>;
+  /** A method, as `resumeSegment` is: a carried lane appends its own
+   *  release's entries to `trace`, which this release reads as its own. */
+  runSegment(request: SegmentRequest, platform: RunPlatform): Promise<SegmentOutcome>;
   /** The movements the program's manual listens fire, in file order. */
   manualListens: (request: { source: string; pin: string }) => string[];
   /** A Run now press as the event the version's manual unit reads. */

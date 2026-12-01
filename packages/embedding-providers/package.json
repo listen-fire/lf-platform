@@ -12,7 +12,7 @@
   },
   "type": "commonjs",
   "dependencies": {
-    "@listen-fire/engine": "catalog:",
+    "@listen-fire/engine": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-engine-0.16.1.tgz",
     "zod": "4.1.12",
     "@listen-fire/model-providers": "0.12.6"
   },
@@ -32,7 +32,7 @@
     "@google/genai": "^2.24.0",
     "@types/jest": "29.5.14",
     "@types/node": "20.16.5",
-    "movement-engine": "catalog:",
+    "movement-engine": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-engine-0.16.1.tgz",
     "openai": "5.22.0",
     "typescript": "5.5.4",
     "model-providers": "npm:@listen-fire/model-providers@0.12.6"

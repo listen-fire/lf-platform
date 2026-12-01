@@ -27,7 +27,7 @@
   "types": "index.ts",
   "type": "commonjs",
   "dependencies": {
-    "movement-lang": "catalog:",
+    "movement-lang": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-movement-lang-0.16.1.tgz",
     "typescript": "5.5.4"
   },
   "devDependencies": {
