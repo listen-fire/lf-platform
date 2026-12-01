@@ -14,6 +14,7 @@ import { usePageTitle } from "@/components/page-title";
 import { PageBody, PageHeader } from "@/components/ui";
 import { SummaryRow } from "@/components/home/summary-row";
 import { FailedCard } from "@/components/home/failed-card";
+import { RerunButton } from "@/components/runs/rerun-button";
 import { AutomationRow, AutomationsHeader } from "@/components/home/automation-row";
 
 const HEADING = "mb-2 font-display text-[13px] font-semibold text-dim";
@@ -39,7 +40,7 @@ export default function DashboardPage() {
               <section>
                 <h3 className={HEADING}>Failed</h3>
                 {data.failed.map((run) => (
-                  <FailedCard key={run.runId} run={run} now={now} />
+                  <FailedCard key={run.runId} run={run} now={now} rerun={run.rerunnable ? <RerunButton runId={run.runId} prominent /> : undefined} />
                 ))}
                 {data.failedMore > 0 && (
                   <Link href="/runs?outcome=failed" className="mb-5 block text-[12.5px] text-dim hover:underline">

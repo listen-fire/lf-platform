@@ -12,6 +12,7 @@ import { trpc } from "@/lib/trpc";
 import { usePageTitle } from "@/components/page-title";
 import { PageBody, PageHeader } from "@/components/ui";
 import { RunRow } from "@/components/runs/run-row";
+import { RerunButton } from "@/components/runs/rerun-button";
 import { groupRunsByDay } from "@/lib/run-time";
 
 const OUTCOMES = [
@@ -118,6 +119,7 @@ export default function RunsPage() {
                       busy={busy}
                       onStop={() => stop.mutate({ runId: run.runId })}
                       onResume={() => resume.mutate({ runId: run.runId })}
+                      rerun={run.rerunnable ? <RerunButton runId={run.runId} prominent={run.outcome === "failed"} /> : undefined}
                     />
                   ))}
                 </div>

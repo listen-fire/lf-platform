@@ -293,7 +293,8 @@ jest.mock('../../lib/kysely', () => {
         created_at: new Date(0),
       },
     ],
-    movement: [{ id: mockSeeded.automationId, name: 'Deals' }],
+    // A text the parser rejects, so Home falls back to the listen rows.
+    movement: [{ id: mockSeeded.automationId, name: 'Deals', source: 'listen to (' }],
   });
   const stub = (): unknown => {
     let rows: unknown[] = [];
@@ -446,10 +447,31 @@ jest.mock('../../services/interaction/observability', () => ({
   listParkedRuns: async () => [{ runId: mockSeeded.runId, automationName: 'Deals' }],
 }));
 
+jest.mock('../../services/interaction/home_counts', () => ({
+  runCountsOfListens: async () => ({ grouped: [], events: 0, lastRuns: [] }),
+}));
+
+jest.mock('../../services/interaction/rerun', () => ({
+  planRerun: async (asked: { runId: string }) =>
+    asked.runId === mockSeeded.runId
+      ? { ok: true, automationId: mockSeeded.automationId, automationName: 'Deals', deliveryId: 'd', triggerId: 't', run: { steps: [], dry_run: false, movement_version_id: null } }
+      : { ok: false, refusal: 'Run not found.' },
+}));
+
 jest.mock('../../services/interaction/run_history', () => ({
   ...jest.requireActual('../../services/interaction/run_history'),
   listRunHistory: async (asked: { visible: (rows: { runId: string }[]) => Promise<{ runId: string }[]> }) => ({
-    rows: await asked.visible([{ runId: mockSeeded.runId }]),
+    rows: (await asked.visible([{ runId: mockSeeded.runId }])).map((row) => ({
+      ...row,
+      automationId: mockSeeded.automationId,
+      automationName: 'Deals',
+      startedAt: new Date(0).toISOString(),
+      durationMs: null,
+      firedBy: '',
+      writesLanded: 0,
+      failureReason: null,
+      rerunnable: false,
+    })),
     nextCursor: null,
   }),
 }));
@@ -1048,6 +1070,8 @@ const TRPC_CALLS: Record<string, { input: (refs: Refs) => unknown; list?: true }
   'views.controlTower.abortRun': { input: (r) => ({ runId: r.runId }) },
   'views.controlTower.resumeRun': { input: (r) => ({ runId: r.runId }) },
   'views.controlTower.listRunHistory': { input: () => ({}), list: true },
+  'views.controlTower.rerunPreview': { input: (r) => ({ runId: r.runId }) },
+  'views.controlTower.rerun': { input: (r) => ({ runId: r.runId }) },
   'views.home.getDashboard': { input: () => undefined, list: true },
   'views.credentials.getTgRun': { input: (r) => ({ runId: r.runId }) },
   'views.access.get': { input: (r) => ({ thing: 'automation', id: r.automationId }) },

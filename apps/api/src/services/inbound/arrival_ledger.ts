@@ -57,6 +57,11 @@ async function eventKeysOf(teamId: TeamId, deliveryIds: readonly string[]): Prom
   return keys;
 }
 
+/** How many events a delivery brought; null when it kept no request. */
+export async function eventCountOf(teamId: TeamId, deliveryId: string): Promise<number | null> {
+  return (await eventKeysOf(teamId, [deliveryId])).get(deliveryId)?.length ?? null;
+}
+
 /**
  * The arrival ledger for a movement's listens, newest first: each run an
  * arrival started (with the delivery it came in), each arrival a listen

@@ -1777,6 +1777,28 @@ export interface GrantedSpreadsheet {
     name: string | null;
 }
 
+export interface ParkedRunSummary {
+    runId: string;
+    /** The automation's user-facing name (`automations.trigger.name`); a sensible
+     *  fallback when the trigger is gone. */
+    automationName: string;
+    /** The source kind the run came in on (the trigger's adapter kind). */
+    source: string;
+    /** When the run started — drives the "since" age in the UI. */
+    startedAt: Date;
+    /** How many of this run's asks are still open (waiting on a human). */
+    openAskCount: number;
+    /** How many distinct fan-out / parallel groups in this run still have ≥2
+     *  pending siblings — "waiting on 3 of 5" lives on the ask rows; this is the
+     *  run-level hint that the run fanned out. */
+    pendingJoinGroups: number;
+    /** What this run is waiting on, in plain language — one line per live
+     *  await/timer leaf (P22). Covers the new ask store, Slack replies, and
+     *  recurring `until` checks; empty when the run's only holds are legacy asks
+     *  (surfaced as the ask rows) or engine holds. */
+    awaiting: string[];
+}
+
 export type RunOutcome = 'running' | 'paused' | 'succeeded' | 'partial' | 'failed';
 
 export interface RunHistoryRow {
@@ -1846,27 +1868,41 @@ export interface AskRecordSummary {
     awaitingAutomationName: string | null;
 }
 
-export interface ParkedRunSummary {
-    runId: string;
-    /** The automation's user-facing name (`automations.trigger.name`); a sensible
-     *  fallback when the trigger is gone. */
-    automationName: string;
-    /** The source kind the run came in on (the trigger's adapter kind). */
-    source: string;
-    /** When the run started — drives the "since" age in the UI. */
-    startedAt: Date;
-    /** How many of this run's asks are still open (waiting on a human). */
-    openAskCount: number;
-    /** How many distinct fan-out / parallel groups in this run still have ≥2
-     *  pending siblings — "waiting on 3 of 5" lives on the ask rows; this is the
-     *  run-level hint that the run fanned out. */
-    pendingJoinGroups: number;
-    /** What this run is waiting on, in plain language — one line per live
-     *  await/timer leaf (P22). Covers the new ask store, Slack replies, and
-     *  recurring `until` checks; empty when the run's only holds are legacy asks
-     *  (surfaced as the ask rows) or engine holds. */
-    awaiting: string[];
+export interface LandedWrite {
+    /** `adapter:RecordType` */
+    target: string;
+    action: string;
+    externalId: string | null;
 }
+/** Another run that wrote some of the same records around the same time (filled in by the same records warning). */
+export interface SameRecordsRun {
+    runId: string;
+    automationId: string | null;
+    automationName: string;
+    at: string;
+    sharedRecords: number;
+}
+export type RerunPreview = {
+    ok: true;
+    automationId: string;
+    automationName: string;
+    willRunVersion: number | null;
+    ranVersion: number | null;
+    landed: LandedWrite[];
+    sameRecords: SameRecordsRun[];
+    recordsKept: boolean;
+} | {
+    ok: false;
+    refusal: string;
+};
+export type RerunResult = {
+    ok: true;
+    runIds: string[];
+    automationName: string;
+} | {
+    ok: false;
+    refusal: string;
+};
 
 /**
  * How a credential type is connected through the link, or null if it can't be.
@@ -5430,6 +5466,58 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
             }, RunHistoryPage>;
+            rerunPreview: _trpc_server.BuildProcedure<"query", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    runId: string;
+                };
+                _input_out: {
+                    runId: string;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, RerunPreview>;
+            rerun: _trpc_server.BuildProcedure<"mutation", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    runId: string;
+                };
+                _input_out: {
+                    runId: string;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, RerunResult>;
         }>;
         googleSheets: _trpc_server.CreateRouterInner<_trpc_server.RootConfig<{
             ctx: {

@@ -26,6 +26,10 @@ import { UserService } from '../../../services/user';
 import { trpc } from '../trpc';
 import { listParkedRuns, type ParkedRunSummary } from '../../../services/interaction/observability';
 import { listRunHistory, type RunHistoryPage } from '../../../services/interaction/run_history';
+import { planRerun } from '../../../services/interaction/rerun';
+import { projectRunWrites, runWithEvent } from '../../../services/translation_graph/movement/run_now';
+import { describeExecutedVersion } from '../../../services/translation_graph/movement/version_store';
+import { isWriteEffect } from 'movement-engine/public/trace';
 import { abortRun, resumeRun, runNotFound } from '../../../services/interaction/operator';
 import { RunBusy } from '../../../services/movement_engine/run_lease';
 import {
@@ -45,6 +49,37 @@ async function assertChangesRun(runId: string, teamId: string): Promise<void> {
   const owner = await Whose.automationOfRun({ runId, teamIds: [teamId] });
   if (owner === undefined || (await cannotChange(owner.automationId))) throw runNotFound(runId);
 }
+
+export interface LandedWrite {
+  /** `adapter:RecordType` */
+  target: string;
+  action: string;
+  externalId: string | null;
+}
+
+/** Another run that wrote some of the same records around the same time (filled in by the same records warning). */
+export interface SameRecordsRun {
+  runId: string;
+  automationId: string | null;
+  automationName: string;
+  at: string;
+  sharedRecords: number;
+}
+
+export type RerunPreview =
+  | {
+      ok: true;
+      automationId: string;
+      automationName: string;
+      willRunVersion: number | null;
+      ranVersion: number | null;
+      landed: LandedWrite[];
+      sameRecords: SameRecordsRun[];
+      recordsKept: boolean;
+    }
+  | { ok: false; refusal: string };
+
+export type RerunResult = { ok: true; runIds: string[]; automationName: string } | { ok: false; refusal: string };
 
 const controlTowerRouter = (procedure: typeof trpc.procedure) => {
   const userProcedure = sharedUserProcedure(procedure);
@@ -132,6 +167,49 @@ const controlTowerRouter = (procedure: typeof trpc.procedure) => {
           visible: (rows) => readableRuns(rows, ctx.user.teamId),
         });
       }),
+
+    /** What running a finished run again would do: the version, and what the run already landed. Or why it cannot. */
+    rerunPreview: userProcedure
+      .input(z.object({ runId: z.string().min(1) }))
+      .query(async ({ input }): Promise<RerunPreview> => {
+        const ctx = currentContext();
+        const plan = await planRerun({ teamId: ctx.user.teamId, runId: input.runId });
+        if (!plan.ok) return plan;
+        if (await unseen(plan.automationId)) return { ok: false, refusal: 'Run not found.' };
+        const version = await describeExecutedVersion({ versionId: plan.run.movement_version_id });
+        const landed = projectRunWrites(plan.run.steps, plan.run.dry_run)
+          .writes.filter((w) => w.committed && isWriteEffect({ kind: w.action }))
+          .map((w): LandedWrite => ({ target: w.target, action: w.action, externalId: w.externalId ?? null }));
+        return {
+          ok: true,
+          automationId: plan.automationId,
+          automationName: plan.automationName,
+          willRunVersion: version?.currentNumber ?? null,
+          ranVersion: version?.number ?? null,
+          landed,
+          sameRecords: [],
+          recordsKept: true,
+        };
+      }),
+
+    /** Run a finished run's stored event again. A write on the automation; refusals come back in words. */
+    rerun: userProcedure
+      .input(z.object({ runId: z.string().min(1) }))
+      .mutation(async ({ input }): Promise<RerunResult> => {
+        const ctx = currentContext();
+        const plan = await planRerun({ teamId: ctx.user.teamId, runId: input.runId });
+        if (!plan.ok) return plan;
+        if (await cannotChange(plan.automationId)) return { ok: false, refusal: 'Run not found.' };
+        const started = await runWithEvent({
+          teamId: ctx.user.teamId,
+          automationId: plan.automationId,
+          deliveryId: plan.deliveryId,
+          arrivalIndex: 0,
+          by: { userId: ctx.user.id, ...(ctx.user.apiKeyId !== undefined ? { credentialId: ctx.user.apiKeyId } : {}) },
+        });
+        if (!started.ok) return { ok: false, refusal: started.errors.join(' ') };
+        return { ok: true, runIds: started.runIds, automationName: started.movementName };
+      }),
   });
 };
 
@@ -146,6 +224,8 @@ decidesEach('controlTower', {
   abortRun: WRITES,
   resumeRun: WRITES,
   listRunHistory: READS,
+  rerunPreview: READS,
+  rerun: WRITES,
 });
 
 export { controlTowerRouter };

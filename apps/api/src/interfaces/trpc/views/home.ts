@@ -17,8 +17,6 @@
  * to the automations the caller may read.
  */
 
-import { sql } from 'kysely';
-
 import type { TeamId } from '../../../generated/kysely/core/Team';
 import type { MovementId } from '../../../generated/kysely/automations/Movement';
 
@@ -29,6 +27,7 @@ import { notLeftover } from '../../../services/translation_graph/movement/store'
 import { bucketHours, type HourBucket } from '../../../lib/automation/hour_buckets';
 import { listenLinesOf, type ListenLine } from '../../../services/translation_graph/movement/listen_lines';
 import { listenPauses } from '../../../services/inbound/listen_pause';
+import { runCountsOfListens } from '../../../services/interaction/home_counts';
 import { listRunHistory } from '../../../services/interaction/run_history';
 import { userProcedure as sharedUserProcedure } from '../procedures';
 import { decidesEach, readableAmong } from '../../access_route';
@@ -131,38 +130,7 @@ const homeRouter = (procedure: typeof trpc.procedure) => {
             .execute()
         : [];
 
-      const exec = getAutomationsQb(['trigger_run']);
-      const grouped = triggerIds.length
-        ? (
-            await sql<{ trigger_id: string; status: string; hours_ago: number; runs: number }>`
-              select trigger_id, status,
-                     floor(extract(epoch from (${now}::timestamptz - started_at)) / 3600)::int as hours_ago,
-                     count(*)::int as runs
-              from automations.trigger_run
-              where team_id = ${teamId}::uuid and trigger_id in (${sql.join(triggerIds)}) and started_at >= ${dayAgo}::timestamptz
-              group by trigger_id, status, hours_ago
-            `.execute(exec)
-          ).rows
-        : [];
-      const events = triggerIds.length
-        ? (
-            await sql<{ events: number }>`
-              select count(distinct delivery_id)::int as events
-              from automations.trigger_run
-              where team_id = ${teamId}::uuid and trigger_id in (${sql.join(triggerIds)}) and started_at >= ${dayAgo}::timestamptz
-            `.execute(exec)
-          ).rows[0]?.events ?? 0
-        : 0;
-      const lastRuns = triggerIds.length
-        ? (
-            await sql<{ trigger_id: string; status: string; started_at: Date }>`
-              select distinct on (trigger_id) trigger_id, status, started_at
-              from automations.trigger_run
-              where team_id = ${teamId}::uuid and trigger_id in (${sql.join(triggerIds)}) and status in ('success', 'partial', 'failed')
-              order by trigger_id, started_at desc
-            `.execute(exec)
-          ).rows
-        : [];
+      const { grouped, events, lastRuns } = await runCountsOfListens({ teamId, triggerIds, now, dayAgo });
 
       const pauses = await listenPauses({ teamId, triggerIds: triggers.filter((t) => t.kind !== 'manual').map((t) => String(t.id)) });
       const listeningMovements = new Set(
