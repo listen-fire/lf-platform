@@ -41,7 +41,7 @@
     "formik": "2.4.6",
     "legacy-lang": "workspace:@listen-fire/legacy-lang@*",
     "lucide-react": "^0.574.0",
-    "movement-lang": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-movement-lang-0.16.1.tgz",
+    "movement-lang": "catalog:",
     "next": "15.5.28",
     "platform-constants": "workspace:@listen-fire/platform-constants@*",
     "qrcode.react": "^4.2.0",

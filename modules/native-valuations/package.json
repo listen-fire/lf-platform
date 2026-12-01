@@ -15,19 +15,19 @@
   "types": "index.ts",
   "type": "commonjs",
   "dependencies": {
-    "@listen-fire/engine": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-engine-0.16.1.tgz",
-    "@listen-fire/engine-contracts": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-engine-contracts-0.16.1.tgz",
+    "@listen-fire/engine": "catalog:",
+    "@listen-fire/engine-contracts": "catalog:",
     "@listen-fire/module-kit": "0.15.0",
-    "@listen-fire/movement-lang": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-movement-lang-0.16.1.tgz",
+    "@listen-fire/movement-lang": "catalog:",
     "zod": "4.1.12"
   },
   "devDependencies": {
     "@types/jest": "29.5.14",
     "@types/node": "20.16.5",
-    "engine-contracts": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-engine-contracts-0.16.1.tgz",
+    "engine-contracts": "catalog:",
     "module-kit": "npm:@listen-fire/module-kit@0.15.0",
-    "movement-engine": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-engine-0.16.1.tgz",
-    "movement-lang": "file:/Users/henrystanford/src/lf-platform-C-debugger/.engine-packs/listen-fire-movement-lang-0.16.1.tgz",
+    "movement-engine": "catalog:",
+    "movement-lang": "catalog:",
     "typescript": "5.5.4"
   }
 }
