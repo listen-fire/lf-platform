@@ -17,7 +17,7 @@ import type { Adapter, RuntimeCapabilities } from 'movement-engine/public/adapte
 import { containerAssociation } from 'movement-engine/public/adapter';
 import type { TriggerEvent } from 'movement-engine/public/inbound';
 import { arrivalTriggerOf } from 'movement-engine/public/inbound';
-import { positionData } from 'engine-contracts/catalog';
+import { META_RECORD_TYPE, makeStablePosition, positionData } from 'engine-contracts/catalog';
 
 import type { TeamId } from '../../../generated/kysely/core/Team';
 import type { TriggerId } from '../../../generated/kysely/automations/Trigger';
@@ -75,8 +75,21 @@ export function catalogWith(files: Record<string, string>) {
   return { ...snapshot, files: Object.fromEntries(Object.entries(files).map(([name, source]) => [name, { source }])) };
 }
 
-/** A Slack that keeps what it was asked to write. */
-export function slackFake(): { adapter: Adapter; creates: Record<string, unknown>[] } {
+/** Walks every message the fake Slack holds: 10,000 of them, in `slackFake({ messages })`. */
+export const WALK = [
+  'chat = connect `@lf/slack` using acme_slack', //            1
+  '', //                                                       2
+  'function go(run: <manual-[:Invocations]->>) {', //          3
+  '  chat-[m:messages]-> {', //                                4
+  '    t = m.text', //                                         5
+  '  }', //                                                    6
+  '}', //                                                      7
+  '', //                                                       8
+  'listen to manual-[:Invocations]-> fire go', //              9
+].join('\n');
+
+/** A Slack that keeps what it was asked to write, and holds `messages` messages to walk. */
+export function slackFake(options: { messages?: number } = {}): { adapter: Adapter; creates: Record<string, unknown>[] } {
   const creates: Record<string, unknown>[] = [];
   const adapter: Adapter = {
     adapterType: 'slack',
@@ -95,8 +108,11 @@ export function slackFake(): { adapter: Adapter; creates: Record<string, unknown
       const data = positionData(position) as Record<string, unknown> | undefined;
       return data?.[fieldId];
     },
-    async getRelated() {
-      return [];
+    async getRelated({ position, fieldId }) {
+      if (position.recordType !== META_RECORD_TYPE || fieldId !== 'messages') return [];
+      return Array.from({ length: options.messages ?? 0 }, (_, i) => ({
+        position: makeStablePosition({ adapterType: 'slack', recordType: 'messages', recordId: `m-${i}`, data: { text: `message ${i}` } }),
+      }));
     },
     async createRecord(input) {
       creates.push(input.fields);

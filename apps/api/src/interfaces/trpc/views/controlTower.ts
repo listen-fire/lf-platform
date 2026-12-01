@@ -28,6 +28,7 @@ import { listParkedRuns, type ParkedRunSummary } from '../../../services/interac
 import { listRunHistory, type RunHistoryPage } from '../../../services/interaction/run_history';
 import { recordsKept, sameRecordsRuns, type SameRecordsRun } from '../../../services/interaction/same_records';
 import { planRerun } from '../../../services/interaction/rerun';
+import { runPage, type RunPage } from '../../../services/interaction/run_page';
 import { projectRunWrites, runWithEvent } from '../../../services/translation_graph/movement/run_now';
 import { describeExecutedVersion } from '../../../services/translation_graph/movement/version_store';
 import { isWriteEffect } from 'movement-engine/public/trace';
@@ -160,6 +161,23 @@ const controlTowerRouter = (procedure: typeof trpc.procedure) => {
         });
       }),
 
+    /** A run's page: a debugger over its recorded steps, or a summary of an older run. */
+    runPage: userProcedure
+      .input(z.object({ runId: z.string().min(1) }))
+      .query(async ({ input }): Promise<RunPage> => {
+        const ctx = currentContext();
+        const notFound = () => new TRPCError({ code: 'NOT_FOUND', message: 'Run not found.' });
+        const owner = await Whose.automationOfRun({ runId: input.runId, teamIds: [ctx.user.teamId] });
+        if (owner === undefined || (await unseen(owner.automationId))) throw notFound();
+        const page = await runPage({
+          teamId: ctx.user.teamId,
+          runId: input.runId,
+          canRead: async (automationId) => !(await unseen(automationId)),
+        });
+        if (page === null) throw notFound();
+        return page;
+      }),
+
     /** What running a finished run again would do: the version, and what the run already landed. Or why it cannot. */
     rerunPreview: userProcedure
       .input(z.object({ runId: z.string().min(1) }))
@@ -220,6 +238,7 @@ decidesEach('controlTower', {
   abortRun: WRITES,
   resumeRun: WRITES,
   listRunHistory: READS,
+  runPage: READS,
   rerunPreview: READS,
   rerun: WRITES,
 });

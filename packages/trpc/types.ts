@@ -1737,6 +1737,89 @@ export interface SameRecordsRun {
     sharedRecords: number;
 }
 
+/** One write the firing applied (or rehearsed) — the concrete record landed
+ *  in a target system, with the FINAL field values it sent. */
+export interface MovementRunWrite {
+    /** The movement binding / node this write came from. */
+    binding: string;
+    /** `${adapter}:${recordType}` — where the record landed. */
+    target: string;
+    /**
+     * What this write did: `create` (record minted), `update` (at least one
+     * field sent), `attach` (nothing but the parent association sent — a
+     * matched record whose own fields were unchanged), `noop` (nothing sent
+     * at all), or `link` / `unlink` / `delete` for the standalone statements.
+     * `match` is a record a `match` FOUND: listed so a reader sees what the run
+     * resolved to, never written and never counted as a write.
+     */
+    action: string;
+    /** Whether this write actually landed in the target system. False when it
+     *  was REHEARSED — the target instance was constructed `dry_run: true`, or
+     *  the whole run was a rehearsal — so the effect was captured, not
+     *  committed. A live run can still capture a `dry_run` instance's write. */
+    committed: boolean;
+    externalId?: string;
+    /** The edge, for a standalone link/unlink. */
+    link?: unknown;
+    /** The parent record(s) this write hangs off + the connecting edge —
+     *  a linked/tuple write's structural attachment. Absent for root writes. */
+    parents?: unknown;
+    /** What the TARGET SYSTEM did about those parents: `made` (the record was
+     *  not attached and now is) or `already` (it was). Absent for a root write,
+     *  and for runs recorded before the systems were asked. `parents` is what
+     *  the author wrote; this is what the system did about it. */
+    association?: 'made' | 'already';
+    /** The resolved field values sent to the adapter (post no-op suppression) —
+     *  every `?:` outcome and enum coercion already applied. */
+    values: Record<string, unknown>;
+    /** Per-field origin (extraction site / prior write) when captured. */
+    provenance?: unknown;
+}
+
+/** Which rule chose a run's level (`trigger_run.recording_reason`). */
+export type RecordingReason = 'team_setting' | 'author_test';
+
+export interface RunFile {
+    /** `sha256:` and the hex digest of its text */
+    file: string;
+    /** The import path it was linked at; null for the automation itself. */
+    path: string | null;
+    name: string;
+    /** The saved version with this text, newest before the run started. */
+    version: number | null;
+    text: string | null;
+    /** Why there is no text: no store holds it, or the viewer may not read it. */
+    withheld: 'missing' | 'no_access' | null;
+}
+
+/** What happened to the values a run's steps saw. `lf`: the run ran in a
+ *  cloud lf, which keeps none. */
+export type ValuesState = 'kept' | 'off' | 'deleted' | 'lf';
+export type RunPage = {
+    kind: 'debugger';
+    run: RunHistoryRow;
+    ranVersion: number | null;
+    firedFunction: string;
+    values: ValuesState;
+    /** The team's days, for "deleted after N days". */
+    valuesDays: number | null;
+    /** The rule that chose the run's level; null on a run that names none. */
+    recordingReason: RecordingReason | null;
+    /** The incoming event's fields. */
+    event: Record<string, unknown> | null;
+    files: RunFile[];
+    /** Placed entries, values joined, each `write` with its stored `record`. */
+    trace: unknown[];
+} | {
+    kind: 'summary';
+    run: RunHistoryRow;
+    ranVersion: number | null;
+    event: Record<string, unknown> | null;
+    trace: unknown[];
+    writes: MovementRunWrite[];
+    errors: string[];
+};
+
 /** One offered option, in the `{ id, label, value }` shape the checklist /
  *  button controls consume. */
 export interface AskViewOption {
@@ -5370,6 +5453,32 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
             }, RunHistoryPage>;
+            runPage: _trpc_server.BuildProcedure<"query", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    runId: string;
+                };
+                _input_out: {
+                    runId: string;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, RunPage>;
             rerunPreview: _trpc_server.BuildProcedure<"query", {
                 _config: _trpc_server.RootConfig<{
                     ctx: {

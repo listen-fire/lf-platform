@@ -701,7 +701,7 @@ export interface MovementRunInspection {
   awaiting: AwaitDescription[];
 }
 
-function appliedPlanToWrite(
+export function appliedPlanToWrite(
   plan: Record<string, unknown>,
   fallbackCommitted: boolean,
 ): MovementRunWrite {

@@ -73,7 +73,7 @@ type StoreDb = ReturnType<typeof storeDb>;
 
 /** A library source's key (a team and a sha256, plain text) as the
  *  source row's key. */
-function librarySourceKeyOf(teamId: string, hash: string): { team_id: ParkLibrarySourceTeamId; hash: ParkLibrarySourceHash } {
+export function librarySourceKeyOf(teamId: string, hash: string): { team_id: ParkLibrarySourceTeamId; hash: ParkLibrarySourceHash } {
   return { team_id: teamId as ParkLibrarySourceTeamId, hash: hash as ParkLibrarySourceHash };
 }
 
