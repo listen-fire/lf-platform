@@ -9,7 +9,7 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { sql } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 
 import type { EvaluationResult } from '../engine/types';
 import type { MovementRunResult } from 'movement-engine/public/movement-engine';
@@ -23,6 +23,9 @@ import { isWriteEffect, type MovementTraceEntry } from 'movement-engine/public/t
 import { SECOND } from '../../../constants';
 import { removeFinishedLeftovers } from '../movement/store';
 import { getAutomationsQb, getQb } from '../../../lib/kysely';
+import type AutomationsSchema from '../../../generated/kysely/automations/AutomationsSchema';
+import type { RunStepValuesValuesKey } from '../../../generated/kysely/automations/RunStepValues';
+import { splitValues, type EntryValues } from '../../step_values/split';
 import { costMicrodollarsToUsd } from '../../../lib/llm_usage';
 import { mq } from '../../../lib/message_queue';
 import { logger } from 'movement-engine/public/log';
@@ -103,6 +106,10 @@ interface StepRow {
   /** 'interpreter' when the step is a movement firing (runMovement).
    *  Absent = a translation-graph step. */
   engine?: 'interpreter';
+  /** The key of the segment's row in `run_step_values`, on a step recorded at
+   *  the `values` level: what the step's trace had split off it. Absent at
+   *  every other level, and on a run from before step recording. */
+  valuesKey?: string;
   /** Movement-engine steps: the extraction call sites the step's
    *  per-field provenance references, interned by site id
    *  (`MovementRunResult.extractionSites`). */
@@ -188,6 +195,13 @@ export class TriggerRunRecorder {
    *  resume so every segment records at the level the run started with.
    *  Undefined for a run from before step recording. */
   private recordingAt: RunRecording | undefined;
+  /** This segment's key in `run_step_values`: the live trace and the settled
+   *  step write the same row, so the settle replaces what the ticks wrote. */
+  private readonly valuesKey = randomUUID() as RunStepValuesValuesKey;
+  /** What each of this segment's steps recorded at `values` had split off its
+   *  trace. A segment traces one movement step; were it ever more, the row
+   *  holds theirs in step order, as the reader joins them. */
+  private readonly stepValues = new Map<StepRow, EntryValues[]>();
 
   constructor(private readonly firing: TriggerRunFiring) {
     // Adopt the parked run's id on resume; otherwise mint a fresh one.
@@ -516,7 +530,7 @@ export class TriggerRunRecorder {
     result: MovementRunResult;
   }): void {
     const writes = input.result.writes;
-    this.steps.push({
+    this.pushTracedStep({
       tgId: `movement:${input.movementId}`,
       tgName: input.movementName,
       sourceAdapterType: input.sourceAdapterType ?? null,
@@ -560,7 +574,7 @@ export class TriggerRunRecorder {
     partial?: MovementRunResult;
   }): void {
     const writes = input.partial?.writes ?? [];
-    this.steps.push({
+    this.pushTracedStep({
       tgId: input.tgId,
       tgName: input.tgName ?? null,
       sourceAdapterType: input.sourceAdapterType ?? null,
@@ -584,6 +598,60 @@ export class TriggerRunRecorder {
         teamId: this.firing.teamId as unknown as string,
       }).catch(() => {});
     }
+  }
+
+  /** Push a movement step, its trace stored at the run's level. */
+  private pushTracedStep(step: StepRow): void {
+    const stored = this.storedTrace(step.diagnostics.trace);
+    if (stored === undefined) {
+      this.steps.push(step);
+      return;
+    }
+    const row: StepRow = {
+      ...step,
+      diagnostics: { ...step.diagnostics, trace: stored.trace },
+      ...(stored.valuesKey !== undefined ? { valuesKey: stored.valuesKey } : {}),
+    };
+    this.steps.push(row);
+    if (stored.values !== null) this.stepValues.set(row, stored.values);
+  }
+
+  /**
+   * A trace as the row stores it: without the event's or a connected system's
+   * data, whatever engine traced it, and that data apart when the run keeps
+   * values. Undefined when there is no trace to store, and a run from before
+   * step recording stores its trace as it was. A `values` run always gets its
+   * row, even with nothing in it, so a missing row means the sweep deleted it.
+   */
+  private storedTrace(
+    trace: unknown,
+  ): { trace: unknown[]; valuesKey?: string; values: EntryValues[] | null } | undefined {
+    if (!Array.isArray(trace)) return undefined;
+    const recording = this.recordingAt;
+    if (recording === undefined) return { trace, values: null };
+    const { places, values } = splitValues(trace);
+    if (recording.level !== 'values') return { trace: places, values: null };
+    return { trace: places, valuesKey: this.valuesKey, values };
+  }
+
+  /** Store what a segment's steps saw, beside the run's row. Called inside
+   *  the transaction that wrote the steps, after the row exists. */
+  private async writeValues(
+    trx: Transaction<Pick<AutomationsSchema, 'trigger_run' | 'run_step_values'>>,
+    values: EntryValues[],
+  ): Promise<void> {
+    const recordedAt = new Date();
+    await trx
+      .insertInto('run_step_values')
+      .values({
+        team_id: this.firing.teamId,
+        run_id: this.id,
+        values_key: this.valuesKey,
+        values: jsonb(values),
+        recorded_at: recordedAt,
+      })
+      .onConflict((oc) => oc.columns(['run_id', 'values_key']).doUpdateSet({ values: jsonb(values), recorded_at: recordedAt }))
+      .execute();
   }
 
   /**
@@ -648,6 +716,7 @@ export class TriggerRunRecorder {
     // Snapshot the length now: the run keeps appending while this write is in
     // flight, and the cursor must match what actually went to the row.
     const length = trace.length;
+    const stored = this.storedTrace(trace.slice(0, length));
     const provisional: StepRow = {
       tgId: this.firing.triggerId,
       tgName: null,
@@ -657,13 +726,14 @@ export class TriggerRunRecorder {
       appliedActionPlans: [],
       // Where `inspectRun` reads a trace from — the same shape a settled step
       // carries, so the projection needs no special case.
-      diagnostics: { trace: trace.slice(0, length), inProgress: true },
+      diagnostics: { trace: stored?.trace ?? [], inProgress: true },
       errors: [],
       engine: 'interpreter',
+      ...(stored?.valuesKey !== undefined ? { valuesKey: stored.valuesKey } : {}),
       inProgress: true,
     };
     try {
-      await getAutomationsQb(['trigger_run'])
+      await getAutomationsQb(['trigger_run', 'run_step_values'])
         .transaction()
         .execute(async (trx) => {
           const existing = await trx
@@ -683,6 +753,7 @@ export class TriggerRunRecorder {
             })
             .where('id', '=', this.id)
             .execute();
+          if (stored?.values) await this.writeValues(trx, stored.values);
           this.flushedLiveTrace = length;
         });
     } catch (writeErr) {
@@ -753,7 +824,10 @@ export class TriggerRunRecorder {
     // with no row to land on must leave them pending for the next flush rather
     // than silently marking them written.
     let landed = true;
-    await getAutomationsQb(['trigger_run'])
+    const segmentValues = pending.some((step) => this.stepValues.has(step))
+      ? this.steps.flatMap((step) => this.stepValues.get(step) ?? [])
+      : null;
+    await getAutomationsQb(['trigger_run', 'run_step_values'])
       .transaction()
       .execute(async (trx) => {
         const existing = await trx
@@ -786,6 +860,7 @@ export class TriggerRunRecorder {
             })
             .where('id', '=', this.id)
             .execute();
+          if (segmentValues !== null) await this.writeValues(trx, segmentValues);
           return;
         }
         // Upsert on the run id: a NON-parking firing never called
@@ -837,6 +912,7 @@ export class TriggerRunRecorder {
           .returning('id')
           .executeTakeFirst();
         if (written === undefined) settled = false;
+        else if (segmentValues !== null) await this.writeValues(trx, segmentValues);
       });
     if (landed && settled) this.flushedSteps = this.steps.length;
     return { nodesWritten, settled };

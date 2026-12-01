@@ -31,7 +31,7 @@ import { services } from '../../../adapters/registry';
 import { getAutomationsQb } from '../../../lib/kysely';
 import { costMicrodollarsToUsd, runCostSummaries } from '../../../lib/llm_usage';
 import { describeLimitPause, readLimitPause } from '../../movement_engine/limit_pause';
-import { flattenTriggerRunPlans, parseTriggerRunSteps } from '../runs/trigger_run_read';
+import { flattenTriggerRunPlans } from '../runs/trigger_run_read';
 import { reportedFailureReason } from '../runs/trigger_run';
 import {
   MANUAL_ADAPTER_TYPE,
@@ -47,6 +47,8 @@ import {
   type AwaitDescription,
 } from '../../movement_engine/await_description';
 import { isWriteEffect } from 'movement-engine/public/trace';
+import { segmentsOf } from '../../step_values/trace_of_run';
+import { traceBeforeRecording } from '../../step_values/split';
 import {
   describeExecutedVersion,
   type ExecutedMovementVersion,
@@ -792,11 +794,11 @@ export async function inspectMovementRun(input: {
 
   const { writes, committed, captured } = projectRunWrites(row.steps, row.dry_run);
 
-  const trace: unknown[] = [];
-  for (const step of parseTriggerRunSteps(row.steps)) {
-    const stepTrace = (step.diagnostics as Record<string, unknown> | undefined)?.trace;
-    if (Array.isArray(stepTrace)) trace.push(...stepTrace);
-  }
+  // The values a run kept are joined back, and the debugger's kinds left out:
+  // an agent reads the trace it always has.
+  const trace = (await segmentsOf({ runId: input.runId, steps: row.steps })).flatMap((segment) =>
+    traceBeforeRecording(segment.entries),
+  );
 
   const errors = Array.isArray(row.errors)
     ? (row.errors as Array<Record<string, unknown>>).map((e) => ({

@@ -316,6 +316,11 @@ export const MANIFEST: Record<Product, TableSpec[]> = {
       exportExcludedBecause: 'the releases the source deployment ran the team under; the target reports its own',
     },
     {
+      table: 'run_step_values',
+      tenancy: { kind: 'via', column: 'run_id', parent: 'automations.trigger_run' },
+      history: true,
+    },
+    {
       table: 'join_pending',
       tenancy: { kind: 'via', column: 'run_id', parent: 'automations.trigger_run' },
     },

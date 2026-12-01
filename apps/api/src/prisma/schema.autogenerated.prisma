@@ -562,6 +562,7 @@ model MovementVersion {
 
   @@unique([movementId, versionNumber], map: "movement_version_number_unique")
   @@index([movementId])
+  @@index([teamId, contentHash], map: "movement_version_team_content_hash_idx")
   @@map("movement_version")
   @@schema("automations")
 }
@@ -723,6 +724,20 @@ model RemoteAdapter {
 
   @@unique([teamId, adapterType])
   @@map("remote_adapter")
+  @@schema("automations")
+}
+
+model RunStepValues {
+  teamId     String     @map("team_id") @db.Uuid
+  runId      String     @map("run_id") @db.Uuid
+  valuesKey  String     @map("values_key") @db.Uuid
+  values     Json
+  recordedAt DateTime   @map("recorded_at") @db.Timestamptz(6)
+  triggerRun TriggerRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@id([runId, valuesKey])
+  @@index([teamId, recordedAt], map: "run_step_values_team_recorded_idx")
+  @@map("run_step_values")
   @@schema("automations")
 }
 
@@ -915,6 +930,7 @@ model TriggerRun {
   joinBranchExports           JoinBranchExport[]
   joinPendings                JoinPending[]
   parkedRuns                  ParkedRun[]
+  runStepValues               RunStepValues[]
   movementVersion             MovementVersion?   @relation(fields: [movementVersionId], references: [id])
   triggerEvent                TriggerEvent?      @relation(fields: [triggerEventId], references: [id], onUpdate: NoAction)
 

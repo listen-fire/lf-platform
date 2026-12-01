@@ -3116,6 +3116,8 @@ ALTER TABLE ONLY automations.movement_version
     ADD CONSTRAINT movement_version_number_unique UNIQUE (movement_id, version_number);
 
 CREATE INDEX movement_version_movement_id_idx ON automations.movement_version USING btree (movement_id);
+-- A run's trace names each file by the hash of its text: the run page looks it up here.
+CREATE INDEX movement_version_team_content_hash_idx ON automations.movement_version USING btree (team_id, content_hash);
 
 -- The movement's current version (the one new runs pin). Circular ref with movement is
 -- intentional and resolved here, after movement_version exists. Nullable: a movement
@@ -3812,6 +3814,23 @@ CREATE TABLE automations.run_written_record (
     PRIMARY KEY (team_id, run_id, adapter, record_type, external_id)
 );
 CREATE INDEX run_written_record_record_idx ON automations.run_written_record (team_id, adapter, record_type, external_id, at);
+
+-- run_step_values — what each recorded step saw, for a run recorded at the
+-- `values` level: one row per segment, keyed by the `valuesKey` the segment's
+-- step carries. `values` is aligned with that step's stored trace entries,
+-- each element null or the members split off that entry. Kept apart from
+-- `steps` so retention is one indexed delete (the hourly sweep) and no other
+-- reader of `steps` carries them.
+CREATE TABLE automations.run_step_values (
+    team_id uuid NOT NULL,
+    run_id uuid NOT NULL,
+    values_key uuid NOT NULL,
+    "values" jsonb NOT NULL,
+    recorded_at timestamptz NOT NULL,
+    CONSTRAINT run_step_values_pkey PRIMARY KEY (run_id, values_key),
+    CONSTRAINT run_step_values_run_id_fkey FOREIGN KEY (run_id) REFERENCES automations.trigger_run(id) ON DELETE CASCADE
+);
+CREATE INDEX run_step_values_team_recorded_idx ON automations.run_step_values USING btree (team_id, recorded_at);
 
 -- release_seen — each listen-fire release the store was opened under, once,
 -- with when it was first seen: what the records door reports as a release.
