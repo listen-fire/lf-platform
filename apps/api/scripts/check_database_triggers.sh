@@ -138,6 +138,9 @@ audit_triggers=`psql -v ON_ERROR_STOP=ON "$DATABASE_URL" <<-EOSQL
       'automations.wait_row', 'automations.wait_seen',
       'automations.listen_state', 'automations.write_ledger',
       'automations.release_seen', 'automations.arrival_unjudged',
+      -- run_written_record: the records each run wrote, swept after 30 days
+      -- for the re-run warning; the write_ledger shape.
+      'automations.run_written_record',
       'automations.delivery_request_read',
       -- cache_entry: the expiring key-value store standing in for Redis (icons, MCP
       -- OAuth state, loop guard counters). Every row dies within days and the loop
