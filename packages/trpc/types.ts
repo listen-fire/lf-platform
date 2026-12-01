@@ -1878,6 +1878,8 @@ export type RerunPreview = {
     landed: LandedWrite[];
     sameRecords: SameRecordsRun[];
     recordsKept: boolean;
+    /** Every write the run landed only filled empty fields. */
+    fillsOnly: boolean;
 } | {
     ok: false;
     refusal: string;

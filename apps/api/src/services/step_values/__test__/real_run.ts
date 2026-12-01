@@ -89,6 +89,19 @@ export const WALK = [
   'listen to manual-[:Invocations]-> fire go', //             10
 ].join('\n');
 
+/** Writes once per message it walks, from one line, filling empty fields only. */
+export const ECHO = [
+  'chat = connect `@lf/slack` using acme_slack', //                           1
+  '', //                                                                      2
+  'function go(run: <manual-[:Invocations]->>) {', //                         3
+  '  chat-[m:messages]-> {', //                                               4
+  '    write chat-[:messages]-> { channel ?: "#echo", text ?: m.text }', //   5
+  '  }', //                                                                   6
+  '}', //                                                                     7
+  '', //                                                                      8
+  'listen to manual-[:Invocations]-> fire go', //                             9
+].join('\n');
+
 /** A library whose function waits before it returns: a park inside a library frame. */
 export const SLOW_LIBRARY = [
   'export function slow(name: <text>) {', //   1

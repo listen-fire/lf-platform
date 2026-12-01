@@ -134,6 +134,32 @@ function firedFunctionOf(steps: unknown): string {
   return 'the fired function';
 }
 
+/**
+ * Whether every write the run landed only filled empty fields: each field a
+ * landed `write` entry's record says it wrote was written in `fill` mode. A re-run of such a run changes
+ * nothing those writes already set. False when the run landed nothing, or its
+ * trace does not say how it wrote (a run from before step recording).
+ */
+export function landedWritesOnlyFill(steps: unknown): boolean {
+  let landed = 0;
+  for (const step of parseTriggerRunSteps(steps)) {
+    const trace = step.diagnostics?.trace;
+    if (!Array.isArray(trace)) continue;
+    const plans = Array.isArray(step.appliedActionPlans) ? step.appliedActionPlans : [];
+    for (const entry of trace) {
+      if (!isObject(entry) || entry.kind !== 'write' || entry.outcome !== 'landed') continue;
+      landed += 1;
+      // A field written plainly has no mode: only the fields the record says it
+      // wrote, each written in `fill` mode, make the write a fill.
+      const plan = typeof entry.writeIndex === 'number' ? plans[entry.writeIndex] : undefined;
+      if (!isObject(plan) || !isObject(plan.writtenValues)) return false;
+      const modes = isObject(entry.modes) ? entry.modes : {};
+      if (Object.keys(plan.writtenValues).some((field) => modes[field] !== 'fill')) return false;
+    }
+  }
+  return landed > 0;
+}
+
 function errorMessages(errors: unknown): string[] {
   if (!Array.isArray(errors)) return [];
   return errors.flatMap((error) => (isObject(error) && typeof error.message === 'string' ? [error.message] : []));

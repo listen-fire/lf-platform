@@ -5,6 +5,8 @@
 
 import { recordedValueOf, type DebugStep, type RecordedValue, type WriteSoFar } from "platform-constants/run_steps";
 
+import { prettyTarget } from "../run-summary";
+
 import { RecordedValueText } from "./recorded-value";
 
 const KIND_LABEL: Record<DebugStep["kind"], { label: string; tone: string }> = {
@@ -58,7 +60,20 @@ function pairsOf(record: unknown): Array<{ name: string; value: RecordedValue | 
   return Object.entries(record).map(([name, value]) => ({ name, value: recordedValueOf(value) }));
 }
 
-function StepDetail(props: { step: DebugStep; event: Record<string, unknown> | null; write: WriteSoFar | null; failureReason: string | null }) {
+/** A written record by its type, and at the `values` level by its id too. */
+export function recordLabel(record: NonNullable<WriteSoFar["record"]>, showIds: boolean): string {
+  const system = record.target.includes(":") ? record.target.slice(0, record.target.indexOf(":")) : "";
+  const name = `${prettyTarget(record.target)}${system !== "" ? ` (${system})` : ""}`;
+  return showIds && record.externalId !== null ? `${name} ${record.externalId}` : name;
+}
+
+function StepDetail(props: {
+  step: DebugStep;
+  event: Record<string, unknown> | null;
+  write: WriteSoFar | null;
+  failureReason: string | null;
+  showIds: boolean;
+}) {
   const { step } = props;
   switch (step.kind) {
     case "start":
@@ -88,8 +103,7 @@ function StepDetail(props: { step: DebugStep; event: Record<string, unknown> | n
         <>
           {write.record !== null && (
             <p className="text-[12px] text-dim">
-              {write.record.target}
-              {write.record.externalId !== null ? ` ${write.record.externalId}` : ""} · {write.record.action}
+              {recordLabel(write.record, props.showIds)} · {write.record.action}
             </p>
           )}
           <Pairs
@@ -131,6 +145,7 @@ export function ThisStep(props: {
   event: Record<string, unknown> | null;
   write: WriteSoFar | null;
   failureReason: string | null;
+  showIds: boolean;
 }) {
   const kind = KIND_LABEL[props.step.kind];
   return (
@@ -144,7 +159,7 @@ export function ThisStep(props: {
           {props.fileName}, line {props.step.place.line}
         </div>
       )}
-      <StepDetail step={props.step} event={props.event} write={props.write} failureReason={props.failureReason} />
+      <StepDetail step={props.step} event={props.event} write={props.write} failureReason={props.failureReason} showIds={props.showIds} />
     </>
   );
 }
@@ -189,7 +204,7 @@ const OUTCOME_TAG: Record<WriteSoFar["outcome"], { label: string; tone: string }
   failed: { label: "refused", tone: "bg-red-100 text-bad" },
 };
 
-export function WritesSoFar(props: { writes: WriteSoFar[]; onGoto(step: number): void }) {
+export function WritesSoFar(props: { writes: WriteSoFar[]; showIds: boolean; onGoto(step: number): void }) {
   if (props.writes.length === 0) return <span className="text-[12px] text-dim">None yet.</span>;
   return (
     <>
@@ -204,7 +219,7 @@ export function WritesSoFar(props: { writes: WriteSoFar[]; onGoto(step: number):
             className="flex w-full justify-between gap-2 border-t border-line py-1 text-left text-[12.5px] first:border-t-0"
           >
             <span className="min-w-0 [overflow-wrap:anywhere]">
-              {record !== null ? `${record.target}${record.externalId !== null ? ` ${record.externalId}` : ""}` : `line ${write.line}`}
+              {record !== null ? recordLabel(record, props.showIds) : `line ${write.line}`}
             </span>
             <span className={`h-fit whitespace-nowrap rounded-[5px] px-1.5 text-[11px] ${tag.tone}`}>{tag.label}</span>
           </button>

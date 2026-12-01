@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { RecordedValueText, cutWords } from "../recorded-value";
 import { valuesNotice } from "../run-debugger";
+import { recordLabel } from "../panels";
 
 const html = (value: Parameters<typeof RecordedValueText>[0]["value"]) => renderToStaticMarkup(createElement(RecordedValueText, { value }));
 
@@ -42,5 +43,13 @@ describe("the values notice", () => {
       "This team's automations run in a cloud lf, which keeps no step values.",
     );
     expect(valuesNotice({ values: "kept", valuesDays: null, recordingReason: "team_setting" })).toBeNull();
+  });
+});
+
+describe("a write's record", () => {
+  const record = { target: "slack:message", action: "create", externalId: "msg-1", committed: true, values: {} };
+  it("is named by its type, and by its id only when values are kept", () => {
+    expect(recordLabel(record, false)).toBe("Message (slack)");
+    expect(recordLabel(record, true)).toBe("Message (slack) msg-1");
   });
 });

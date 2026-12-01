@@ -94,13 +94,18 @@ export function RerunButton(props: { runId: string; prominent?: boolean; onDone?
                     ))}
                   </ul>
                 )}
+                {data.landed.length > 0 && data.fillsOnly && (
+                  <p className="mt-1 text-[12.5px] text-dim" data-testid="rerun-fills-only">
+                    These only fill empty fields, so writing them again changes nothing.
+                  </p>
+                )}
                 {data.sameRecords.length > 0 && (
                   <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900" data-testid="rerun-same-records">
                     Another run wrote the same {data.sameRecords.reduce((sum, run) => sum + run.sharedRecords, 0)} records within the hour:{" "}
                     {data.sameRecords.map((run, index) => (
                       <span key={run.runId}>
                         {index > 0 && ", "}
-                        <Link href={run.automationId ? `/runs?automation=${run.automationId}` : "/runs"} className="underline">
+                        <Link href={`/runs/${run.runId}`} className="underline">
                           {run.automationName}
                         </Link>{" "}
                         ({sinceLabel(run.at, new Date())})

@@ -14,11 +14,13 @@ jest.mock('../../translation_graph/adapters/resolve', () => {
 // The harness first: see recording_level.integration.test.ts.
 import {
   AUTOMATION,
+  ECHO,
   LIBRARY,
   WALK,
   catalogWith,
   eventOf,
   fire,
+  runRow,
   seedAutomation,
   seedTeam,
   slackFake,
@@ -32,7 +34,7 @@ import { resolveAdapter } from '../../translation_graph/adapters/resolve';
 import { MANUAL_ADAPTER_TYPE } from '../../translation_graph/adapters/manual';
 import { TriggerRunRecorder } from '../../translation_graph/runs/trigger_run';
 import { isTextOf } from '../../step_values/file_texts';
-import { runPage, type RunPage } from '../run_page';
+import { landedWritesOnlyFill, runPage, type RunPage } from '../run_page';
 
 const mockedCatalog = runCatalogSnapshotForTeam as jest.Mock;
 const mockedResolve = resolveAdapter as jest.Mock;
@@ -174,6 +176,31 @@ describe('runPage', () => {
     expect(page).toEqual(
       expect.objectContaining({ kind: 'summary', trace: [{ kind: 'gate', outcome: false }], event: expect.objectContaining({ text: 'Acme' }) }),
     );
+  });
+
+  it('two writes on one line, in a loop, each name their own record, and they only fill', async () => {
+    const { triggerId } = await setUp({ keepValues: false, source: ECHO, messages: 2 });
+    const runId = await fire({ teamId, triggerId, event: eventOf('echo', 'listener') });
+    const page = await debuggerPage(runId);
+    const writes = entries(page).filter((entry) => entry.kind === 'write');
+    expect(writes.map((entry) => [(entry.place as { line: number }).line, entry.writeIndex, (entry.record as { externalId: string }).externalId])).toEqual([
+      [5, 0, 'msg-1'],
+      [5, 1, 'msg-2'],
+    ]);
+    expect(landedWritesOnlyFill((await runRow(runId)).steps)).toBe(true);
+  });
+
+  it('a run that parks between two writes: each is index 0 of its own segment, joined to its own record', async () => {
+    const { runId } = await welcomeRun({ keepValues: false, text: 'Acme' });
+    const page = await debuggerPage(runId);
+    const writes = entries(page).filter((entry) => entry.kind === 'write');
+    expect(writes.map((entry) => [entry.writeIndex, (entry.record as { externalId: string; values: { channel: string } }).values.channel])).toEqual([
+      [0, '#a'],
+      [0, '#b'],
+    ]);
+    expect(writes.map((entry) => (entry.record as { externalId: string }).externalId)).toEqual(['msg-1', 'msg-2']);
+    // Plain writes set their fields whatever was there.
+    expect(landedWritesOnlyFill((await runRow(runId)).steps)).toBe(false);
   });
 
   it('a run on another team is not found', async () => {

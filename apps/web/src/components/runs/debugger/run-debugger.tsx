@@ -160,6 +160,7 @@ export function RunDebugger(props: { page: DebuggerPage; now: Date }) {
               event={page.event}
               write={thisWrite}
               failureReason={page.run.failureReason}
+              showIds={page.values === "kept"}
             />
           </Panel>
           <Panel title="Scope">
@@ -169,7 +170,7 @@ export function RunDebugger(props: { page: DebuggerPage; now: Date }) {
             <CallStack stack={stack} fileName={fileName} onGoto={go} />
           </Panel>
           <Panel title="Writes so far">
-            <WritesSoFar writes={writes} onGoto={go} />
+            <WritesSoFar writes={writes} showIds={page.values === "kept"} onGoto={go} />
           </Panel>
         </div>
       </div>

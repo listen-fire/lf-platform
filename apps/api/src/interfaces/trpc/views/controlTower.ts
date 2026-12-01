@@ -28,7 +28,7 @@ import { listParkedRuns, type ParkedRunSummary } from '../../../services/interac
 import { listRunHistory, type RunHistoryPage } from '../../../services/interaction/run_history';
 import { recordsKept, sameRecordsRuns, type SameRecordsRun } from '../../../services/interaction/same_records';
 import { planRerun } from '../../../services/interaction/rerun';
-import { runPage, type RunPage } from '../../../services/interaction/run_page';
+import { landedWritesOnlyFill, runPage, type RunPage } from '../../../services/interaction/run_page';
 import { projectRunWrites, runWithEvent } from '../../../services/translation_graph/movement/run_now';
 import { describeExecutedVersion } from '../../../services/translation_graph/movement/version_store';
 import { isWriteEffect } from 'movement-engine/public/trace';
@@ -69,6 +69,8 @@ export type RerunPreview =
       landed: LandedWrite[];
       sameRecords: SameRecordsRun[];
       recordsKept: boolean;
+      /** Every write the run landed only filled empty fields. */
+      fillsOnly: boolean;
     }
   | { ok: false; refusal: string };
 
@@ -203,6 +205,7 @@ const controlTowerRouter = (procedure: typeof trpc.procedure) => {
             visible: (rows) => readableRuns(rows, ctx.user.teamId),
           }),
           recordsKept: recordsKept(plan.run.started_at),
+          fillsOnly: landedWritesOnlyFill(plan.run.steps),
         };
       }),
 
