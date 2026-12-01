@@ -3,13 +3,14 @@
 // register their own kinds (`registerWorkKinds`, drain.ts); the deployment
 // that runs the drain composes them (startup/automations.ts).
 
-import { MINUTE, SECOND } from '../../constants';
+import { HOUR, MINUTE, SECOND } from '../../constants';
 import { registerAwaitWork } from '../movement_engine/await_resume';
 import { registerTimerWork } from '../movement_engine/timer_resume';
 import { registerPollWork } from '../poll_source/worker';
 import { registerListenSubscriptionWork } from '../translation_graph/movement/listen_subscriptions';
 import { registerBringUpListensWork } from '../translation_graph/movement/listens_up';
 import { registerRunOrphanSweepWork } from '../translation_graph/runs/trigger_run';
+import { registerStepValuesSweepWork } from '../step_values/sweep';
 import { registerFireEventWork } from '../inbound/fire_event';
 import { registerCarriedRunWork } from '../translation_graph/movement/carried_run_now';
 import { registerDispatchWork } from '../translation_graph/triggers/dispatch_event';
@@ -23,6 +24,7 @@ const CORE_PERIODIC_WORK: ReadonlyArray<{ kind: CoreWorkKind; intervalMs: number
   { kind: 'listen_subscription_retry', intervalMs: 5 * MINUTE },
   { kind: 'timer_sweep', intervalMs: 30 * SECOND },
   { kind: 'run_orphan_sweep', intervalMs: 30 * SECOND },
+  { kind: 'step_values_sweep', intervalMs: HOUR },
 ];
 
 /** Kinds a past build ran and this one does not. Their periodic rows would
@@ -55,6 +57,7 @@ function registerCoreWork(): void {
   registerReadDeliveryWork();
   registerAwaitWork();
   registerRunOrphanSweepWork();
+  registerStepValuesSweepWork();
 }
 
 export { ensureAutomationsPeriodicWork, registerCoreWork };

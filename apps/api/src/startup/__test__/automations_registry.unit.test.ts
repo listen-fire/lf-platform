@@ -48,6 +48,7 @@ const PERIODIC_KINDS = [
   'exposed_file_sweep',
   'airtable_webhook_refresh',
   'run_orphan_sweep',
+  'step_values_sweep',
   'knowledge_changes',
 ] as const;
 
@@ -314,6 +315,7 @@ describe('registerAutomationsWork', () => {
       exposed_file_sweep: 5 * 60_000,
       airtable_webhook_refresh: 60 * 60_000,
       run_orphan_sweep: 30_000,
+      step_values_sweep: 60 * 60_000,
       knowledge_changes: 2_000,
     });
   });

@@ -18,6 +18,7 @@ export const CORE_WORK_KINDS = [
   'bring_up_listens', // payload: { teamId: string; movementIds: string[] } (movement/listens_up.ts): what an upgrade owes the providers
   'timer_sweep', // periodic, payload {}
   'run_orphan_sweep', // periodic, payload {}
+  'step_values_sweep', // periodic, payload {} (step_values/sweep.ts): deletes step values past the team's days, and a listener's runs' once values are off
 ] as const;
 
 export type CoreWorkKind = (typeof CORE_WORK_KINDS)[number];
