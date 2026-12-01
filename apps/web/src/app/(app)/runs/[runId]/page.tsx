@@ -9,7 +9,7 @@ import { useParams } from "next/navigation";
 import { trpc } from "@/lib/trpc";
 import { usePageTitle } from "@/components/page-title";
 import { RunDebugger } from "@/components/runs/debugger/run-debugger";
-import { RunHeader } from "@/components/runs/debugger/run-header";
+import { RunSummary } from "@/components/runs/run-summary";
 
 export default function RunPage() {
   const params = useParams<{ runId: string }>();
@@ -26,11 +26,7 @@ export default function RunPage() {
         {page.isLoading && <p className="px-6 pt-8 text-[13px] text-dim">Loading the run…</p>}
         {page.error !== null && <p className="px-6 pt-8 text-[13px] text-dim">Run not found.</p>}
         {page.data?.kind === "debugger" && <RunDebugger page={page.data} now={now} />}
-        {page.data?.kind === "summary" && (
-          <div className="@container">
-            <RunHeader run={page.data.run} ranVersion={page.data.ranVersion} now={now} />
-          </div>
-        )}
+        {page.data?.kind === "summary" && <RunSummary page={page.data} now={now} />}
       </div>
     </div>
   );

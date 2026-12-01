@@ -3,7 +3,6 @@ import { z } from 'zod';
 
 import type { ConnectMethod } from '../../../services/credentials/connect_link';
 import type { SchemaTypeDescriptor } from 'movement-engine/public/catalog';
-import type { TriggerRunId } from '../../../generated/kysely/automations/TriggerRun';
 
 import { getAutomationsQb, getQb } from '../../../lib/kysely';
 import { currentContext } from '../../../services/context';
@@ -39,9 +38,6 @@ import { connectMethodForType } from '../../../services/credentials/connect_link
 import { isTestHarnessTeam, injectFakeBaseUrl } from '../../../lib/recording';
 import { resolveAdapter } from '../../../services/translation_graph/adapters/resolve';
 import { hasAdapter } from '../../../services/translation_graph/adapters/registry';
-import { describeExecutedVersion } from '../../../services/translation_graph/movement/version_store';
-import { flattenTriggerRunPlans } from '../../../services/translation_graph/runs/trigger_run_read';
-import { runCostSummaries } from '../../../lib/llm_usage';
 import {
   schemaRefSchema,
   adapterTypeForRef,
@@ -51,9 +47,7 @@ import { TeamId } from '../../../generated/kysely/core/Team';
 import { UserId } from '../../../generated/kysely/core/User';
 import { ExternalServiceCredentialsId } from '../../../generated/kysely/automations/ExternalServiceCredentials';
 import ExternalServiceType from '../../../generated/kysely/automations/ExternalServiceType';
-import { reportedFailureReason } from '../../../services/translation_graph/runs/trigger_run';
-import { EXEMPT, USE_CONNECTION, connectionUnseen, decidesEach, unseen, usableAmong } from '../../access_route';
-import { Whose } from '../../../services/access/whose';
+import { EXEMPT, USE_CONNECTION, connectionUnseen, decidesEach, usableAmong } from '../../access_route';
 import { GranteesInput } from '../../../services/access/stated_input';
 import { useForNewConnection } from './connection_creation';
 
@@ -580,51 +574,9 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
         );
         return out;
       }),
-
-    /**
-     * Full detail of a single firing, including its steps + trigger_payload.
-     * `steps` carries each orchestration step's applied plans / diagnostics
-     * / errors; `appliedActionPlans` is the flattened firing-level union for
-     * callers that want the whole action tree at once.
-     */
-    getTgRun: userProcedure
-      .input(z.object({ runId: z.string() }))
-      .query(async ({ input }) => {
-        const ctx = currentContext();
-        const owner = await Whose.automationOfRun({ runId: input.runId, teamIds: [ctx.user.teamId] });
-        if (owner === undefined || (await unseen(owner.automationId))) throw new Error(`trigger_run ${input.runId} not found`);
-        const row = await getAutomationsQb(['trigger_run'])
-          .selectFrom('trigger_run')
-          .where('id', '=', input.runId as TriggerRunId)
-          .where('team_id', '=', ctx.user.teamId as TeamId)
-          .selectAll()
-          .executeTakeFirst();
-        if (!row) throw new Error(`trigger_run ${input.runId} not found`);
-        const cost = (await runCostSummaries([row.id as unknown as TriggerRunId])).get(
-          row.id as unknown as string,
-        );
-        return {
-          ...row,
-          // A note on a run still going is not a failure (reportedFailureReason).
-          failure_reason: reportedFailureReason(row),
-          appliedActionPlans: flattenTriggerRunPlans(row.steps),
-          // Which saved version actually ran — a firing from before the
-          // last save executed older logic than the editor is showing.
-          executedVersion: await describeExecutedVersion({
-            versionId: row.movement_version_id,
-          }),
-          // Model-call cost this firing incurred, rolled up from
-          // `llm_usage` — zero when it made no model calls.
-          costMicrodollars: cost?.costMicrodollars ?? 0,
-          calls: cost?.calls ?? 0,
-          inputTokens: cost?.inputTokens ?? 0,
-          outputTokens: cost?.outputTokens ?? 0,
-        };
-      }),
   });
 };
 
-// A firing's detail is a run's: it is read on the run's automation.
 decidesEach('credentials', {
   getCredentials: USE_CONNECTION,
   addCredential: EXEMPT.newConnection,
@@ -641,7 +593,6 @@ decidesEach('credentials', {
   attioListObjects: USE_CONNECTION,
   listEntryPoints: USE_CONNECTION,
   describeTypes: USE_CONNECTION,
-  getTgRun: { thing: 'automation', verb: 'read' },
 });
 
 export { credentialsRouter };

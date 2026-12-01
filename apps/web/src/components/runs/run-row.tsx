@@ -31,7 +31,7 @@ export function RunRow(props: {
   const pill = PILLS[run.outcome];
   const live = run.outcome === "running" || run.outcome === "paused";
   const name = run.automationId ? (
-    <Link href={`/movements/${run.automationId}`} className="font-semibold hover:underline">
+    <Link href={`/movements/${run.automationId}`} className="relative z-[1] font-semibold hover:underline">
       {run.automationName}
     </Link>
   ) : (
@@ -45,10 +45,12 @@ export function RunRow(props: {
 
   return (
     <div
-      className={`grid grid-cols-[1fr_auto] items-start gap-x-3.5 gap-y-1 border-t border-line px-3.5 py-3 first:border-t-0 @[680px]:grid-cols-[76px_minmax(0,1fr)_auto] ${
+      className={`relative grid grid-cols-[1fr_auto] items-start gap-x-3.5 gap-y-1 border-t border-line px-3.5 py-3 first:border-t-0 hover:bg-panel/60 @[680px]:grid-cols-[76px_minmax(0,1fr)_auto] ${
         run.outcome === "failed" ? "bg-bad-wash" : ""
       }`}
     >
+      {/* The whole row opens the run's page; the links and buttons on it sit above. */}
+      <Link href={`/runs/${run.runId}`} aria-label={`Open the ${run.automationName} run`} className="absolute inset-0" />
       <span
         className={`col-start-1 row-start-1 mt-px justify-self-start rounded-full px-2 py-0.5 text-[11.5px] font-medium ${pill.tone}`}
       >
@@ -66,7 +68,7 @@ export function RunRow(props: {
           </div>
         )}
       </div>
-      <div className="col-start-2 row-start-1 flex items-center gap-2.5 justify-self-end whitespace-nowrap text-[12px] text-dim @[680px]:col-start-3">
+      <div className="relative z-[1] col-start-2 row-start-1 flex items-center gap-2.5 justify-self-end whitespace-nowrap text-[12px] text-dim @[680px]:col-start-3">
         {props.rerun}
         {run.resumable && (
           <button

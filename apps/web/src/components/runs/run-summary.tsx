@@ -1,45 +1,28 @@
 "use client";
 
-// Inline detail for a single Recent-activity entry on the automation detail
-// page. Lazily loads the firing (only when its row is expanded) and renders
-// what it wrote — one block per applied record, created/updated, with the
-// written field values. Reconstructed from the firing's flattened applied
-// action plans (the union across the firing's orchestration steps — the same
-// data a dry-run preview shows), so a past firing reads like a preview.
+// A run recorded before step recording, or by an engine that took no recording
+// option, as a summary of what it stored: the incoming event, what the run
+// decided (its trace, in words), what the AI read out, the records it wrote,
+// and anything that went wrong. Ported from the automation page's old
+// expanded run row.
 
 import { useState } from "react";
 
-import { trpc } from "@/lib/trpc";
-import { formatRunCostUsd } from "@/lib/run-cost";
+import type { RouterOutputs } from "@/lib/trpc";
 
-interface AppliedPlan {
-  nodeId: string;
-  adapterType: string;
-  recordType: string;
-  created: boolean;
-  /** `match` marks a record the run FOUND and did not write; absent for a
-   *  record write. */
-  kind?: string;
-  /** False when the run REHEARSED this write — the effect was captured, never
-   *  sent. A rehearsal that read like a completed write was the whole problem. */
-  committed?: boolean;
-  externalId?: string;
-  /** What this record hangs off, and by which edge. A record with no parent
-   *  shown reads as standing alone, which for an entry on a list is a
-   *  different claim than the one the run made. */
-  parents?: Array<{ recordType: string; externalId: string; edgeName: string }>;
-  writtenValues?: Record<string, unknown>;
+import { RunHeader } from "./debugger/run-header";
+
+export type SummaryPage = Extract<RouterOutputs["views"]["controlTower"]["runPage"], { kind: "summary" }>;
+
+const TRACE_KINDS: ReadonlySet<string> = new Set(["field_miss", "extraction", "plugin", "read", "chunks", "ai", "gate", "block"]);
+
+/** A stored trace entry of a kind this summary describes. */
+export function isTraceEntry(entry: unknown): entry is TraceEntry {
+  return typeof entry === "object" && entry !== null && "kind" in entry && typeof entry.kind === "string" && TRACE_KINDS.has(entry.kind);
 }
 
-interface RunError {
-  nodeId?: string;
-  message: string;
-}
-
-/** The engine's decision-point trace (step.diagnostics.trace) — why the
- *  run did, or didn't do, each thing. Mirrors MovementTraceEntry. */
 type TraceEntry =
-  | { kind: "field_miss"; binding: string; field: string; available: string[] }
+  | { kind: "field_miss"; binding: string; field: string; available?: string[] }
   | {
       kind: "extraction";
       node?: string;
@@ -120,21 +103,12 @@ type TraceEntry =
       mode?: "size" | "entities";
       expectedEntities?: number[];
     }
-  | { kind: "ai"; prompt: string; hasValue: boolean }
+  | { kind: "ai"; prompt?: string; hasValue: boolean }
   | { kind: "gate"; outcome: boolean }
   | { kind: "block"; root: string; positions: number };
 
-function traceOf(steps: unknown): TraceEntry[] {
-  if (!Array.isArray(steps)) return [];
-  return steps.flatMap((step) => {
-    const trace = (step as { diagnostics?: { trace?: unknown } })?.diagnostics
-      ?.trace;
-    return Array.isArray(trace) ? (trace as TraceEntry[]) : [];
-  });
-}
-
 /** Warnings explain a quiet run; informational entries narrate it. */
-function traceSeverity(entry: TraceEntry): "warn" | "info" {
+export function traceSeverity(entry: TraceEntry): "warn" | "info" {
   if (entry.kind === "field_miss") return "warn";
   if (entry.kind === "read") return entry.unreadable ? "warn" : "info";
   // A text that cut into no pieces is the reason everything after it was
@@ -159,10 +133,12 @@ function traceSeverity(entry: TraceEntry): "warn" | "info" {
   return "info";
 }
 
-function describeTraceEntry(entry: TraceEntry): string {
+export function describeTraceEntry(entry: TraceEntry): string {
   switch (entry.kind) {
     case "field_miss":
-      return `Read ${entry.binding}.${entry.field}, but this event has no “${entry.field}” — it carries: ${entry.available.join(", ")}`;
+      return entry.available !== undefined
+        ? `Read ${entry.binding}.${entry.field}, but this event has no “${entry.field}” — it carries: ${entry.available.join(", ")}`
+        : `Read ${entry.binding}.${entry.field}, but this event has no “${entry.field}”.`;
     case "extraction": {
       if (entry.skipped === "empty_source") {
         return "Extraction skipped — its source text was empty.";
@@ -240,11 +216,9 @@ function describeTraceEntry(entry: TraceEntry): string {
       return `${count} of up to ${longest.toLocaleString()} characters.`;
     }
     case "ai": {
-      const prompt =
-        entry.prompt.length > 80 ? `${entry.prompt.slice(0, 80)}…` : entry.prompt;
-      return entry.hasValue
-        ? `AI(“${prompt}”) produced a value`
-        : `AI(“${prompt}”) decided nothing applies (no value)`;
+      const prompt = entry.prompt === undefined ? "" : entry.prompt.length > 80 ? `${entry.prompt.slice(0, 80)}…` : entry.prompt;
+      const asked = prompt === "" ? "The AI" : `AI(“${prompt}”)`;
+      return entry.hasValue ? `${asked} produced a value` : `${asked} decided nothing applies (no value)`;
     }
     case "gate":
       return entry.outcome
@@ -266,7 +240,7 @@ function prettyAlias(name: string): string {
 function TraceLine({ entry }: { entry: TraceEntry }) {
   const [open, setOpen] = useState(false);
   const warn = traceSeverity(entry) === "warn";
-  const tone = warn ? "text-amber-700" : "text-gray-600";
+  const tone = warn ? "text-amber-700" : "text-dim";
   const detail =
     entry.kind === "extraction" &&
     entry.entities &&
@@ -276,7 +250,7 @@ function TraceLine({ entry }: { entry: TraceEntry }) {
 
   if (!detail) {
     return (
-      <li className={`text-[11px] leading-relaxed ${tone}`}>
+      <li className={`text-[12px] leading-relaxed ${tone}`}>
         {warn ? "⚠ " : ""}
         {describeTraceEntry(entry)}
       </li>
@@ -284,14 +258,14 @@ function TraceLine({ entry }: { entry: TraceEntry }) {
   }
 
   return (
-    <li className="text-[11px] leading-relaxed">
+    <li className="text-[12px] leading-relaxed">
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         className={`flex w-full items-start gap-1 text-left ${tone} hover:underline`}
       >
-        <span className="shrink-0 text-gray-400">{open ? "▾" : "▸"}</span>
+        <span className="shrink-0 text-faint">{open ? "▾" : "▸"}</span>
         <span>
           {warn ? "⚠ " : ""}
           {describeTraceEntry(entry)}
@@ -315,28 +289,28 @@ function ExtractedEntities({
   truncated?: Record<string, number>;
 }) {
   return (
-    <div className="mt-1.5 space-y-2 border-l-2 border-gray-100 pl-2.5">
+    <div className="mt-1.5 space-y-2 border-l-2 border-line pl-2.5">
       {Object.entries(entities).map(([name, list]) => (
         <div key={name}>
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-faint">
             {prettyAlias(name)}
           </div>
           <div className="space-y-1.5">
             {list.map((entity, i) => (
               <dl
                 key={i}
-                className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-3 gap-y-0.5 rounded border border-gray-100 bg-gray-50/60 px-2 py-1.5"
+                className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-3 gap-y-0.5 rounded border border-line bg-panel px-2 py-1.5"
               >
                 {Object.entries(entity.fields).map(([field, value]) => (
                   <div key={field} className="contents">
-                    <dt className="truncate text-[11px] text-gray-500">
+                    <dt className="text-[11px] text-dim [overflow-wrap:anywhere]">
                       {field}
                     </dt>
                     <dd
-                      className={`min-w-0 break-words text-[11px] ${
+                      className={`min-w-0 text-[11px] [overflow-wrap:anywhere] ${
                         value === null
-                          ? "italic text-gray-400"
-                          : "text-gray-800"
+                          ? "italic text-faint"
+                          : "text-ink"
                       }`}
                     >
                       {value === null ? "nothing found" : value}
@@ -347,7 +321,7 @@ function ExtractedEntities({
             ))}
           </div>
           {truncated?.[name] ? (
-            <div className="mt-1 text-[10px] text-gray-400">
+            <div className="mt-1 text-[10px] text-faint">
               {truncated[name]} more not shown here.
             </div>
           ) : null}
@@ -364,172 +338,110 @@ function renderValue(value: unknown): string {
   return String(value);
 }
 
-/** Strip an adapter prefix ("attio:companies" → "companies") for a cleaner
- *  label, then title-case. Falls back to the raw type when there's no prefix. */
-function prettyRecordType(recordType: string): string {
-  const tail = recordType.includes(":")
-    ? recordType.slice(recordType.indexOf(":") + 1)
-    : recordType;
-  return tail
-    .replace(/[-_]/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+/** "slack:message" → "Message". */
+export function prettyTarget(target: string): string {
+  const tail = target.includes(":") ? target.slice(target.indexOf(":") + 1) : target;
+  return tail.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export function RecentActivityDetail({ runId }: { runId: string }) {
-  const { data, isLoading, error } =
-    trpc.views.credentials.getTgRun.useQuery({ runId });
+const ACTION_TAG: Record<string, { label: string; tone: string }> = {
+  create: { label: "Created", tone: "bg-ok-wash text-ok" },
+  update: { label: "Updated", tone: "bg-live-wash text-live" },
+  attach: { label: "Attached", tone: "bg-live-wash text-live" },
+  noop: { label: "Unchanged", tone: "bg-panel text-dim" },
+  match: { label: "Found", tone: "bg-panel text-dim" },
+  link: { label: "Linked", tone: "bg-live-wash text-live" },
+  unlink: { label: "Unlinked", tone: "bg-live-wash text-live" },
+  delete: { label: "Deleted", tone: "bg-red-100 text-bad" },
+};
 
-  if (isLoading) {
-    return (
-      <div className="px-4 py-3 text-[12px] text-gray-400">Loading run…</div>
-    );
-  }
-  if (error || !data) {
-    return (
-      <div className="px-4 py-3 text-[12px] text-red-500">
-        Couldn’t load this run{error ? `: ${error.message}` : ""}.
-      </div>
-    );
-  }
-
-  const plans = (
-    Array.isArray(data.appliedActionPlans) ? data.appliedActionPlans : []
-  ) as AppliedPlan[];
-  const errors = (Array.isArray(data.errors) ? data.errors : []) as RunError[];
-  const trace = traceOf(data.steps);
-
+function Card(props: { title: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-2 border-t border-gray-100 bg-gray-50/50 px-4 py-3">
-      {/* Which saved version this run used — a run that fired before the
-          last save did NOT use what the editor shows today. */}
-      {data.executedVersion && (
-        <div className="text-[11px] text-gray-400">
-          Version {data.executedVersion.number}
-          {!data.executedVersion.isCurrent && (
-            <span className="ml-1 text-amber-700">
-              · older than the current version (
-              {data.executedVersion.currentNumber})
-            </span>
-          )}
-        </div>
-      )}
+    <section className="rounded-xl border border-line bg-white px-3.5 py-3">
+      <h2 className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-[.05em] text-dim">{props.title}</h2>
+      {props.children}
+    </section>
+  );
+}
 
-      {/* Model-call cost — omitted entirely for a run that made none, rather
-          than showing a zero that would read as "free". */}
-      {data.calls > 0 && (
-        <div className="text-[11px] text-gray-400">
-          {formatRunCostUsd(data.costMicrodollars)} · {data.calls}{" "}
-          {data.calls === 1 ? "model call" : "model calls"} ·{" "}
-          {data.inputTokens.toLocaleString()} in / {data.outputTokens.toLocaleString()} out tokens
-        </div>
-      )}
-
-      {data.failure_reason && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
-          {data.failure_reason}
-        </div>
-      )}
-
-      {/* The run's own account of what it decided — the answer to
-          "processed, but nothing was written… why?". */}
-      {trace.length > 0 && (
-        <div className="rounded-md border border-gray-200 bg-white px-3 py-2">
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
-            What happened
+export function RunSummary(props: { page: SummaryPage; now: Date }) {
+  const { page } = props;
+  const trace = page.trace.filter(isTraceEntry);
+  const event = page.event === null ? [] : Object.entries(page.event);
+  return (
+    <div className="@container">
+      <RunHeader run={page.run} ranVersion={page.ranVersion} now={props.now} />
+      <div className="mx-3 mt-3 space-y-3 @[900px]:mx-6">
+        <p className="text-[12.5px] text-dim">This run was recorded before runs kept their steps, so it shows what it stored.</p>
+        {page.run.failureReason !== null && (
+          <div className="rounded-xl border border-bad-line bg-bad-wash px-3.5 py-2.5 font-mono text-[12px] text-red-800 [overflow-wrap:anywhere]">
+            {page.run.failureReason}
           </div>
-          <ul className="space-y-0.5">
-            {trace.map((entry, i) => (
-              <TraceLine key={i} entry={entry} />
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {plans.length === 0 && errors.length === 0 && !data.failure_reason ? (
-        trace.length === 0 ? (
-          <div className="text-[12px] text-gray-400">
-            This run made no changes.
-          </div>
-        ) : null
-      ) : (
-        plans.map((plan, i) => {
-          const fields = Object.entries(plan.writtenValues ?? {});
-          const found = plan.kind === "match";
+        )}
+        {event.length > 0 && (
+          <Card title="The event">
+            <dl className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-3 gap-y-0.5">
+              {event.map(([field, value]) => (
+                <div key={field} className="contents">
+                  <dt className="text-[12px] text-dim [overflow-wrap:anywhere]">{field}</dt>
+                  <dd className="min-w-0 font-mono text-[12px] [overflow-wrap:anywhere]">{renderValue(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+        )}
+        {trace.length > 0 && (
+          <Card title="What happened">
+            <ul className="space-y-0.5">
+              {trace.map((entry, i) => (
+                <TraceLine key={i} entry={entry} />
+              ))}
+            </ul>
+          </Card>
+        )}
+        {page.writes.length === 0 && trace.length === 0 && page.errors.length === 0 && page.run.failureReason === null && (
+          <p className="text-[12.5px] text-dim">This run made no changes.</p>
+        )}
+        {page.writes.map((write, i) => {
+          const fields = Object.entries(write.values);
+          const tag = ACTION_TAG[write.action] ?? { label: write.action, tone: "bg-panel text-dim" };
           return (
-            <div
-              key={`${plan.nodeId}-${i}`}
-              className="rounded-md border border-gray-200 bg-white px-3 py-2"
-            >
-              <div className="mb-1 flex items-center gap-2">
-                <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                    found
-                      ? "bg-gray-100 text-gray-600"
-                      : plan.created
-                        ? "bg-emerald-50 text-emerald-600"
-                        : "bg-blue-50 text-blue-600"
-                  }`}
-                >
-                  {found ? "Found" : plan.created ? "Created" : "Updated"}
-                </span>
-                <span className="text-[12px] font-medium text-gray-800">
-                  {prettyRecordType(plan.recordType)}
-                </span>
-                {plan.committed === false && !found && (
-                  <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                    Rehearsed
-                  </span>
+            <Card key={`${write.binding}-${i}`} title="Write">
+              <div className="mb-1 flex flex-wrap items-center gap-2">
+                <span className={`rounded-[5px] px-1.5 py-px text-[11px] font-medium ${tag.tone}`}>{tag.label}</span>
+                <span className="text-[13px] font-medium">{prettyTarget(write.target)}</span>
+                {write.externalId !== undefined && <span className="font-mono text-[11.5px] text-faint">{write.externalId}</span>}
+                {!write.committed && write.action !== "match" && (
+                  <span className="rounded-[5px] bg-accent-wash px-1.5 py-px text-[11px] font-medium text-accent-ink">Rehearsed</span>
                 )}
               </div>
-              {/* An entry added to a list is not the same claim as an entry:
-                  say what it attached to, and by which edge. */}
-              {(plan.parents ?? []).length > 0 && (
-                <div className="mb-1 text-[11px] text-gray-500">
-                  {(plan.parents ?? [])
-                    .map(
-                      (parent) =>
-                        `on ${prettyRecordType(parent.recordType)} via ${parent.edgeName}`,
-                    )
-                    .join(" · ")}
-                </div>
-              )}
               {fields.length === 0 ? (
-                <div className="text-[11px] text-gray-400">
-                  {found ? "Nothing written — the run looked this record up." : "No fields written."}
-                </div>
+                <p className="text-[12px] text-faint">{write.action === "match" ? "Nothing written: the run looked this record up." : "No fields written."}</p>
               ) : (
                 <dl className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-3 gap-y-0.5">
                   {fields.map(([field, value]) => (
                     <div key={field} className="contents">
-                      <dt className="truncate text-[11px] text-gray-500">
-                        {field}
-                      </dt>
-                      <dd className="min-w-0 break-words text-[11px] text-gray-800">
-                        {renderValue(value)}
-                      </dd>
+                      <dt className="text-[12px] text-dim [overflow-wrap:anywhere]">{field}</dt>
+                      <dd className="min-w-0 font-mono text-[12px] [overflow-wrap:anywhere]">{renderValue(value)}</dd>
                     </div>
                   ))}
                 </dl>
               )}
-            </div>
+            </Card>
           );
-        })
-      )}
-
-      {errors.length > 0 && (
-        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
-          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-amber-600">
-            Heads up
-          </div>
-          <ul className="space-y-0.5">
-            {errors.map((e, i) => (
-              <li key={i} className="text-[11px] text-amber-700">
-                {e.message}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+        })}
+        {page.errors.length > 0 && (
+          <Card title="Heads up">
+            <ul className="space-y-0.5">
+              {page.errors.map((message, i) => (
+                <li key={i} className="text-[12px] text-amber-700">
+                  {message}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+      </div>
     </div>
   );
 }

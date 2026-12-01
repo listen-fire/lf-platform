@@ -19,11 +19,11 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, History, Inbox, Loader2 } from "lucide-react";
+import { ChevronRight, History, Inbox, Loader2 } from "lucide-react";
+import Link from "next/link";
 
 import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { Badge, EmptyState } from "@/components/ui";
-import { RecentActivityDetail } from "@/components/automations/recent-activity-detail";
 import { laneShortForm } from "@/lib/trigger-name";
 import { formatRunCostUsd } from "@/lib/run-cost";
 
@@ -146,7 +146,6 @@ export function MovementActivity({ movementId }: { movementId: string }) {
     { refetchInterval: 15_000, refetchOnWindowFocus: true },
   );
 
-  const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
 
   const laneParam = searchParams.get(LANE_PARAM);
   const statusParam = searchParams.get(STATUS_PARAM);
@@ -255,14 +254,11 @@ export function MovementActivity({ movementId }: { movementId: string }) {
             <ul className="divide-y divide-gray-100">
               {visible.map((run) => {
                 const outcome = outcomeOf(run);
-                const isOpen = expandedRunId === run.id;
                 const duration = formatDuration(run);
                 return (
                   <li key={run.id} data-testid={`activity-run-${run.id}`}>
-                    <button
-                      type="button"
-                      onClick={() => setExpandedRunId(isOpen ? null : run.id)}
-                      aria-expanded={isOpen}
+                    <Link
+                      href={`/runs/${run.id}`}
                       className="flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-gray-50"
                     >
                       <span className="mt-0.5 shrink-0">
@@ -315,13 +311,8 @@ export function MovementActivity({ movementId }: { movementId: string }) {
                           </span>
                         </span>
                       </span>
-                      <ChevronDown
-                        className={`mt-1 h-3.5 w-3.5 shrink-0 text-gray-300 transition-transform ${
-                          isOpen ? "rotate-180" : ""
-                        }`}
-                      />
-                    </button>
-                    {isOpen && <RecentActivityDetail runId={run.id} />}
+                      <ChevronRight className="mt-1 h-3.5 w-3.5 shrink-0 text-gray-300" />
+                    </Link>
                   </li>
                 );
               })}

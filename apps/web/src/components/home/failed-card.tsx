@@ -29,7 +29,7 @@ export function FailedCard({ run, now, rerun }: { run: FailedCardRun; now: Date;
       </div>
       <div className="flex gap-2">
         <Link
-          href={run.automationId ? `/runs?automation=${run.automationId}` : "/runs?outcome=failed"}
+          href={`/runs/${run.runId}`}
           className="whitespace-nowrap rounded-[9px] border border-line-strong bg-white px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-gray-50"
         >
           Open
