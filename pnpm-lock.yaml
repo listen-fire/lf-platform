@@ -3333,7 +3333,7 @@ packages:
     engines: {node: '>=22.23.4 <23'}
 
   '@listen-fire/engine@file:.engine-packs/listen-fire-engine-0.16.1.tgz':
-    resolution: {integrity: sha512-jblPmjX58q6g2jNzD3GpwA/yA/3GRSzYMKTN8XTHbOQjouk4uMXvYFqpCMHANwEPTKAA4Stv0PygasDNDXy0Wg==, tarball: file:.engine-packs/listen-fire-engine-0.16.1.tgz}
+    resolution: {integrity: sha512-H319zLu1f0LIZ8AlGncc6911TWpP/xisJ3FWpLG6fn6Fz62BjxhxA6cpsuklTSCkV9WBx+zaOZ7tdh6fO2odig==, tarball: file:.engine-packs/listen-fire-engine-0.16.1.tgz}
     version: 0.16.1
     engines: {node: '>=22.23.4 <23'}
 
@@ -19306,7 +19306,7 @@ snapshots:
   extract-pg-schema@5.8.0(@electric-sql/pglite@0.3.14)(better-sqlite3@11.10.0):
     dependencies:
       knex: 3.1.0(better-sqlite3@11.10.0)(pg@8.16.3)
-      knex-pglite: 0.12.1(@electric-sql/pglite@0.3.14)(knex@3.1.0(better-sqlite3@11.10.0)(pg@8.16.3))
+      knex-pglite: 0.12.1(@electric-sql/pglite@0.3.14)(knex@3.1.0(better-sqlite3@11.10.0)(pg@8.12.0))
       pg: 8.16.3
       pg-query-emscripten: 5.1.0
       ramda: 0.31.3
@@ -20970,7 +20970,7 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  knex-pglite@0.12.1(@electric-sql/pglite@0.3.14)(knex@3.1.0(better-sqlite3@11.10.0)(pg@8.16.3)):
+  knex-pglite@0.12.1(@electric-sql/pglite@0.3.14)(knex@3.1.0(better-sqlite3@11.10.0)(pg@8.12.0)):
     dependencies:
       '@electric-sql/pglite': 0.3.14
       knex: 3.1.0(better-sqlite3@11.10.0)(pg@8.16.3)

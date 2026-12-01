@@ -43,6 +43,13 @@ import { settleUnresumableRun } from '../../interaction/run_failure';
 import { ORPHAN_AFTER, withRunLease } from '../../movement_engine/run_lease';
 import { returnLeavesOfLapsedLeases } from '../../movement_engine/run_host_store';
 import { registerWorkHandler } from '../../work/drain';
+import {
+  isRecordingReason,
+  isTraceLevel,
+  type RecordingReason,
+  type RunRecording,
+  type TraceLevel,
+} from '../../step_values/setting';
 
 export type TriggerRunTriggerType =
   | 'webhook'
@@ -176,6 +183,11 @@ export class TriggerRunRecorder {
    *  back by `adoptOpsRun()`: a resume goes back to the engine that parked
    *  it. Undefined when fresh, or when the row names none. */
   private lastEngine: 'ts' | 'rust' | undefined;
+  /** The level the run's trace records at and the rule that chose it: fixed
+   *  by the first firing (`fixRecording`), read back by `adoptOpsRun()` on a
+   *  resume so every segment records at the level the run started with.
+   *  Undefined for a run from before step recording. */
+  private recordingAt: RunRecording | undefined;
 
   constructor(private readonly firing: TriggerRunFiring) {
     // Adopt the parked run's id on resume; otherwise mint a fresh one.
@@ -247,6 +259,34 @@ export class TriggerRunRecorder {
     return this.lastEngine;
   }
 
+  /** The run's recording level and why, or undefined for a run from before
+   *  step recording. On a resume, call `adoptOpsRun()` first. */
+  get recording(): RunRecording | undefined {
+    return this.recordingAt;
+  }
+
+  /**
+   * Fix the run's recording level as its first firing starts. Written with the
+   * row: at once when the row already exists (a queued run), else by the
+   * insert that creates it. A resume never calls this; it reads the level back.
+   */
+  async fixRecording(recording: RunRecording): Promise<void> {
+    this.recordingAt = recording;
+    if (!this.started || this.firing.existingRunId === undefined) return;
+    try {
+      await getAutomationsQb(['trigger_run'])
+        .updateTable('trigger_run')
+        .set({ trace_level: recording.level, recording_reason: recording.reason })
+        .where('id', '=', this.id)
+        .execute();
+    } catch (writeErr) {
+      logger.error('[trigger_run] failed to record the run\'s recording level', {
+        runId: this.id,
+        error: writeErr instanceof Error ? writeErr.message : String(writeErr),
+      });
+    }
+  }
+
   /** The trigger that fired this run. */
   get triggerId(): string {
     return this.firing.triggerId;
@@ -289,6 +329,7 @@ export class TriggerRunRecorder {
           last_heartbeat_at: this.firing.queued === true ? null : new Date(),
           trigger_event_id: this.firing.triggerEventId ?? null,
           delivery_id: this.firing.deliveryId ?? null,
+          ...this.recordingColumns(),
         })
         .onConflict((oc) => oc.column('id').doNothing())
         .execute();
@@ -405,7 +446,7 @@ export class TriggerRunRecorder {
     try {
       const row = await getAutomationsQb(['trigger_run'])
         .selectFrom('trigger_run')
-        .select(['ops_run_id', 'started_at', 'diagnostics', 'limit_pause', 'cost_cap_baseline_microdollars', 'engine'])
+        .select(['ops_run_id', 'started_at', 'diagnostics', 'limit_pause', 'cost_cap_baseline_microdollars', 'engine', 'trace_level', 'recording_reason'])
         .where('id', '=', this.id)
         .executeTakeFirst();
       this.opsRunId = row?.ops_run_id ?? null;
@@ -421,6 +462,11 @@ export class TriggerRunRecorder {
       this.pausedAtLimit = row?.limit_pause !== null && row?.limit_pause !== undefined;
       // And the engine it ran on, which its resume goes back to.
       this.lastEngine = row?.engine === 'ts' || row?.engine === 'rust' ? row.engine : undefined;
+      // And the level its trace records at: a resume never re-reads the team's
+      // setting, so a run's trace keeps one level from start to end.
+      if (isTraceLevel(row?.trace_level) && isRecordingReason(row?.recording_reason)) {
+        this.recordingAt = { level: row.trace_level, reason: row.recording_reason };
+      }
       // The answer arrived, so it is working again rather than waiting.
       if (this.opsRunId) await unparkOpsRun(this.opsRunId).catch(() => {});
     } catch (readErr) {
@@ -770,6 +816,7 @@ export class TriggerRunRecorder {
             failed_at: terminal.failedAt,
             failure_reason: terminal.failureReason,
             delivery_id: this.firing.deliveryId ?? null,
+            ...this.recordingColumns(),
           })
           .onConflict((oc) => {
             const update = oc.column('id').doUpdateSet({
@@ -793,6 +840,11 @@ export class TriggerRunRecorder {
       });
     if (landed && settled) this.flushedSteps = this.steps.length;
     return { nodesWritten, settled };
+  }
+
+  private recordingColumns(): { trace_level?: TraceLevel; recording_reason?: RecordingReason } {
+    const recording = this.recordingAt;
+    return recording === undefined ? {} : { trace_level: recording.level, recording_reason: recording.reason };
   }
 
   /** Insert the trigger_run row + publish it live. Idempotent (no-op if already

@@ -3317,7 +3317,16 @@ CREATE TABLE automations.trigger_run (
     -- arrival landed on a record the last of them wrote within the loop
     -- window. Empty for a run nothing in the write ledger caused; its length
     -- is the depth its writes are kept at.
-    chain text[] NOT NULL DEFAULT '{}'
+    chain text[] NOT NULL DEFAULT '{}',
+    -- How much the run's trace records (the engine's recording option), fixed
+    -- when the run starts and passed on every segment: 'values', 'places', or
+    -- 'none' (a carried version's run that keeps no values). Null on runs from
+    -- before step recording.
+    trace_level text CONSTRAINT trigger_run_trace_level_check CHECK (trace_level IN ('values', 'places', 'none')),
+    -- Which rule chose `trace_level`: the team's step-values setting, or an
+    -- author's test run (Run now, runAutomation, a dry run), which keeps its
+    -- values whatever the setting says.
+    recording_reason text CONSTRAINT trigger_run_recording_reason_check CHECK (recording_reason IN ('team_setting', 'author_test'))
 );
 
 ALTER TABLE ONLY automations.trigger_run

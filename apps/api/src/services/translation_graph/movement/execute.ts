@@ -54,6 +54,8 @@ import { engineEvent, withFiringContext } from './firing_context';
 import { productionEngineHost } from './engine_host';
 import { tenantOfTeam } from './tenant';
 import { RunLeaseLost, takeRunLease, type HeldRunLease } from '../../movement_engine/run_lease';
+import { engineRecordingOf, readStepValues, runRecordingFor, type RunRecording } from '../../step_values/setting';
+import { MANUAL_ADAPTER_TYPE } from '../adapters/manual';
 
 // ── The shared engine invocation (catalog assembly + runMovement) ───────────
 
@@ -96,6 +98,9 @@ async function interpretMovementFiring(input: {
   /** Where the delivery that started the run was kept in the arrival log:
    *  the waits it opened on the trigger read from there. */
   triggerMark?: number;
+  /** The level the run records at, fixed as it started. A carried version's
+   *  engine takes no option; the platform strips what it traced instead. */
+  recording?: RunRecording;
 }): Promise<MovementRunResult> {
   // A person's press of a pin a carried version runs is run by that
   // version's own engine and modules, on the event in its own shape: this
@@ -156,7 +161,22 @@ async function interpretMovementFiring(input: {
     }),
     ...(input.dryRun !== undefined ? { dryRun: input.dryRun } : {}),
     ...(input.triggerMark !== undefined ? { triggerMark: input.triggerMark } : {}),
+    ...(input.recording !== undefined ? { recording: engineRecordingOf(input.recording.level) } : {}),
   });
+}
+
+/** A run an author starts to test: a dry run, or a press of Run now (the
+ *  manual unit's arrival, or a carried version's manual door), which a person
+ *  or their agent asks for. Anything else a listener fired. */
+function isAuthorTest(input: Pick<MovementFiringInput, 'dryRun' | 'door' | 'event'>): boolean {
+  return input.dryRun === true || input.door.kind === 'manual' || input.event.adapterType === MANUAL_ADAPTER_TYPE;
+}
+
+/** Whether a firing through `door` runs on its pin's carried version (as
+ *  `interpretMovementFiring` decides) rather than this release's engine. */
+async function runsOnCarriedVersion(door: FiringDoor, version: ShippedVersion): Promise<boolean> {
+  if (door.kind !== 'manual' && door.kind !== 'judged') return false;
+  return (await carriedRunLaneOf(version.languageVersion)) !== undefined;
 }
 
 /** What a failed run is recorded and reported as: the engine's words, without the lines of a library the check faulted. */
@@ -448,6 +468,15 @@ async function runMovementFiringInContext(
   // with, so resuming one never asks again.
   const libraryLost = await libraryRefusal({ teamId: input.teamId, source: input.movement.version.source });
   if (libraryLost !== undefined) return refuseFiring({ input, recorder, movementName, refusal: libraryLost, because: 'library' });
+  // The level the run records at, chosen once: every later segment reads it
+  // back off the row, whatever the team's setting says by then.
+  await recorder.fixRecording(
+    runRecordingFor({
+      setting: await readStepValues(input.teamId),
+      authorTest: isAuthorTest(input),
+      engine: (await runsOnCarriedVersion(input.door, input.movement.version)) ? 'carried' : 'this_release',
+    }),
+  );
   // The cooperative cancel gate (runs-and-cancel spec §cancel): reads
   // trigger_run.cancel_requested_at (debounced) so a user-requested cancel stops
   // the run at the next statement / LLM-call boundary. Fail-open — a read fault
@@ -496,6 +525,7 @@ async function runMovementFiringInContext(
         cancelGate,
         trace,
         ...(input.triggerMark !== undefined ? { triggerMark: input.triggerMark } : {}),
+        ...(recorder.recording !== undefined ? { recording: recorder.recording } : {}),
       });
     // The host bills its own model and plugin calls; this context is for what
     // it does not reach through those — the catalog assembly and any model
@@ -742,6 +772,9 @@ async function resumeOnThisRelease(
     // The engine that parked it, read back with the rest: the resume goes
     // back to it (`engineRoute`), whatever the emergency switch says now.
     ...(recorder.parkedOnEngine !== undefined ? { parkedOnEngine: recorder.parkedOnEngine } : {}),
+    // The level the run started at, read back off its row: never the team's
+    // setting now. A run from before step recording records as it always did.
+    ...(recorder.recording !== undefined ? { recording: engineRecordingOf(recorder.recording.level) } : {}),
     catalog: teamCatalog.snapshot,
     credentialIds: teamCatalog.credentialIds,
     runId: input.runId,

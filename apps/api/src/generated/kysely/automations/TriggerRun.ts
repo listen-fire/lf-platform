@@ -79,6 +79,10 @@ export default interface TriggerRunTable {
   lease_mark: ColumnType<string | null, string | null, string | null>;
 
   chain: ColumnType<string[], string[] | undefined, string[]>;
+
+  trace_level: ColumnType<string | null, string | null, string | null>;
+
+  recording_reason: ColumnType<string | null, string | null, string | null>;
 }
 
 export type TriggerRun = Selectable<TriggerRunTable>;

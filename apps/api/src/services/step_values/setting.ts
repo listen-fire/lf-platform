@@ -2,8 +2,9 @@
 // setting in `automations.team_step_values`, changed from the team's settings
 // page by a team admin. No row means off: Henry ruled step values off by
 // default for every team, so a run keeps where each step ran and nothing from
-// the event or a connected system. The hourly sweep (`sweep.ts`) deletes kept
-// values past `days`, and every value of a team that turned them off.
+// the event or a connected system. Runs an author starts to test keep their
+// values either way. The hourly sweep (`sweep.ts`) deletes kept values past
+// `days`, and a listener's runs' values once the team turns values off.
 
 import type { Recording } from 'engine-contracts';
 import { DEFAULT_STEP_VALUE_DAYS, isStepValueDays, type StepValueDays } from 'platform-constants/step_values';
@@ -51,8 +52,50 @@ export async function writeStepValues(
     .execute();
 }
 
-/** The engine's recording option for a run of a team with this setting. Never
- *  `none`: a team that keeps no values still steps through every line. */
-export function recordingFor(setting: Pick<StepValuesSetting, 'keep'>): Recording {
-  return setting.keep ? { level: 'values' } : { level: 'places' };
+/** How much a run's trace records, fixed when the run starts
+ *  (`trigger_run.trace_level`). */
+export type TraceLevel = 'values' | 'places' | 'none';
+export const TRACE_LEVELS: readonly TraceLevel[] = ['values', 'places', 'none'];
+
+/** Which rule chose a run's level (`trigger_run.recording_reason`). */
+export type RecordingReason = 'team_setting' | 'author_test';
+export const RECORDING_REASONS: readonly RecordingReason[] = ['team_setting', 'author_test'];
+
+export interface RunRecording {
+  level: TraceLevel;
+  reason: RecordingReason;
+}
+
+/**
+ * The level a run records at, chosen once as it starts. A run an author starts
+ * to test (Run now, MCP `runAutomation`, a dry run) keeps its values whatever
+ * the team's setting says (Henry, 2026-12-01: an agent checks its automation
+ * through `inspectRun`, which must show what the AI extracted). A run a
+ * listener fired follows the setting. This release's engine never records
+ * below `places`, so a team that keeps no values still steps through every
+ * line; a carried version's engine takes no option, so its run is `none` and
+ * the platform strips what that engine traced.
+ */
+export function runRecordingFor(input: {
+  setting: Pick<StepValuesSetting, 'keep'>;
+  authorTest: boolean;
+  engine: 'this_release' | 'carried';
+}): RunRecording {
+  const reason: RecordingReason = input.authorTest ? 'author_test' : 'team_setting';
+  const keepsValues = input.authorTest || input.setting.keep;
+  if (keepsValues) return { level: 'values', reason };
+  return { level: input.engine === 'this_release' ? 'places' : 'none', reason };
+}
+
+/** The engine's recording option for a run at `level`. */
+export function engineRecordingOf(level: TraceLevel): Recording {
+  return { level };
+}
+
+export function isTraceLevel(value: string | null | undefined): value is TraceLevel {
+  return (TRACE_LEVELS as readonly (string | null | undefined)[]).includes(value);
+}
+
+export function isRecordingReason(value: string | null | undefined): value is RecordingReason {
+  return (RECORDING_REASONS as readonly (string | null | undefined)[]).includes(value);
 }

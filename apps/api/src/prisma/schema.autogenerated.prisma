@@ -907,6 +907,8 @@ model TriggerRun {
   deliveryId                  String?            @map("delivery_id") @db.Uuid
   leaseMark                   BigInt?            @map("lease_mark")
   chains                      String[]           @default([]) @map("chain")
+  traceLevel                  String?            @map("trace_level")
+  recordingReason             String?            @map("recording_reason")
   triggerEventId              String?            @map("trigger_event_id") @db.Uuid
   adapterAwaits               AdapterAwait[]
   callbacks                   Callback[]
