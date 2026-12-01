@@ -2,7 +2,7 @@
 // checked by legacy-lang's frozen parser and checker in their dialect of the
 // 0.12 surface, against the team's catalog, as a legacy id is: so it can be
 // judged and upgraded. Nothing presents it: its editor answers nothing and its
-// story is unreadable, with the installed language's refusal. The same text
+// diagram is unreadable, with the installed language's refusal. The same text
 // under the current version is this release's, and reads otherwise.
 
 jest.mock('../catalog', () => ({
@@ -34,7 +34,7 @@ import { diagnoseMovementSource, validateMovementForTeam } from '../authoring';
 import { teamFactsOncePerTeam } from '../carried_check';
 import { movementCatalogForTeam } from '../catalog';
 import { completeAt } from '../language_service';
-import { projectStoryView } from '../story_view';
+import { projectDiagram } from '../diagram';
 import { getMovementRow, listMovementRows, type MovementRow } from '../store';
 import { unitInstanceSchema } from '../../adapters/unit_surface';
 import { MANUAL_ADAPTER_TYPE, MANUAL_SURFACE } from '../../adapters/manual';
@@ -151,9 +151,9 @@ describe("a 0.12 pin's editor", () => {
   });
 });
 
-describe("a 0.12 pin's story", () => {
+describe("a 0.12 pin's diagram", () => {
   it("is unreadable, with the installed language's refusal of the pin", async () => {
-    const result = await projectStoryView({ id: 'movement-1', teamId: TEAM, name: 'echo', source: ECHO_012, validityStatus: null, languageVersion: '0.12.13' });
+    const result = await projectDiagram({ id: 'movement-1', teamId: TEAM, name: 'echo', source: ECHO_012, validityStatus: null, languageVersion: '0.12.13' });
     expect(result).toMatchObject({ ok: false, reason: 'unreadable', problems: [expect.objectContaining({ message: expect.stringContaining('0.12.13') })] });
     expect(movementCatalogForTeam).not.toHaveBeenCalled();
   });

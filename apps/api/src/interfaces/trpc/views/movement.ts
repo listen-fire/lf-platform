@@ -112,9 +112,9 @@ import {
   type EditorAnswer,
 } from '../../../services/translation_graph/movement/language_service';
 import {
-  storyViewForMovement,
-  type StoryViewResult,
-} from '../../../services/translation_graph/movement/story_view';
+  diagramForMovement,
+  type DiagramResult,
+} from '../../../services/translation_graph/movement/diagram';
 import { getMovementRow, listMovementRows } from '../../../services/translation_graph/movement/store';
 import { reportedFailureReason } from '../../../services/translation_graph/runs/trigger_run';
 import { UserService } from '../../../services/user';
@@ -687,10 +687,10 @@ const movementRouter = (procedure: typeof trpc.procedure) => {
      */
     story: userProcedure
       .input(z.object({ id: z.string().uuid() }))
-      .query(async ({ input }): Promise<StoryViewResult | null> => {
+      .query(async ({ input }): Promise<DiagramResult | null> => {
         if (await unseen(input.id)) return null;
         const ctx = currentContext();
-        return storyViewForMovement({ teamId: ctx.user.teamId, id: input.id });
+        return diagramForMovement({ teamId: ctx.user.teamId, id: input.id });
       }),
 
     list: userProcedure.query(async (): Promise<(MovementListItemResponse | LockedMovementListItem)[]> => {

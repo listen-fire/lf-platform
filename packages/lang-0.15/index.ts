@@ -53,7 +53,6 @@ import type { EngineHost } from '@listen-fire/engine/public/host';
 export { LANGUAGE_VERSION } from '@listen-fire/movement-lang';
 export { checkSource, completionsAt, definitionAt, hoverAt } from './lane/check';
 export { outlineOf } from './lane/outline';
-export { storyOf } from './lane/story';
 export { hostedModuleTypes } from './lane/modules';
 export { manualInvocationEvent, manualListens, readEvent, resumeSegment, runSegment } from './lane/run';
 export { gateFiring, isListenRow, judgeEvent, judgePage, planListens, readDelivery } from './lane/listen';

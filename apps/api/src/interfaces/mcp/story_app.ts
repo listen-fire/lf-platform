@@ -30,7 +30,7 @@ import path from 'node:path';
 import type { McpToolResult, ToolApp } from './server';
 
 import { lookupStoryToken } from '../../services/translation_graph/movement/story_token';
-import { servedStoryView } from '../../services/translation_graph/movement/story_view';
+import { servedDiagram } from '../../services/translation_graph/movement/diagram';
 
 import { STORY_APP_RESOURCE_URI, STORY_RESULT_META_KEY } from 'platform-constants/story_app';
 
@@ -76,7 +76,7 @@ async function storyAppData(result: McpToolResult): Promise<Record<string, unkno
   const target = await lookupStoryToken(token);
   if (!target) return undefined;
 
-  const projected = await servedStoryView({ teamId: target.teamId, id: target.movementId });
+  const projected = await servedDiagram({ teamId: target.teamId, id: target.movementId });
   // An unreadable program has no picture to draw. The view says so with the
   // link, which is what the agent would have offered anyway.
   if (!projected?.ok) return undefined;

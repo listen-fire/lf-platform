@@ -27,10 +27,10 @@
 import { Router } from 'express';
 
 import type { Request, Response } from 'express';
-import type { StoryView } from '../../services/translation_graph/movement/story_view';
+import type { DiagramView } from '../../services/translation_graph/movement/diagram';
 
 import { lookupStoryToken } from '../../services/translation_graph/movement/story_token';
-import { servedStoryView } from '../../services/translation_graph/movement/story_view';
+import { servedDiagram } from '../../services/translation_graph/movement/diagram';
 
 const storyRouter: ReturnType<typeof Router> = Router();
 
@@ -42,7 +42,7 @@ storyRouter.get('/:token', async (req: Request, res: Response) => {
   // the holder of a bad link has no business asking.
   if (!target) return res.status(404).type('html').send(goneLinkPage());
 
-  const result = await servedStoryView({ teamId: target.teamId, id: target.movementId });
+  const result = await servedDiagram({ teamId: target.teamId, id: target.movementId });
   if (!result) return res.status(404).type('html').send(goneLinkPage());
 
   // A script we couldn't read produces no picture at all. On this surface that
@@ -65,7 +65,7 @@ storyRouter.get('/:token', async (req: Request, res: Response) => {
 });
 
 /** The page: chrome-free shell + the view + the bundle that draws it. */
-function storyPage(view: StoryView): string {
+function storyPage(view: DiagramView): string {
   return (
     `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
     `<meta name="viewport" content="width=device-width, initial-scale=1">` +

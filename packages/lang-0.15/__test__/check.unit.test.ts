@@ -2,7 +2,7 @@
 // modules describe: never this release's catalog, which 0.15's checker cannot
 // read (a 0.16 snapshot carries fields 0.15 refuses).
 
-import { checkSource, outlineOf, storyOf } from '..';
+import { checkSource, outlineOf } from '..';
 import type { TeamFacts } from '../lane/types';
 import type { ModulePlatform } from '../lane/run_types';
 
@@ -89,11 +89,5 @@ describe("a 0.15 program, by 0.15's checker", () => {
   it('outlines its listens by its own parser', () => {
     const outline = outlineOf({ source: SLACK_015, pin: '0.15.3' });
     expect(outline.active).toEqual([expect.objectContaining({ instance: 'chat', movement: 'intake', adapter: 'slack' })]);
-  });
-
-  it('pictures its story by its own story analysis', async () => {
-    const story = await storyOf({ source: SLACK_015, pin: '0.15.3', team: team(), connected, name: 'intake' });
-    expect(story.ok).toBe(true);
-    if (story.ok) expect(story.story.triggers).toEqual([expect.objectContaining({ adapterType: 'slack', fires: 'intake' })]);
   });
 });

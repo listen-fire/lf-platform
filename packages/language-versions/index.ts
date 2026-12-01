@@ -45,8 +45,7 @@ import {
   type LanguageVersion,
 } from 'movement-lang';
 
-import { isLegacyLanguageVersion, type StoryIR, type StoryProblem, type StoryValidityStatus } from 'legacy-lang';
-import type { AdapterEventPhraseVocabulary, BrandIcon } from 'movement-engine/public/adapter';
+import { isLegacyLanguageVersion } from 'legacy-lang';
 
 import type { ListeningLane, ModulePlatform, ResumingLane, RunningLane } from './running';
 
@@ -132,28 +131,6 @@ export interface EditorRequest extends CheckRequest {
   offset: number;
 }
 
-/** The words a program's systems declare in a carried version, for the
- *  platform's join: its display names, its brand marks and its event phrasing. */
-export interface StoryWords {
-  systems: Record<string, { label: string; icon: BrandIcon | null; eventPhrase?: AdapterEventPhraseVocabulary }>;
-  /** What an instance schema calls a record type, by `<adapter>::<type>`. */
-  recordLabels: Record<string, string>;
-}
-
-export interface StoryRequest extends CheckRequest {
-  /** The automation's name, as the platform knows it. */
-  name: string;
-  /** The platform's stored ruling on the program, carried in. */
-  validityStatus?: StoryValidityStatus;
-}
-
-/** A carried version's picture of a program: the projection is its own, over
- *  its own parse and story analysis, and only the plain result crosses. A text
- *  the version cannot read has no picture. */
-export type CarriedStory =
-  | { ok: true; story: StoryIR; words: StoryWords; gaps: { adapter: string; detail: string }[] }
-  | { ok: false; problems: StoryProblem[] };
-
 /** What a text's facets say about a file: whether it is an automation, a
  *  library, and whether a person can run it on demand. */
 export interface FileFacets {
@@ -194,7 +171,6 @@ export interface ListenOutline {
  *  exactly. */
 export interface CheckingLane {
   checkSource(request: CheckRequest): Promise<CheckedSource>;
-  storyOf(request: StoryRequest): Promise<CarriedStory>;
   outlineOf(request: { source: string; pin: LanguageVersion }): ListenOutline;
   completionsAt(request: EditorRequest): Promise<Completions>;
   hoverAt(request: EditorRequest): Promise<HoverCard | null>;

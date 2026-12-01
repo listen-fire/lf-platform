@@ -1,7 +1,6 @@
-// The story view's fixture program and its two systems, shared by the story
-// view's tests and the story parity corpus.
+// The diagram's fixture program and its two systems.
 
-import { mockCatalog, mockCatalogSnapshot, type InstanceSchema } from 'movement-lang';
+import { mockCatalogSnapshot, type InstanceSchema } from 'movement-lang';
 
 /** The trigger side, plus the pause: a desk whose notes a listen hears, and
  *  whose Query root awaits a Reply. */
@@ -39,7 +38,7 @@ const ledgerSchema: InstanceSchema = {
   },
 };
 
-const catalogSpec: Parameters<typeof mockCatalog>[0] = {
+const catalogSpec: Parameters<typeof mockCatalogSnapshot>[0] = {
   adapters: {
     desk_sys: {
       constructionArgs: [{ name: 'credentials', kind: 'credential', required: true }],
@@ -53,10 +52,9 @@ const catalogSpec: Parameters<typeof mockCatalog>[0] = {
   credentials: { desk_creds: { adapter: 'desk_sys' }, ledger_creds: { adapter: 'ledger_sys' } },
 };
 
-export const STORY_VIEW_CATALOG = mockCatalog(catalogSpec);
-export const STORY_VIEW_SNAPSHOT = mockCatalogSnapshot(catalogSpec);
+export const DIAGRAM_SNAPSHOT = mockCatalogSnapshot(catalogSpec);
 
-export const STORY_VIEW_SOURCE = `import { desk_sys, ledger_sys } from adapters
+export const DIAGRAM_SOURCE = `import { desk_sys, ledger_sys } from adapters
 import { desk_creds, ledger_creds } from credentials
 
 desk = connect desk_sys using desk_creds

@@ -1,16 +1,16 @@
 import { lookupStoryToken } from '../../../services/translation_graph/movement/story_token';
-import { servedStoryView } from '../../../services/translation_graph/movement/story_view';
+import { servedDiagram } from '../../../services/translation_graph/movement/diagram';
 import { APP_HTML, storyApp, storyAppData } from '../story_app';
 
 jest.mock('../../../services/translation_graph/movement/story_token', () => ({
   lookupStoryToken: jest.fn(),
 }));
-jest.mock('../../../services/translation_graph/movement/story_view', () => ({
-  servedStoryView: jest.fn(),
+jest.mock('../../../services/translation_graph/movement/diagram', () => ({
+  servedDiagram: jest.fn(),
 }));
 
 const looksUp = lookupStoryToken as jest.MockedFunction<typeof lookupStoryToken>;
-const projects = servedStoryView as jest.MockedFunction<typeof servedStoryView>;
+const projects = servedDiagram as jest.MockedFunction<typeof servedDiagram>;
 
 const view = { movement: { id: 'mov_1', name: 'Deal intake', validity: null } } as never;
 
