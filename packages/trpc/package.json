@@ -15,7 +15,7 @@
   "type": "commonjs",
   "dependencies": {
     "@listen-fire/ask": "workspace:*",
-    "@listen-fire/bpmn": "file:/Users/henrystanford/src/listen-fire-bpmn-d/listen-fire-bpmn-0.16.2.tgz",
+    "@listen-fire/bpmn": "0.16.2",
     "@prisma/client": "5.22.0",
     "engine-contracts": "catalog:",
     "kysely": "0.28.18",

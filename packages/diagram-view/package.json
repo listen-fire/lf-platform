@@ -14,7 +14,7 @@
   "main": "index.ts",
   "type": "commonjs",
   "dependencies": {
-    "@listen-fire/bpmn": "file:/Users/henrystanford/src/listen-fire-bpmn-d/listen-fire-bpmn-0.16.2.tgz",
+    "@listen-fire/bpmn": "0.16.2",
     "bpmn-js": "17.11.1",
     "diagram-js": "14.11.3",
     "esbuild": "0.23.1",
