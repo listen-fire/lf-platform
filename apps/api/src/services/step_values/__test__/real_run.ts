@@ -75,7 +75,7 @@ export function catalogWith(files: Record<string, string>) {
   return { ...snapshot, files: Object.fromEntries(Object.entries(files).map(([name, source]) => [name, { source }])) };
 }
 
-/** Walks every message the fake Slack holds: 10,000 of them, in `slackFake({ messages })`. */
+/** Walks every message the fake Slack holds (10,000 of them, in `slackFake({ messages })`), then writes once. */
 export const WALK = [
   'chat = connect `@lf/slack` using acme_slack', //            1
   '', //                                                       2
@@ -83,9 +83,36 @@ export const WALK = [
   '  chat-[m:messages]-> {', //                                4
   '    t = m.text', //                                         5
   '  }', //                                                    6
-  '}', //                                                      7
-  '', //                                                       8
-  'listen to manual-[:Invocations]-> fire go', //              9
+  '  write chat-[:messages]-> { channel: "#done", text: "walked" }', // 7
+  '}', //                                                      8
+  '', //                                                       9
+  'listen to manual-[:Invocations]-> fire go', //             10
+].join('\n');
+
+/** A library whose function waits before it returns: a park inside a library frame. */
+export const SLOW_LIBRARY = [
+  'export function slow(name: <text>) {', //   1
+  '  await sleep(1m)', //                        2
+  '  return "slow ${name}"', //                  3
+  '}', //                                        4
+].join('\n');
+
+/** Calls the slow library, then writes from two parallel arms. */
+export const SLOW_AND_PARALLEL = [
+  'import { slow } from "helpers"', //                                             1
+  '', //                                                                           2
+  'chat = connect `@lf/slack` using acme_slack', //                                3
+  '', //                                                                           4
+  'function go(run: <manual-[:Invocations]->>) {', //                              5
+  '  said = slow(run.Text)', //                                                    6
+  '  all(() => {', //                                                              7
+  '    write chat-[:messages]-> { channel: "#p1", text: said }', //                8
+  '  }, () => {', //                                                               9
+  '    write chat-[:messages]-> { channel: "#p2", text: "two" }', //              10
+  '  })', //                                                                      11
+  '}', //                                                                         12
+  '', //                                                                          13
+  'listen to manual-[:Invocations]-> fire go', //                                 14
 ].join('\n');
 
 /** A Slack that keeps what it was asked to write, and holds `messages` messages to walk. */

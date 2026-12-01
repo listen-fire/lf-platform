@@ -1,0 +1,184 @@
+// The step model over traces from the real engine (real DB, the platform's own
+// dispatch): a library call, a condition, two writes, a sleep and its resume, a
+// failure inside the library, a park inside a library frame, two parallel arms
+// and a walk of 10,000 records.
+
+jest.mock('../../translation_graph/movement/catalog', () => {
+  const actual = jest.requireActual('../../translation_graph/movement/catalog');
+  return { ...actual, runCatalogSnapshotForTeam: jest.fn() };
+});
+jest.mock('../../translation_graph/adapters/resolve', () => {
+  const actual = jest.requireActual('../../translation_graph/adapters/resolve');
+  return { ...actual, resolveAdapter: jest.fn() };
+});
+
+// The harness first: see recording_level.integration.test.ts.
+import {
+  AUTOMATION,
+  LIBRARY,
+  SLOW_AND_PARALLEL,
+  SLOW_LIBRARY,
+  WALK,
+  catalogWith,
+  eventOf,
+  fire,
+  seedAutomation,
+  seedTeam,
+  slackFake,
+  wake,
+} from '../../step_values/__test__/real_run';
+import {
+  buildDebugSteps,
+  failureStep,
+  linesRan,
+  scopeAt,
+  stackAt,
+  stepOut,
+  stepOver,
+  writesUpTo,
+  type DebugStep,
+} from 'platform-constants/run_steps';
+import { cleanupTeam } from '../../../test/harness/cleanup';
+import type { TeamId } from '../../../generated/kysely/core/Team';
+import { runCatalogSnapshotForTeam } from '../../translation_graph/movement/catalog';
+import { resolveAdapter } from '../../translation_graph/adapters/resolve';
+import { MANUAL_ADAPTER_TYPE } from '../../translation_graph/adapters/manual';
+import { runPage, type RunPage } from '../run_page';
+
+const mockedCatalog = runCatalogSnapshotForTeam as jest.Mock;
+const mockedResolve = resolveAdapter as jest.Mock;
+const teams: TeamId[] = [];
+
+type Debugger = Extract<RunPage, { kind: 'debugger' }>;
+
+async function recorded(input: {
+  keepValues: boolean;
+  source: string;
+  library?: string;
+  text: string;
+  messages?: number;
+  resume: boolean;
+}): Promise<{ page: Debugger; steps: DebugStep[]; sourceOf(file: string): string }> {
+  const seeded = await seedTeam({ keepValues: input.keepValues });
+  teams.push(seeded.teamId);
+  mockedCatalog.mockResolvedValue({
+    snapshot: catalogWith(input.library !== undefined ? { helpers: input.library } : {}),
+    credentialIds: { acme_slack: seeded.credentialId },
+    notes: [],
+  });
+  const slack = slackFake({ messages: input.messages ?? 0 });
+  const actualResolve = jest.requireActual('../../translation_graph/adapters/resolve').resolveAdapter;
+  mockedResolve.mockImplementation(async (adapterInput: { adapterType: string }) => {
+    if (adapterInput.adapterType === 'slack') return slack.adapter;
+    if (adapterInput.adapterType === MANUAL_ADAPTER_TYPE) return actualResolve(adapterInput);
+    throw new Error(`test: no fake for '${adapterInput.adapterType}'`);
+  });
+  const { triggerId } = await seedAutomation(seeded.teamId, {
+    source: input.source,
+    name: 'welcome',
+    fired: 'go',
+    ...(input.library !== undefined ? { library: input.library } : {}),
+  });
+  const runId = await fire({ teamId: seeded.teamId, triggerId, event: eventOf(input.text, 'listener') });
+  if (input.resume) await wake(runId);
+  const page = await runPage({ teamId: seeded.teamId, runId, canRead: async () => true });
+  if (page?.kind !== 'debugger') throw new Error('expected a recorded run');
+  const steps = buildDebugSteps({ trace: page.trace, firedFunction: page.firedFunction });
+  const texts = new Map(page.files.map((f) => [f.file, f.text ?? '']));
+  return { page, steps, sourceOf: (file) => texts.get(file) ?? '' };
+}
+
+const lineOf = (steps: DebugStep[], index: number) => steps[index].place?.line;
+const names = (stack: Array<{ name: string }>) => stack.map((frame) => frame.name);
+
+afterEach(async () => {
+  for (const teamId of teams.splice(0)) await cleanupTeam(teamId);
+  jest.clearAllMocks();
+});
+
+describe.each([false, true])('the step model, values kept: %s', (keepValues) => {
+  it('a run that fails inside a library', async () => {
+    const { page, steps, sourceOf } = await recorded({ keepValues, source: AUTOMATION, library: LIBRARY, text: 'Vireo Robotics', resume: true });
+    const library = page.files.find((f) => f.path === 'helpers');
+    expect(steps[0]).toEqual(expect.objectContaining({ kind: 'start', place: null }));
+
+    // Each step sits on the line its statement starts on.
+    for (const step of steps.slice(1)) {
+      const place = step.place;
+      if (place === null) throw new Error('a placed step');
+      const line = sourceOf(place.file).split('\n')[place.line - 1];
+      expect(line.slice(0, place.col - 1).trim()).toBe('');
+      expect(line.slice(place.col - 1).trim()).not.toBe('');
+    }
+
+    // The park is a wait, and no condition reads false on the sleep's line.
+    const wait = steps.findIndex((step) => step.kind === 'wait');
+    expect(lineOf(steps, wait)).toBe(10);
+    expect(steps.some((step) => step.kind === 'condition' && step.place?.line === 10)).toBe(false);
+
+    // It fails on the library's `fail` line, called from the automation's line 12.
+    const failed = failureStep(steps);
+    if (failed === null) throw new Error('a failure step');
+    expect(steps[failed].place).toEqual(expect.objectContaining({ file: library?.file, line: 8 }));
+    const stack = stackAt(steps, failed, page.firedFunction);
+    expect(stack.map((frame) => [frame.name, frame.line])).toEqual([
+      ['check', 8],
+      ['go', 12],
+    ]);
+
+    // Stepping over the call on line 6 lands back on line 6 with the value, then on line 7.
+    const call = steps.findIndex((step) => step.kind === 'call' && step.place?.line === 6);
+    const back = stepOver(steps, call);
+    expect([lineOf(steps, back), steps[back].sets.map((set) => set.name)]).toEqual([6, ['line']]);
+    expect(lineOf(steps, stepOver(steps, back))).toBe(7);
+    // Stepping out of the library's first line lands back in `go`.
+    expect(steps[stepOut(steps, call + 1)].frame).toBe('');
+
+    // Both writes landed, each named by its record, each in its own segment.
+    const writes = writesUpTo(steps, failed);
+    expect(writes.map((w) => [w.line, w.outcome, w.record?.target, w.values?.value])).toEqual([
+      [8, 'landed', 'slack:message', { channel: '#a', text: 'Welcome Vireo Robotics' }],
+      [11, 'landed', 'slack:message', { channel: '#b', text: 'after Vireo Robotics' }],
+    ]);
+
+    const scope = scopeAt(steps, failed);
+    if (keepValues) {
+      // A frame's arguments are in scope from the call that opened it.
+      expect(scope.map((s) => [s.name, s.value?.value])).toEqual([['name', 'Vireo Robotics']]);
+    } else {
+      // Below values a call carries no arguments, so only what the frame set is named.
+      expect(scope).toEqual([]);
+      for (const step of steps) for (const set of step.sets) expect(set.value).toBeNull();
+      expect(scopeAt(steps, back)).toEqual([{ name: 'line', value: null, fresh: true }]);
+      expect(linesRan(steps, back, page.files[0].file).get(6)?.inline).toBe('line = values not kept');
+    }
+  });
+
+  it('a park inside a library frame keeps its stack across the resume, and parallel arms step in turn', async () => {
+    const { page, steps } = await recorded({ keepValues, source: SLOW_AND_PARALLEL, library: SLOW_LIBRARY, text: 'Acme', resume: true });
+    const wait = steps.findIndex((step) => step.kind === 'wait');
+    const before = stackAt(steps, wait, page.firedFunction);
+    const after = stackAt(steps, wait + 1, page.firedFunction);
+    expect(names(before)).toEqual(['slow', 'go']);
+    expect(names(after)).toEqual(names(before));
+    expect(after.slice(1)).toEqual(before.slice(1));
+    expect([lineOf(steps, wait), lineOf(steps, wait + 1)]).toEqual([2, 3]);
+
+    const arms = steps.filter((step) => step.kind === 'write');
+    expect(arms.map((step) => [step.place?.line, step.address])).toEqual([
+      [8, 's1.b0.s0'],
+      [10, 's1.b1.s0'],
+    ]);
+    for (const arm of arms) expect(names(stackAt(steps, steps.indexOf(arm), page.firedFunction))).toEqual(['go']);
+  });
+});
+
+it('a walk of 10,000 records: one skipped step, and step over lands past the walk', async () => {
+  const { steps } = await recorded({ keepValues: false, source: WALK, text: 'walk', messages: 10_000, resume: false });
+  const walk = steps.findIndex((step) => step.kind === 'walk');
+  const skipped = steps.filter((step) => step.kind === 'skipped');
+  expect(skipped.map((step) => [step.title, step.skipped])).toEqual([['Iterations 21 to 10,000 not recorded', { from: 21, to: 10_000 }]]);
+  expect(steps.filter((step) => step.place?.line === 5)).toHaveLength(20);
+  const over = stepOver(steps, walk);
+  expect([steps[over].kind, lineOf(steps, over)]).toEqual(['write', 7]);
+});
