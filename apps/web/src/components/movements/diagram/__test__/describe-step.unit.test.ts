@@ -1,0 +1,50 @@
+import type { StepFacts } from 'diagram-view/view';
+import { describeStep } from 'diagram-view/describe-step';
+
+const base: StepFacts = { id: 'T1', kind: 'write', title: 'Write Attio Companies', lines: { start: 12, end: 12 }, source: 'write crm-[:Companies]-> { … }' };
+
+describe('describeStep', () => {
+  it('puts a write’s field lines in words, each mode as a note', () => {
+    const sheet = describeStep({
+      ...base,
+      sets: [
+        { field: 'Name', value: 'company.name', mode: 'replace' },
+        { field: 'Sector', value: 'about.description', mode: 'fill' },
+        { field: 'Tags', value: "['x']", mode: 'append' },
+        { field: 'Seen', value: "['y']", mode: 'append-missing' },
+        { field: '...e', value: 'e', mode: 'replace', from: 'e' },
+      ],
+    });
+    expect(sheet.badge).toBe('Write');
+    expect(sheet.rowsTitle).toBe('Sets');
+    expect(sheet.rows).toEqual([
+      { label: 'Name', value: 'company.name' },
+      { label: 'Sector', value: 'about.description', note: 'only if empty' },
+      { label: 'Tags', value: "['x']", note: 'added' },
+      { label: 'Seen', value: "['y']", note: 'added if missing' },
+      { label: '...e', value: 'every field of e' },
+    ]);
+    expect(sheet.source).toBeUndefined();
+  });
+
+  it('says where the step is written', () => {
+    expect(describeStep(base).where).toBe('line 12');
+    expect(describeStep({ ...base, lines: { start: 12, end: 18 } }).where).toBe('lines 12–18');
+  });
+
+  it('lists what an extraction asks the AI for', () => {
+    const sheet = describeStep({ ...base, kind: 'ai', extracts: [{ field: 'name', type: 'text' }] });
+    expect(sheet).toMatchObject({ badge: 'AI', rowsTitle: 'Asks the AI for', rows: [{ label: 'name', value: 'text' }] });
+  });
+
+  it('lists a decision’s branches', () => {
+    const sheet = describeStep({ ...base, kind: 'decision', branches: ['company == null', 'x > 1'] });
+    expect(sheet).toMatchObject({ badge: 'Decision', rowsTitle: 'Branches', rows: [{ label: 'if', value: 'company == null' }, { label: 'else if', value: 'x > 1' }] });
+  });
+
+  it('shows the statement for a step with nothing else to list', () => {
+    const sheet = describeStep({ ...base, kind: 'read', title: 'Read Slack Channels' });
+    expect(sheet.rows).toEqual([]);
+    expect(sheet.source).toBe(base.source);
+  });
+});

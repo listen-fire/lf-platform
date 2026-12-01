@@ -1,0 +1,238 @@
+/* The automation diagram: the BPMN canvas and the "This step" panel, in the
+   platform's light palette. Plain CSS so the link page and the chat app, which
+   have no Tailwind, show exactly what the editor shows.
+   The bpmn.io watermark is never hidden, covered or recoloured: that is the
+   licence. The diagram's own text stays in bpmn-js's font, which the renderer
+   sizes its labels by. */
+
+.lf-diagram {
+  --dg-bg: #ffffff;
+  --dg-panel: #f6f7f9;
+  --dg-line: #e4e7ee;
+  --dg-line-strong: #d3d8e2;
+  --dg-ink: #0b0d12;
+  --dg-dim: #5b6275;
+  --dg-faint: #8b92a5;
+  --dg-accent: #a1b65b;
+  --dg-accent-ink: #4d7c0f;
+  --dg-accent-wash: #eef3dc;
+  --dg-failure: #dc2626;
+  --dg-failure-wash: #fff5f5;
+  --dg-ai: #7c3aed;
+  --dg-read: #2563eb;
+  --dg-write: #4d7c0f;
+  --dg-decision: #b45309;
+  --dg-sans: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --dg-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  container: diagram / inline-size;
+  font-family: var(--dg-sans);
+  color: var(--dg-ink);
+  background: var(--dg-bg);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.lf-diagram--fill { height: 100%; min-height: 0; }
+
+.lf-diagram__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  border: 1px solid var(--dg-line);
+  border-radius: 12px;
+  overflow: hidden;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.lf-diagram__stage {
+  position: relative;
+  min-width: 0;
+  min-height: 420px;
+  display: flex;
+  flex-direction: column;
+}
+
+.lf-diagram__canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  touch-action: none;
+  background: var(--dg-bg);
+}
+
+.lf-diagram--stacked .lf-diagram__body { grid-template-columns: minmax(0, 1fr); }
+.lf-diagram--stacked .lf-diagram__stage { min-height: 0; height: 360px; flex: none; }
+.lf-diagram--stacked .lf-diagram__panel { border-left: none; border-top: 1px solid var(--dg-line); }
+
+@container diagram (max-width: 759px) {
+  .lf-diagram__body { grid-template-columns: minmax(0, 1fr); }
+  .lf-diagram__stage { min-height: 0; height: 380px; }
+  .lf-diagram__panel { border-left: none; border-top: 1px solid var(--dg-line); }
+}
+
+/* Zoom: −, +, Fit, over the canvas's top left. */
+.lf-diagram__tools {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+}
+
+.lf-diagram__ic {
+  font: 500 12px var(--dg-sans);
+  height: 28px;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid var(--dg-line-strong);
+  background: var(--dg-bg);
+  color: var(--dg-ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.lf-diagram__ic:hover { background: var(--dg-panel); }
+.lf-diagram__ic:focus-visible,
+.lf-diagram__step:focus-visible,
+.lf-diagram__back:focus-visible { outline: 2px solid var(--dg-accent-ink); outline-offset: 1px; }
+
+/* Steps on the canvas */
+.lf-diagram .lf-selectable { cursor: pointer; }
+.lf-diagram .lf-selected .djs-visual > :first-child { stroke: #0b0d12 !important; stroke-width: 3px !important; }
+
+/* The panel */
+.lf-diagram__panel {
+  border-left: 1px solid var(--dg-line);
+  background: var(--dg-bg);
+  min-width: 0;
+  overflow: auto;
+}
+
+.lf-diagram__panel-title {
+  margin: 0;
+  padding: 7px 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dg-dim);
+  background: var(--dg-panel);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border-bottom: 1px solid var(--dg-line);
+}
+
+.lf-diagram__panel-body { padding: 10px 12px; font-size: 12.5px; line-height: 1.5; }
+
+.lf-diagram__steps { list-style: none; margin: 0; padding: 0; }
+.lf-diagram__step {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 6px;
+  margin: 0 -6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--dg-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lf-diagram__step:hover { background: var(--dg-panel); }
+.lf-diagram__step-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.lf-diagram__step-line { color: var(--dg-faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+
+.lf-diagram__back {
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 0 0 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--dg-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.lf-diagram__kind {
+  flex: none;
+  font-family: var(--dg-sans);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: #ffffff;
+  background: var(--dg-dim);
+}
+.lf-diagram__kind--ai { background: var(--dg-ai); }
+.lf-diagram__kind--read { background: var(--dg-read); }
+.lf-diagram__kind--write { background: var(--dg-write); }
+.lf-diagram__kind--decision { background: var(--dg-decision); }
+.lf-diagram__kind--failure { background: var(--dg-failure); }
+.lf-diagram__kind--plain { background: var(--dg-dim); }
+
+.lf-diagram__heading { display: flex; align-items: baseline; gap: 6px; font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.lf-diagram__where { margin-top: 2px; color: var(--dg-faint); font-size: 12px; display: flex; gap: 10px; }
+.lf-diagram__result { color: var(--dg-read); font-family: var(--dg-mono); }
+.lf-diagram__system { margin-top: 6px; display: flex; align-items: center; gap: 6px; color: var(--dg-dim); }
+.lf-diagram__rows-title {
+  margin-top: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--dg-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.lf-diagram__kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 12px; margin: 4px 0; }
+.lf-diagram__kv-row { display: contents; }
+.lf-diagram__kv dt { color: var(--dg-dim); font-family: var(--dg-mono); font-size: 12px; }
+.lf-diagram__kv dd { margin: 0; font-family: var(--dg-mono); font-size: 12px; overflow-wrap: anywhere; font-variant-ligatures: none; }
+.lf-diagram__note {
+  margin-left: 6px;
+  font-family: var(--dg-sans);
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--dg-accent-wash);
+  color: var(--dg-accent-ink);
+  white-space: nowrap;
+}
+
+.lf-diagram__source {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--dg-panel);
+  font-family: var(--dg-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-variant-ligatures: none;
+}
+
+.lf-diagram__dim { color: var(--dg-dim); margin: 0; }
+
+/* Notices */
+.lf-diagram__banner {
+  margin: 0 0 12px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-family: var(--dg-sans);
+}
+.lf-diagram__banner--stop { border-color: #f5c2c2; background: var(--dg-failure-wash); color: #991b1b; }
+.lf-diagram__banner-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.lf-diagram__banner p { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; }
+
+.lf-diagram__problems { list-style: none; margin: 0 0 16px; padding: 0; font-family: var(--dg-sans); font-size: 12.5px; color: var(--dg-dim); }
+.lf-diagram__problems li { margin: 2px 0; overflow-wrap: anywhere; }
+.lf-diagram__line { margin-right: 6px; color: var(--dg-faint); font-variant-numeric: tabular-nums; }

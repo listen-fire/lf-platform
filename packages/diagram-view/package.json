@@ -1,0 +1,28 @@
+{
+  "name": "diagram-view",
+  "private": true,
+  "license": "Apache-2.0",
+  "version": "0.0.1",
+  "description": "The automation diagram: a BPMN drawing of the checked program with a panel for the selected step, mounted by the editor, the story link page and the chat app",
+  "engines": {
+    "node": "22.23.4"
+  },
+  "scripts": {
+    "build": "tsc"
+  },
+  "main": "index.ts",
+  "type": "commonjs",
+  "dependencies": {
+    "@listen-fire/bpmn": "file:/Users/henrystanford/src/listen-fire-bpmn-d/listen-fire-bpmn-0.16.2.tgz",
+    "bpmn-js": "17.11.1",
+    "esbuild": "0.23.1",
+    "lucide-react": "^0.574.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "typescript": "5.5.4"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.18",
+    "@types/react-dom": "18.3.5"
+  }
+}
