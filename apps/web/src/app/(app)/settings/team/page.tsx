@@ -28,6 +28,7 @@ import { type TeamAccess as Access } from "@/components/access/grantees";
 
 import { Card } from "../card";
 import { EngineCard, otherEngine } from "./engine";
+import { StepValuesCard } from "./step-values";
 
 const ACCESS_LABELS: Record<Access, string> = {
   admin: "Admin",
@@ -581,6 +582,43 @@ function EngineSection({ canSwitch, members }: { canSwitch: boolean; members: Me
   );
 }
 
+/** Whether runs keep what each step saw, where automations is mounted. */
+function StepValuesSection({ canChange }: { canChange: boolean }) {
+  const setting = trpc.views.stepValues.get.useQuery();
+  const utils = trpc.useUtils();
+  const [confirmingOff, setConfirmingOff] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const change = trpc.views.stepValues.set.useMutation({
+    onSuccess: () => {
+      setConfirmingOff(false);
+      setError(null);
+      void utils.views.stepValues.get.invalidate();
+    },
+    onError: (e) => {
+      setConfirmingOff(false);
+      setError(e.message);
+    },
+  });
+
+  if (!setting.data) return null;
+  return (
+    <StepValuesCard
+      keep={setting.data.keep}
+      days={setting.data.days}
+      canChange={canChange}
+      confirmingOff={confirmingOff}
+      busy={change.isLoading}
+      error={error}
+      onChange={(next) => change.mutate(next)}
+      onAskOff={() => {
+        setError(null);
+        setConfirmingOff(true);
+      }}
+      onCancelOff={() => setConfirmingOff(false)}
+    />
+  );
+}
+
 export default function TeamPage() {
   usePageTitle("Team — Listen-Fire");
 
@@ -667,6 +705,7 @@ export default function TeamPage() {
       </Card>
 
       {automationsMounted && <EngineSection canSwitch={canManage} members={members} />}
+      {automationsMounted && <StepValuesSection canChange={canManage} />}
     </div>
   );
 }

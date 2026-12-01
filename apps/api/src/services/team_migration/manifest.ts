@@ -427,6 +427,7 @@ export const MANIFEST: Record<Product, TableSpec[]> = {
       exportExcludedBecause:
         'which engine runs the team pairs it with a cloud lf configured against the source; carried as lf, the target would run none of its automations with no lf to take over, so the team arrives on the platform and an admin switches it there',
     },
+    { table: 'team_step_values', tenancy: { kind: 'team_column' } },
     { table: 'outbound_email', tenancy: { kind: 'team_column' }, history: true },
     {
       // The phone family's tenancy leaves this schema: `phone_number.user_id`

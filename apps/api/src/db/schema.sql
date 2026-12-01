@@ -4629,6 +4629,31 @@ CREATE UNIQUE INDEX team_engine_team_id_key ON automations.team_engine USING btr
 
 CREATE TRIGGER team_engine_audit AFTER INSERT OR DELETE OR UPDATE ON automations.team_engine FOR EACH ROW EXECUTE FUNCTION automations.audit();
 
+-- ## Team step values — whether a team's runs keep what each step saw
+--
+-- Off (no row means it) or on for 7, 30 or 90 days. Runs always keep where
+-- each step ran; with values on they also keep what each step set or saw, and
+-- the hourly sweep deletes those values past `days`, and every value of a team
+-- that turned them off. Only a team admin changes it. `changed_by` is an
+-- opaque user id (no FK, D3). `id` exists for automations.audit(), which keys
+-- on it.
+CREATE TABLE automations.team_step_values (
+    id uuid DEFAULT pg_catalog.gen_random_uuid() NOT NULL,
+    team_id uuid NOT NULL, -- opaque tenant id; no foreign key (D3)
+    keep boolean NOT NULL,
+    days integer NOT NULL,
+    changed_at timestamptz DEFAULT now() NOT NULL,
+    changed_by uuid,
+    CONSTRAINT team_step_values_days_check CHECK (days IN (7, 30, 90))
+);
+
+ALTER TABLE ONLY automations.team_step_values
+    ADD CONSTRAINT team_step_values_pkey PRIMARY KEY (id);
+
+CREATE UNIQUE INDEX team_step_values_team_id_key ON automations.team_step_values USING btree (team_id);
+
+CREATE TRIGGER team_step_values_audit AFTER INSERT OR DELETE OR UPDATE ON automations.team_step_values FOR EACH ROW EXECUTE FUNCTION automations.audit();
+
 -- ## Public inboxes — routing keys a team has opened to mail from anyone
 --
 -- The inbound door normally decides a message's team from its SENDER, because

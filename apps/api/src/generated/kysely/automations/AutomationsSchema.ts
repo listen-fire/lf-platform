@@ -51,6 +51,7 @@ import type { default as TelegramIdentityTable } from './TelegramIdentity';
 import type { default as DeliveryTable } from './Delivery';
 import type { default as OutboundEmailTable } from './OutboundEmail';
 import type { default as TeamEngineTable } from './TeamEngine';
+import type { default as TeamStepValuesTable } from './TeamStepValues';
 import type { default as ArrivalIdentityTable } from './ArrivalIdentity';
 import type { default as WaitSeenTable } from './WaitSeen';
 import type { default as WebhookSubscriptionTable } from './WebhookSubscription';
@@ -155,6 +156,8 @@ export default interface AutomationsSchema {
   outbound_email: OutboundEmailTable;
 
   team_engine: TeamEngineTable;
+
+  team_step_values: TeamStepValuesTable;
 
   arrival_identity: ArrivalIdentityTable;
 

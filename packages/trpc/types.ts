@@ -13349,6 +13349,77 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 _output_out: typeof _trpc_server.unsetMarker;
             }, ExplainArrivalResult>;
         }>;
+        stepValues: _trpc_server.CreateRouterInner<_trpc_server.RootConfig<{
+            ctx: {
+                authorise: () => Promise<void>;
+            };
+            meta: object;
+            errorShape: {
+                message: string;
+                code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                data: _trpc_server_dist_error_formatter.DefaultErrorData;
+            };
+            transformer: _trpc_server.DefaultDataTransformer;
+        }>, {
+            get: _trpc_server.BuildProcedure<"query", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: typeof _trpc_server.unsetMarker;
+                _input_out: typeof _trpc_server.unsetMarker;
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, {
+                keep: boolean;
+                days: 7 | 30 | 90;
+                changedAt: string | null;
+                changedBy: string | null;
+            }>;
+            set: _trpc_server.BuildProcedure<"mutation", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    keep: boolean;
+                    days: number;
+                };
+                _input_out: {
+                    keep: boolean;
+                    days: 7 | 30 | 90;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, {
+                keep: boolean;
+                days: 7 | 30 | 90;
+            }>;
+        }>;
         teamEngine: _trpc_server.CreateRouterInner<_trpc_server.RootConfig<{
             ctx: {
                 authorise: () => Promise<void>;
