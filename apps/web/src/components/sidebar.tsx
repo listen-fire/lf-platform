@@ -68,6 +68,7 @@ import {
 import { NodeIcon } from "./node-icon";
 import { GlobalSearch } from "./global-search";
 import { RunningIndicator } from "./running-indicator";
+import { Wordmark } from "./wordmark";
 
 function NavItem({
   href,
@@ -365,31 +366,29 @@ export function Sidebar({
     >
       {/* Logo + toggle */}
       <div
-        className={`flex h-14 items-center gap-2 text-[24px] font-medium tracking-tight text-[#8778F7] ${
+        className={`flex h-14 items-center gap-2 ${
           iconOnly ? "justify-center px-2" : "px-4 justify-between"
         }`}
       >
         <Link
           href={capabilities === null ? "/dashboard" : firstMountedHref(capabilities)}
           title="Home"
-          className={`flex items-center gap-2 ${iconOnly ? "" : "min-w-0"}`}
+          className={`flex items-center gap-2 ${iconOnly ? "" : "min-w-0 flex-1"}`}
         >
           <img
             src="/logo.svg"
             alt="Listen-Fire — home"
-            className="h-[24px] w-[24px] flex-shrink-0"
+            className="h-[26px] w-[26px] flex-shrink-0"
           />
           {!iconOnly && (
-            <span className="flex-0 whitespace-nowrap text-[20px] tracking-[0.15em]">
-              LISTEN-FIRE
-            </span>
+            <Wordmark />
           )}
         </Link>
         <button
           onClick={onToggle}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          className={`flex h-6 w-6 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-600 ${
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-600 ${
             iconOnly ? "hidden" : ""
           }`}
         >

@@ -12,6 +12,7 @@
 import * as Sentry from '@sentry/nextjs';
 import Link from 'next/link';
 import { useEffect } from 'react';
+import { Wordmark } from '@/components/wordmark';
 
 export default function GlobalError({
   error,
@@ -31,12 +32,10 @@ export default function GlobalError({
           <Link
             href="/"
             aria-label="Listen-Fire home"
-            className="mb-10 flex items-center gap-3 text-[#8778F7]"
+            className="mb-10 flex items-center gap-3"
           >
             <img src="/logo.svg" alt="" className="h-8 w-8" />
-            <span className="text-[22px] font-medium tracking-[0.15em]">
-              LISTEN-FIRE
-            </span>
+            <Wordmark className="text-[22px]" />
           </Link>
 
           <h1 className="text-[28px] font-medium text-gray-900">
@@ -56,7 +55,7 @@ export default function GlobalError({
             </button>
             <Link
               href="/"
-              className="inline-flex items-center justify-center rounded-md bg-[#8778F7] px-4 py-2 text-[13px] font-medium text-white shadow-sm transition hover:bg-[#7868e8]"
+              className="inline-flex items-center justify-center rounded-md bg-accent px-4 py-2 text-[13px] font-medium text-ink shadow-sm transition hover:bg-primary-300"
             >
               Back to home
             </Link>

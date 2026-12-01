@@ -108,3 +108,9 @@ button svg,
 a svg {
   pointer-events: none;
 }
+
+/* Code faces read as plain letters: ligatures would change what is on screen. */
+code, pre, kbd, samp, .font-mono {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}

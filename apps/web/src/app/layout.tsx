@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Providers } from "./providers";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/overpass";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -47,7 +49,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-dvh bg-gray-50 text-gray-900 antialiased">
+      <body className="min-h-dvh bg-white text-ink antialiased">
         <Suspense>
           <Providers>{children}</Providers>
         </Suspense>
