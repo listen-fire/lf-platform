@@ -1,0 +1,46 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { RecordedValueText, cutWords } from "../recorded-value";
+import { valuesNotice } from "../run-debugger";
+
+const html = (value: Parameters<typeof RecordedValueText>[0]["value"]) => renderToStaticMarkup(createElement(RecordedValueText, { value }));
+
+describe("RecordedValueText", () => {
+  it("says a missing value was not kept", () => {
+    expect(html(null)).toContain("values not kept");
+  });
+
+  it("says why a value was not recorded", () => {
+    expect(html({ value: null, unrecorded: "a function" })).toContain("not recorded: a function");
+  });
+
+  it("shows a whole value as JSON", () => {
+    expect(html({ value: "Acme" })).toContain("&quot;Acme&quot;");
+  });
+
+  it("says each cut beside the value", () => {
+    const cut = html({ value: ["a"], cuts: [{ at: "", items: 312 }, { at: "/0", chars: 9412 }] });
+    expect(cut).toContain("first 20 of 312 items");
+    expect(cut).toContain("2,000 of 9,412 characters at /0");
+  });
+
+  it("never claims more items were kept than there were", () => {
+    expect(cutWords({ value: [], cuts: [{ at: "", items: 12 }] })).toEqual(["first 12 of 12 items"]);
+  });
+});
+
+describe("the values notice", () => {
+  it("is one line per state, and none for kept values", () => {
+    expect(valuesNotice({ values: "off", valuesDays: null, recordingReason: "team_setting" })).toBe(
+      "Step values are off for this team. A team admin can turn them on in Settings.",
+    );
+    expect(valuesNotice({ values: "deleted", valuesDays: 7, recordingReason: "team_setting" })).toBe(
+      "This run's step values were deleted after 7 days.",
+    );
+    expect(valuesNotice({ values: "lf", valuesDays: null, recordingReason: null })).toBe(
+      "This team's automations run in a cloud lf, which keeps no step values.",
+    );
+    expect(valuesNotice({ values: "kept", valuesDays: null, recordingReason: "team_setting" })).toBeNull();
+  });
+});

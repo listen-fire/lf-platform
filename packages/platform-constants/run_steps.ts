@@ -75,7 +75,7 @@ function placeOf(entry: Record<string, unknown>): TracePlace | null {
   return typeof file === 'string' && typeof line === 'number' && typeof col === 'number' ? { file, line, col } : null;
 }
 
-function recordedValueOf(value: unknown): RecordedValue | null {
+export function recordedValueOf(value: unknown): RecordedValue | null {
   if (!isObject(value) || !('value' in value)) return null;
   return {
     value: value.value,
