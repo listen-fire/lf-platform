@@ -47,11 +47,11 @@ describe('CredentialRow', () => {
     expect(open).not.toMatch(/font-medium text-gray-400/);
   });
 
-  it('renders no separator or how icon when there is no identity', () => {
+  it('keeps the how icon but drops the separator when there is no identity', () => {
     const html = markup({ kind: 'credential', facts: { ...item.facts, identity: null } });
-    expect(html).not.toContain('·</span><svg');
-    expect(html).not.toContain('lucide-key-round');
-    expect(markup(item)).toContain('lucide-key-round');
+    expect(html).toContain('lucide-key-round');
+    expect(html).not.toContain('·');
+    expect(markup(item)).toContain('·');
   });
 
   it('falls back to the lettered icon for a module', () => {
