@@ -6,7 +6,11 @@ jest.mock('../catalog', () => ({ movementCatalogForTeam: jest.fn() }));
 jest.mock('../store', () => ({ getMovementRow: jest.fn(), listDerivedTriggerRows: jest.fn(async () => []) }));
 jest.mock('../../adapters/registry', () => ({
   getAdapterManifest: (adapterType: string) =>
-    adapterType === 'desk_sys' ? { adapterType, displayName: 'Front Desk', vocabulary: { icon: { d: 'M0 0h24v24H0z' } } } : null,
+    adapterType === 'desk_sys'
+      ? { adapterType, displayName: 'Front Desk', vocabulary: { icon: { d: 'M0 0h24v24H0z' } } }
+      : adapterType === 'ledger_sys'
+        ? { adapterType, displayName: 'Ledger Books' }
+        : null,
 }));
 jest.mock('@listen-fire/bpmn', () => {
   const actual = jest.requireActual('@listen-fire/bpmn');
@@ -74,6 +78,8 @@ describe('projectDiagram', () => {
     const write = result.view.steps.find((step) => step.kind === 'write');
     const line = DIAGRAM_LIBRARY_SOURCE.split('\n').findIndex((text) => text.includes('write books-[:Orgs]->')) + 1;
     expect(write).toMatchObject({ file: 'lib/books', lines: { start: line, end: line } });
+    // Only the library connects the ledger: its pool still carries the system's own name.
+    expect(result.view.xml).toMatch(/<bpmn:participant [^>]*name="Ledger Books"/);
     // One snapshot, read once: the check and the drawing see the same files.
     expect(runSnapshot).toHaveBeenCalledTimes(1);
     expect(renderProgram).toHaveBeenCalledWith(DIAGRAM_IMPORTING_SOURCE, expect.objectContaining({ snapshot: DIAGRAM_SNAPSHOT_WITH_LIBRARY }));

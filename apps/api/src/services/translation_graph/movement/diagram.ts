@@ -112,7 +112,7 @@ async function installedDiagram(row: DiagramRow, movement: { id: string; name: s
   const rendering = await renderProgram(row.source, {
     analysis,
     languageVersion: pin,
-    vocabulary: vocabularyFromManifests(manifestsOf(analysis), { addresses }),
+    vocabulary: vocabularyFromManifests(manifestsOf(Object.keys(snapshot.adapters)), { addresses }),
     snapshot,
   });
   if (!rendering.ok) return unreadable(movement, rendering.diagnostics.map(problemOf));
@@ -127,11 +127,12 @@ async function installedDiagram(row: DiagramRow, movement: { id: string; name: s
   };
 }
 
-/** What each system the program connects to declares about itself, under
- *  the name the analysis gives its adapter. */
-function manifestsOf(analysis: StoryAnalysis): ManifestWords[] {
-  const adapters = new Set(analysis.nodes.flatMap((node) => (node.kind === 'instance' && node.adapterType !== undefined ? [node.adapterType] : [])));
-  return [...adapters].flatMap((adapterType) => {
+/** What each adapter in the run snapshot declares about itself. Every one,
+ *  not only those the program's own file connects: a system only an imported
+ *  file connects is drawn too, and must be named as it would be in the
+ *  program's own file. Words for an adapter nothing draws are unused. */
+function manifestsOf(adapterTypes: readonly string[]): ManifestWords[] {
+  return adapterTypes.flatMap((adapterType) => {
     const manifest = getAdapterManifest(adapterType);
     if (!manifest) return [];
     const { icon, eventPhrase } = manifest.vocabulary ?? {};
