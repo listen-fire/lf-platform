@@ -1,13 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Plus, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Modal } from "@/components/ontology/modal";
 import { ExternalServiceType } from "#trpc";
 import { Select } from "@/components/select";
 import { ServiceIcon } from "@/components/service-icon";
-import { openDriveSpreadsheetPicker } from "@/components/movements/connect-actions/google-drive-picker";
 import { GMAIL_UNAVAILABLE_NOTE, gmailConnectControls } from "@/lib/gmail-connect";
 import { useConnectionUseChoice } from "@/components/access/creation";
 import { newCredential } from "./new-credential";
@@ -113,100 +111,6 @@ function useOAuthConnect(options: {
 export const CONNECTABLE_CREDENTIAL_TYPES: ReadonlySet<string> = new Set(
   CREDENTIAL_TYPE_OPTIONS.map((o) => o.value as string),
 );
-
-/**
- * Manage which spreadsheets a Google credential has been granted access to.
- * Under `drive.file` scope this is the only way to add/list/remove the files
- * the credential can reach; the granted set feeds the Sheets adapter's
- * catalog. Shown when reconnecting a Google Drive credential.
- */
-function GoogleSheetsGrants({ credentialsId }: { credentialsId: string }) {
-  const utils = trpc.useUtils();
-  const ref = { credentialsId };
-  const grants = trpc.views.googleSheets.listGrants.useQuery(ref);
-  const grant = trpc.views.googleSheets.grant.useMutation();
-  const revoke = trpc.views.googleSheets.revoke.useMutation();
-  const [picking, setPicking] = useState(false);
-
-  const invalidate = () => utils.views.googleSheets.listGrants.invalidate(ref);
-
-  const addSheet = useCallback(async () => {
-    setPicking(true);
-    try {
-      const token = await utils.client.views.googleSheets.pickerToken.query(ref);
-      const picked = await openDriveSpreadsheetPicker(token);
-      for (const sheet of picked) {
-        await grant.mutateAsync({ credentialsId, spreadsheetId: sheet.id, name: sheet.name });
-      }
-      if (picked.length > 0) await invalidate();
-    } catch (err) {
-      console.error("Failed to connect a Google Sheet:", err);
-    } finally {
-      setPicking(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [credentialsId]);
-
-  const removeSheet = useCallback(
-    async (spreadsheetId: string) => {
-      await revoke.mutateAsync({ credentialsId, spreadsheetId });
-      await invalidate();
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [credentialsId],
-  );
-
-  return (
-    <div className="rounded-md border border-gray-100 bg-gray-50/60 p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-[12px] font-medium text-gray-600">Connected spreadsheets</span>
-        <button
-          type="button"
-          onClick={() => void addSheet()}
-          disabled={picking}
-          className="flex items-center gap-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-[12px] font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-        >
-          {picking ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
-          Connect a sheet
-        </button>
-      </div>
-      {grants.isLoading ? (
-        <div className="flex items-center gap-1.5 text-[12px] text-gray-400">
-          <Loader2 size={12} className="animate-spin" /> Loading…
-        </div>
-      ) : (grants.data?.length ?? 0) === 0 ? (
-        <p className="text-[12px] text-gray-400">
-          No spreadsheets connected yet. Connect one so movements can write to its tables.
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {grants.data!.map((g) => (
-            <li
-              key={g.spreadsheetId}
-              className="flex items-center justify-between rounded-md bg-white px-2.5 py-1.5"
-            >
-              <span className="truncate text-[12px] text-gray-700">
-                {g.name ?? g.spreadsheetId}
-              </span>
-              <button
-                type="button"
-                onClick={() => void removeSheet(g.spreadsheetId)}
-                aria-label="Remove spreadsheet"
-                className="ml-2 shrink-0 rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-              >
-                <X size={13} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="mt-2 text-[11px] text-gray-400">
-        Google grants access one spreadsheet at a time. Connect the ones your movements
-        write to; the rest stay private.
-      </p>
-    </div>
-  );
-}
 
 export function IntegrationModal({
   isOpen,
@@ -763,13 +667,6 @@ export function IntegrationModal({
               </p>
             )}
           </div>
-        )}
-
-        {/* Google Drive: manage which spreadsheets this credential can reach
-            (drive.file grants files one at a time via the Picker). Shown when
-            reconnecting an existing Google credential. */}
-        {existing && type === ExternalServiceType.GOOGLE && (
-          <GoogleSheetsGrants credentialsId={existing.id} />
         )}
 
         {!existing && type && <div className="border-t border-gray-100 pt-3">{useField}</div>}

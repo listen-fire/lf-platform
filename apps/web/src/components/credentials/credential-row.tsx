@@ -59,7 +59,7 @@ function UsersIndicator({ users }: { users: Users }) {
   }
 }
 
-function builtInIconType(channel: BuiltInRowFacts['channel']): string {
+export function builtInIconType(channel: BuiltInRowFacts['channel']): string {
   switch (channel) {
     case 'email':
       return 'EMAIL';
@@ -72,10 +72,19 @@ function builtInIconType(channel: BuiltInRowFacts['channel']): string {
   }
 }
 
-function IconTile({ icon }: { icon: CredentialRowFacts['icon'] }) {
+const TILE_SIZES = {
+  row: { tile: 'h-[42px] w-[42px] rounded-[10px] text-[15px]', icon: 'h-5 w-5' },
+  header: {
+    tile: 'h-[38px] w-[38px] rounded-[11px] text-[16px] min-[720px]:h-12 min-[720px]:w-12 min-[720px]:text-[19px]',
+    icon: 'h-6 w-6',
+  },
+} as const;
+
+export function IconTile({ icon, size = 'row' }: { icon: CredentialRowFacts['icon']; size?: keyof typeof TILE_SIZES }) {
+  const { tile, icon: iconClass } = TILE_SIZES[size];
   return (
-    <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center self-center rounded-[10px] bg-gray-100 text-[15px] font-bold text-gray-600">
-      {'serviceType' in icon ? <ServiceIcon type={icon.serviceType} className="h-5 w-5" /> : icon.letter}
+    <div className={`flex shrink-0 items-center justify-center self-center bg-gray-100 font-bold text-gray-600 ${tile}`}>
+      {'serviceType' in icon ? <ServiceIcon type={icon.serviceType} className={iconClass} /> : icon.letter}
     </div>
   );
 }
