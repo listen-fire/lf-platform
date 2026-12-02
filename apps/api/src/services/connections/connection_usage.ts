@@ -20,8 +20,12 @@ import { teamAdapterManifests } from '../translation_graph/adapters/team_manifes
 import { loadCredentialRows } from '../translation_graph/movement/catalog';
 import { WHATSAPP_MOVEMENTS_NUMBER } from '../translation_graph/adapters/whatsapp';
 
-/** Hide seed labels that leaked into the dev-loop DB before U1's seed rename. */
 const DEV_FIXTURE_NAME_RE = /^(Test |Dev Loop |Mock )/i;
+
+/** Seed labels that leaked into the dev-loop DB before U1's seed rename; production never hides a name. */
+export function isDevFixtureName(name: string): boolean {
+  return process.env.NODE_ENV !== 'production' && DEV_FIXTURE_NAME_RE.test(name);
+}
 
 /** How a program reaches one connection. */
 export interface ProgramUsage {
@@ -44,9 +48,8 @@ export async function seenConnections<T extends { id: string; name: string }>(
   rows: readonly T[],
   teamId: TeamId,
 ): Promise<Seen<T>[]> {
-  const isProd = process.env.NODE_ENV === 'production';
   return (await seenAmong(rows, { thing: 'connection', idOf: (row) => row.id, teamId })).filter(
-    ({ item }) => isProd || !DEV_FIXTURE_NAME_RE.test(item.name),
+    ({ item }) => !isDevFixtureName(item.name),
   );
 }
 

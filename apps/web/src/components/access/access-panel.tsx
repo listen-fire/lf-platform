@@ -62,7 +62,7 @@ export function AccessPanel({ thing, id }: { thing: Thing; id: string }) {
       }
       utils.views.access.get.setData({ thing, id }, result.view);
       void utils.views.movement.list.invalidate();
-      void utils.views.connections.getAll.invalidate();
+      void utils.views.credentials.list.invalidate();
       setEditing(null);
       setError(null);
     },

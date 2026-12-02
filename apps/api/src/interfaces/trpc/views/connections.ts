@@ -1,24 +1,4 @@
-/**
- * tRPC surface for the unified `/connections` page (U5).
- *
- * Merges the data previously split across `/integrations`, `/sources`,
- * and `/destinations` into a single page payload, with the read/write
- * semantics derived at view time so the user can answer "is Attio
- * being read from, written to, or both?" without spelunking through
- * each automation.
- *
- *   Reads-from = at least one `automations.trigger` has
- *                `credentials_id = <this credential>`
- *   Writes-to  = at least one `knowledge.translation_graph` body has
- *                `targetSchemaRef.credentialsId = <this credential>`
- *
- * The same trigger/TG rows feed the per-row "Used by X automations"
- * counts: an automation = a trigger, so the count is the union of
- * triggers reading the credential and triggers whose orchestrations
- * run a TG that writes to the credential.
- *
- */
-
+/** tRPC surface for one connection's own reads and the Telegram team connection. */
 
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
@@ -29,11 +9,10 @@ import type { ExternalServiceCredentialsId } from '../../../generated/kysely/aut
 
 import { currentContext } from '../../../services/context';
 import { trpc } from '../trpc';
-import { getQb, getAutomationsQb } from '../../../lib/kysely';
+import { getAutomationsQb } from '../../../lib/kysely';
 import { userProcedure as sharedUserProcedure } from '../procedures';
 import ExternalServiceType from '../../../generated/kysely/automations/ExternalServiceType';
 import { movementsImportingCredential } from '../../../services/connections/credential_dependents';
-import { resolveAdapterSlug } from '../../../services/translation_graph/adapters/registry';
 import { teamAdapterManifests } from '../../../services/translation_graph/adapters/team_manifests';
 import { loadCredentialRows } from '../../../services/translation_graph/movement/catalog';
 import { callerAudience } from '../../../services/translation_graph/movement/audience';
@@ -45,71 +24,10 @@ import {
   telegramStartUrl,
 } from '../../../services/translation_graph/adapters/telegram/handshake';
 import { USE_CONNECTION, connectionUnseen, decidesEach, readableAmong } from '../../access_route';
-import {
-  builtInChannels,
-  channelOfTrigger,
-  connectionUsage,
-  seenConnections,
-} from '../../../services/connections/connection_usage';
 import { recentDeliveriesOf, type ConnectionDelivery } from '../../../services/inbound/connection_deliveries';
 import { GranteesInput } from '../../../services/access/stated_input';
 import { useForNewConnection } from './connection_creation';
 
-
-/** Hide seed labels that leaked into the dev-loop DB before U1's seed rename. */
-const DEV_FIXTURE_NAME_RE = /^(Test |Dev Loop |Mock )/i;
-
-export type ConnectionsIntegration = {
-  locked: false;
-  id: string;
-  name: string;
-  type: string;
-  reads: boolean;
-  writes: boolean;
-  automationCount: number;
-  /**
-   * The names a program connects with this credential under —
-   * ``connect `@lf/attio` using <name>``. Computed with the movement
-   * catalog's own projection (`credentialImportNames`) so the page shows
-   * exactly what the language resolves. Usually one entry; several when
-   * one credential type serves multiple adapters (e.g. a Google account
-   * powering both Sheets and Drive); empty when no adapter can use the
-   * credential from a program.
-   */
-  importNames: string[];
-  /** Each `connect` a program writes with this credential: one per module
-   *  the credential's type connects, under each of its names. */
-  connectLines: string[];
-  /** Whether only the caller may use it. */
-  onlyYou: boolean;
-  /** The libraries (files that export) that name it, so it is shared through them with those who may use the library: derived each time, never stored on the connection. */
-  sharedThrough: string[];
-};
-
-/** A connection a team admin may not use, shown by its name alone: its list is its access panel's. */
-export type LockedConnection = { locked: true; id: string; name: string };
-
-export type ConnectionsSourceChannel = {
-  /** Stable key matching the trigger.kind for this built-in receiver. */
-  kind: string;
-  name: string;
-  identifier: string;
-  automationCount: number;
-};
-
-export type ConnectionsCustomRow = {
-  id: string;
-  name: string;
-  kind: string;
-  kindLabel: string;
-  configSummary: string;
-};
-
-export type ConnectionsPayload = {
-  integrations: (ConnectionsIntegration | LockedConnection)[];
-  sourceChannels: ConnectionsSourceChannel[];
-  custom: ConnectionsCustomRow[];
-};
 
 /**
  * Everything that would be affected by deleting one credential — the
@@ -143,76 +61,6 @@ export type CredentialDependentsPayload = {
   remoteAdapterCount: number;
 };
 
-const BUILT_IN_CHANNELS: ConnectionsSourceChannel[] = builtInChannels();
-
-/**
- * Trigger kinds that are themselves first-class entries on the page,
- * either as built-in source channels (above) or as integration-credential
- * usages. Any other kind shows up in the "Custom" section so the page
- * never silently drops a configured automation source.
- */
-const FIRST_CLASS_KINDS = new Set<string>([
-  ...BUILT_IN_CHANNELS.map((c) => c.kind),
-  // Integration-credentialled kinds — these triggers also pin a
-  // credentials_id, so they're attributed to the integration row.
-  // Listed explicitly so the "custom" fallback stays narrow.
-  'MAILGUN',
-  'CUSTOM_EMAIL',
-  'TWILIO',
-  'SLACK',
-  'ATTIO',
-  'AFFINITY',
-  'AIRTABLE',
-  'GMAIL',
-  'GRANOLA',
-  'EVERTRACE',
-  'DEALROOM',
-  'NATIVE_VALUATIONS',
-  'CHROME_EXTENSION',
-  'API',
-  'KG_MUTATION',
-]);
-
-
-const KIND_LABELS: Record<string, string> = {
-  MAILGUN: 'Email',
-  CUSTOM_EMAIL: 'Email',
-  INBOUND_EMAIL: 'Email',
-  GMAIL: 'Email',
-  TWILIO: 'WhatsApp',
-  INBOUND_WHATSAPP: 'WhatsApp',
-  SLACK: 'Slack',
-  AIRTABLE: 'Airtable',
-  ATTIO: 'Webhook',
-  AFFINITY: 'Webhook',
-  API: 'API',
-  WEB: 'Web',
-  CHROME_EXTENSION: 'Chrome',
-  WEB_QUESTION: 'Question',
-  GRANOLA: 'Granola',
-  EVERTRACE: 'Evertrace',
-  DEALROOM: 'Dealroom',
-  NATIVE_VALUATIONS: 'Listen-Fire Valuations',
-  KG_MUTATION: 'Knowledge change',
-};
-
-function kindToLabel(kind: string): string {
-  if (KIND_LABELS[kind]) return KIND_LABELS[kind];
-  return kind
-    .toLowerCase()
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function summariseConfig(config: unknown): string {
-  if (!config || typeof config !== 'object') return '';
-  const obj = config as Record<string, unknown>;
-  if (typeof obj.key === 'string' && obj.key.length > 0) {
-    return `Tag: ${obj.key}`;
-  }
-  return '';
-}
-
 /**
  * What connecting the team to Telegram answers: the connection, or why it was
  * refused. A refusal is a result with a reason of its own, so the page tells
@@ -231,106 +79,6 @@ const connectionsRouter = (procedure: typeof trpc.procedure) => {
   const userProcedure = sharedUserProcedure(procedure);
 
   return trpc.router({
-    /**
-     * One-shot fetch of everything the /connections page renders:
-     * integrations with their read/write derivation, source channels
-     * with usage counts, and any custom (non-first-class) trigger
-     * configurations. Internal joins live here so the page component
-     * stays a dumb renderer.
-     */
-    getAll: userProcedure.query(async (): Promise<ConnectionsPayload> => {
-      const ctx = currentContext();
-      const teamId = ctx.user.teamId as TeamId;
-      const isProd = process.env.NODE_ENV === 'production';
-
-      const [teamCredentialRows, teamTriggerRows] = await Promise.all([
-        getAutomationsQb(['external_service_credentials'])
-          .selectFrom('external_service_credentials')
-          .where('team_id', '=', teamId)
-          .select(['id', 'name', 'type'])
-          .orderBy('name', 'asc')
-          .execute(),
-        getAutomationsQb(['trigger'])
-          .selectFrom('trigger')
-          .where('team_id', '=', teamId)
-          .select(['id', 'name', 'kind', 'config', 'credentials_id', 'movement_id'])
-          .execute(),
-      ]);
-      // The page shows the connections the caller may use, and the listens of
-      // the automations they may read; an admin also sees every other
-      // connection on the team, by name alone.
-      const seenCredentials = await seenConnections(teamCredentialRows, teamId);
-      const triggerRows = await readableAmong(teamTriggerRows, { automationOf: (t) => t.movement_id, teamIds: [teamId] });
-      const usage = await connectionUsage(
-        teamId,
-        seenCredentials.flatMap(({ item, locked }) => (locked ? [] : [String(item.id)])),
-      );
-
-      const integrations = seenCredentials.map(({ item: c, locked }): ConnectionsIntegration | LockedConnection => {
-        const credId = c.id as unknown as string;
-        if (locked) return { locked: true, id: credId, name: c.name };
-        // A credential's automations are the triggers bound to it (a
-        // movement listens to its credentialed source). Read/write
-        // attribution lived in TG bodies (retired, kill-tg phase 6) and
-        // now lives in the movement source, so it isn't cheaply derivable
-        // here; report the binding as a read.
-        const boundTriggers = triggerRows
-          .filter((t) => (t.credentials_id as unknown as string | null) === credId)
-          .map((t) => t.id as unknown as string);
-        const used = usage.get(credId);
-        return {
-          locked: false,
-          id: credId,
-          name: c.name,
-          type: c.type,
-          reads: boundTriggers.length > 0,
-          writes: false,
-          automationCount: boundTriggers.length,
-          importNames: used?.importNames ?? [],
-          connectLines: used?.connectLines ?? [],
-          onlyYou: used?.onlyYou ?? false,
-          sharedThrough: used?.sharedThrough ?? [],
-        };
-      });
-
-      // Model A: `trigger.kind` is the adapter slug now. Resolving every
-      // first-class kind to its canonical slug lets one membership test cover
-      // BOTH a legacy kind-valued row ('CUSTOM_EMAIL') and a new slug-valued
-      // row ('email') — they share a slug.
-      const FIRST_CLASS_SLUGS = new Set<string>(
-        [...FIRST_CLASS_KINDS].map((k) => resolveAdapterSlug(k)),
-      );
-
-      const channelCounts = new Map<string, number>();
-      for (const t of triggerRows) {
-        const channelKind = channelOfTrigger(t.kind);
-        if (!channelKind) continue;
-        const count = channelCounts.get(channelKind) ?? 0;
-        channelCounts.set(channelKind, count + 1);
-      }
-
-      const sourceChannels: ConnectionsSourceChannel[] = BUILT_IN_CHANNELS.map((c) => ({
-        ...c,
-        automationCount: channelCounts.get(c.kind) ?? 0,
-      }));
-
-      // Custom = trigger kinds the page doesn't otherwise represent.
-      // First-class kinds (channels + credentialled integrations) are
-      // already counted, so they don't double-up here.
-      const custom: ConnectionsCustomRow[] = triggerRows
-        .filter((t) => !FIRST_CLASS_SLUGS.has(resolveAdapterSlug(t.kind)))
-        .filter((t) => isProd || !DEV_FIXTURE_NAME_RE.test(t.name))
-        .map((t) => ({
-          id: t.id as unknown as string,
-          name: t.name,
-          kind: t.kind,
-          kindLabel: kindToLabel(t.kind),
-          configSummary: summariseConfig(t.config),
-        }));
-
-      return { integrations, sourceChannels, custom };
-    }),
-
     /**
      * The connection's recent deliveries, so an event that set nothing off can
      * be found and asked "why didn't this fire?". A connection the caller may
@@ -523,7 +271,6 @@ const connectionsRouter = (procedure: typeof trpc.procedure) => {
 };
 
 decidesEach('connections', {
-  getAll: USE_CONNECTION,
   credentialDependents: USE_CONNECTION,
   deliveries: USE_CONNECTION,
   connectTelegram: { exempt: "links the caller's own Telegram account, no connection" },

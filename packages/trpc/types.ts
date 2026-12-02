@@ -384,6 +384,12 @@ export type TriggerListItem = {
     createdAt: Date;
     updatedAt: Date;
 };
+export type OtherTrigger = {
+    id: string;
+    name: string;
+    kindLabel: string;
+    configSummary: string;
+};
 /**
  * A source a user can start a manual automation from — surfaced in the
  * "Create automation" modal's source picker. `connected` is false when
@@ -1999,57 +2005,6 @@ export interface ConnectionDelivery {
     }>;
 }
 
-export type ConnectionsIntegration = {
-    locked: false;
-    id: string;
-    name: string;
-    type: string;
-    reads: boolean;
-    writes: boolean;
-    automationCount: number;
-    /**
-     * The names a program connects with this credential under —
-     * ``connect `@lf/attio` using <name>``. Computed with the movement
-     * catalog's own projection (`credentialImportNames`) so the page shows
-     * exactly what the language resolves. Usually one entry; several when
-     * one credential type serves multiple adapters (e.g. a Google account
-     * powering both Sheets and Drive); empty when no adapter can use the
-     * credential from a program.
-     */
-    importNames: string[];
-    /** Each `connect` a program writes with this credential: one per module
-     *  the credential's type connects, under each of its names. */
-    connectLines: string[];
-    /** Whether only the caller may use it. */
-    onlyYou: boolean;
-    /** The libraries (files that export) that name it, so it is shared through them with those who may use the library: derived each time, never stored on the connection. */
-    sharedThrough: string[];
-};
-/** A connection a team admin may not use, shown by its name alone: its list is its access panel's. */
-export type LockedConnection = {
-    locked: true;
-    id: string;
-    name: string;
-};
-export type ConnectionsSourceChannel = {
-    /** Stable key matching the trigger.kind for this built-in receiver. */
-    kind: string;
-    name: string;
-    identifier: string;
-    automationCount: number;
-};
-export type ConnectionsCustomRow = {
-    id: string;
-    name: string;
-    kind: string;
-    kindLabel: string;
-    configSummary: string;
-};
-export type ConnectionsPayload = {
-    integrations: (ConnectionsIntegration | LockedConnection)[];
-    sourceChannels: ConnectionsSourceChannel[];
-    custom: ConnectionsCustomRow[];
-};
 /**
  * Everything that would be affected by deleting one credential — the
  * payload behind the delete-confirmation dialog. Enumerated honestly
@@ -4032,28 +3987,6 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
             };
             transformer: _trpc_server.DefaultDataTransformer;
         }>, {
-            getAll: _trpc_server.BuildProcedure<"query", {
-                _config: _trpc_server.RootConfig<{
-                    ctx: {
-                        authorise: () => Promise<void>;
-                    };
-                    meta: object;
-                    errorShape: {
-                        message: string;
-                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
-                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
-                    };
-                    transformer: _trpc_server.DefaultDataTransformer;
-                }>;
-                _meta: object;
-                _ctx_out: {
-                    authorise: () => Promise<void>;
-                };
-                _input_in: typeof _trpc_server.unsetMarker;
-                _input_out: typeof _trpc_server.unsetMarker;
-                _output_in: typeof _trpc_server.unsetMarker;
-                _output_out: typeof _trpc_server.unsetMarker;
-            }, ConnectionsPayload>;
             deliveries: _trpc_server.BuildProcedure<"query", {
                 _config: _trpc_server.RootConfig<{
                     ctx: {
@@ -12592,6 +12525,28 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
             }, TriggerListItem[]>;
+            otherTriggers: _trpc_server.BuildProcedure<"query", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: typeof _trpc_server.unsetMarker;
+                _input_out: typeof _trpc_server.unsetMarker;
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, OtherTrigger[]>;
             get: _trpc_server.BuildProcedure<"query", {
                 _config: _trpc_server.RootConfig<{
                     ctx: {

@@ -275,6 +275,19 @@ jest.mock('../../lib/kysely', () => {
         created_at: new Date(0),
         updated_at: new Date(0),
       },
+      // A listen of a kind nothing covers, which only the Automations page lists.
+      {
+        id: 'f0000000-0000-4000-8000-000000000002',
+        team_id: mockTeam,
+        movement_id: mockSeeded.automationId,
+        name: mockSeeded.automationName,
+        kind: 'rss',
+        config: {},
+        credentials_id: null,
+        run_mode: 'live',
+        created_at: new Date(0),
+        updated_at: new Date(0),
+      },
     ],
     trigger_run: [
       {
@@ -1051,6 +1064,7 @@ const TRPC_CALLS: Record<string, { input: (refs: Refs) => unknown; list?: true }
   'views.movement.runWithEvent': { input: (r) => ({ id: r.automationId, deliveryId: r.deliveryId, arrivalIndex: 0 }) },
   'views.movement.runStatus': { input: (r) => ({ runId: r.runId }) },
   'views.triggers.list': { input: () => undefined, list: true },
+  'views.triggers.otherTriggers': { input: () => undefined, list: true },
   'views.triggers.get': { input: (r) => ({ id: r.listenId }) },
   'views.triggers.getAutomationDetail': { input: (r) => ({ id: r.listenId }) },
   'views.triggers.onRunActivity': { input: () => undefined, list: true },
@@ -1133,7 +1147,6 @@ const REST_CONNECTION_CALLS: Record<string, ConnectionCall<RestCall>> = {
 };
 
 const TRPC_CONNECTION_CALLS: Record<string, ConnectionCall<unknown>> = {
-  'views.connections.getAll': { ask: () => undefined, list: true },
   'views.connections.credentialDependents': { ask: (c) => ({ id: c.connectionId }) },
   'views.connections.deliveries': { ask: (c) => ({ id: c.connectionId }) },
   // One shared Telegram connection per team: a hidden one is refused, and no second is made.
@@ -1581,7 +1594,6 @@ const ADMIN_REACHES_LISTS = new Set(['views.access.get', 'views.access.set', 'PO
 const ADMIN_SEES_LOCKED = new Set([
   'views.movement.list',
   'GET /v1/automation/automations',
-  'views.connections.getAll',
   'GET /v1/automation/connections',
   'views.credentials.list',
 ]);

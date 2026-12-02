@@ -69,6 +69,8 @@ import { reportedFailureReason } from '../../../services/translation_graph/runs/
 import { UserService } from '../../../services/user';
 import { actingPrincipal, userProcedure as sharedUserProcedure } from '../procedures';
 import { EXEMPT, USE_CONNECTION, connectionUnseen, decidesEach, readableAmong, unseen, usableAmong, type Decision } from '../../access_route';
+import { isDevFixtureName } from '../../../services/connections/connection_usage';
+import { isOtherTriggerKind } from '../../../services/connections/other_triggers';
 import { callerAudience } from '../../../services/translation_graph/movement/audience';
 import { cannotChange } from '../access';
 import { deliveryUnseen } from '../../delivery_access';
@@ -84,6 +86,13 @@ export type TriggerListItem = {
   boundTgCount: number;
   createdAt: Date;
   updatedAt: Date;
+};
+
+export type OtherTrigger = {
+  id: string;
+  name: string;
+  kindLabel: string;
+  configSummary: string;
 };
 
 /**
@@ -205,6 +214,34 @@ const triggersRouter = (procedure: typeof trpc.procedure) => {
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       }));
+    }),
+
+    /**
+     * The listens of kinds no credential or built-in channel stands for, so the
+     * Credentials page does not show them and the Automations page must: a
+     * configured trigger is never dropped from every page.
+     */
+    otherTriggers: userProcedure.query(async (): Promise<OtherTrigger[]> => {
+      const teamId = currentContext().user.teamId as TeamId;
+      const listed = await getAutomationsQb(['trigger'])
+        .selectFrom('trigger')
+        .where('team_id', '=', teamId)
+        .where(notLeftover)
+        .select(['id', 'name', 'kind', 'config', 'movement_id'])
+        .orderBy('created_at', 'desc')
+        .execute();
+      const rows = await readableAmong(listed, {
+        automationOf: (row) => (row.movement_id === null ? null : String(row.movement_id)),
+        teamIds: [teamId],
+      });
+      return rows
+        .filter((row) => isOtherTriggerKind(row.kind) && !isDevFixtureName(row.name))
+        .map((row) => ({
+          id: row.id as unknown as string,
+          name: row.name,
+          kindLabel: kindToLabel(row.kind),
+          configSummary: summariseConfig(row.kind, row.config),
+        }));
     }),
 
     /**
@@ -1149,6 +1186,7 @@ const WRITES: Decision = { thing: 'automation', verb: 'write' };
 decidesEach('triggers', {
   teamHasContent: { exempt: 'whether the team has made anything, a yes or no' },
   list: READS,
+  otherTriggers: READS,
   get: READS,
   getAutomationDetail: READS,
   onRunActivity: READS,

@@ -27,6 +27,7 @@ import { persistCredential } from '../../../../services/credentials/persist_cred
 import { storePendingCredentials } from '../../../../lib/pendingCredentials';
 import { services } from '../../../../adapters/registry';
 import { credentialsRouter } from '../credentials';
+import { triggersRouter } from '../triggers';
 
 type Person = { userId: UserId; access: Access };
 
@@ -224,5 +225,18 @@ describe('an Attio credential shows the way it was connected', () => {
       as(member, (c) => c.change({ id, entry: { kind: 'fields', values: { accessToken: 'attio-replaced-secret' } } })),
     );
     expect(await detailNamed('attio_unmarked')).toMatchObject({ how: 'key', actions: ['replace-key', 'delete'] });
+  });
+});
+
+describe('triggers.otherTriggers', () => {
+  it('lists a trigger of a kind nothing covers, and not a Slack one', async () => {
+    const otherId = await addTrigger({ name: 'Odd source', kind: 'SOMETHING_NEW' });
+    await addTrigger({ name: 'Slack source', kind: 'SLACK' });
+    const ctx = new Context();
+    ctx.bindPrincipal(userPrincipal({ userId: member.userId, teamId, access: member.access }));
+    const rows = await ctx.runAsync(() =>
+      triggersRouter(trpc.procedure).createCaller({ authorise: async () => {} }).otherTriggers(),
+    );
+    expect(rows).toEqual([{ id: otherId, name: 'Odd source', kindLabel: 'Something New', configSummary: '—' }]);
   });
 });
