@@ -40,7 +40,24 @@ describe('CredentialRow', () => {
     const locked: ListItem = { kind: 'credential', facts: { ...item.facts, users: { kind: 'not-you' }, identity: null, locked: true } };
     const html = markup(locked);
     expect(html).toContain('Not you');
-    expect(html).toContain('text-gray-400');
+    expect(html).toContain('lucide-lock');
+    expect(html).toMatch(/font-medium text-gray-400/);
+    const open = markup(item);
+    expect(open).not.toContain('lucide-lock');
+    expect(open).not.toMatch(/font-medium text-gray-400/);
+  });
+
+  it('renders no separator or how icon when there is no identity', () => {
+    const html = markup({ kind: 'credential', facts: { ...item.facts, identity: null } });
+    expect(html).not.toContain('·</span><svg');
+    expect(html).not.toContain('lucide-key-round');
+    expect(markup(item)).toContain('lucide-key-round');
+  });
+
+  it('falls back to the lettered icon for a module', () => {
+    const html = markup({ kind: 'credential', facts: { ...item.facts, icon: { letter: 'G' } } });
+    expect(html).toContain('>G</div>');
+    expect(html).not.toContain('<svg viewBox');
   });
 
   it('labels a built-in row as built in', () => {

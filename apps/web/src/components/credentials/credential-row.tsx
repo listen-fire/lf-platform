@@ -111,10 +111,14 @@ export function CredentialRow({ item, selected, href }: { item: ListItem; select
           <UsersIndicator users={facts.users} />
         </div>
         <div className="mt-0.5 flex items-center gap-[5px] whitespace-nowrap text-gray-500">
-          <span className={`shrink-0 ${locked ? 'text-gray-400' : 'text-gray-700'}`}>{facts.system}</span>
-          <span className="text-gray-400">·</span>
-          <HowIcon how={facts.how} />
-          <span className="min-w-0 truncate">{facts.identity}</span>
+          <span className={`min-w-0 max-w-[50%] truncate ${locked ? 'text-gray-400' : 'text-gray-700'}`}>{facts.system}</span>
+          {facts.identity !== null && (
+            <>
+              <span className="text-gray-400">·</span>
+              <HowIcon how={facts.how} />
+              <span className="min-w-0 truncate">{facts.identity}</span>
+            </>
+          )}
         </div>
         <div className="mt-0.5 flex items-center gap-[5px] whitespace-nowrap text-gray-400">
           {item.kind === 'credential' ? (
