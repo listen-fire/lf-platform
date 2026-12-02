@@ -213,6 +213,7 @@ export async function ensureSharedTelegramTeamCredential(input: {
         identifier: null,
         team_id: input.teamId,
         user_id: input.userId,
+        set_by_user_id: input.userId,
       })
       .executeTakeFirst();
     await stateAtCreation({ thing: 'connection', id }, { teamId: input.teamId, lists: [{ verb: 'use', grantees: use }] });

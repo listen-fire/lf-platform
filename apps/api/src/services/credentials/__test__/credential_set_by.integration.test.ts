@@ -17,6 +17,7 @@ jest.mock('../credential_lifecycle', () => ({
 
 import { persistCredential, updateStoredCredential } from '../persist_credential';
 import { postgresSecrets } from '../secrets_postgres';
+import { ensureSharedTelegramTeamCredential } from '../../translation_graph/adapters/telegram/handshake';
 import { cleanupTeam } from '../../../test/harness/cleanup';
 
 let teamId: TeamId;
@@ -61,6 +62,14 @@ describe('who last set a credential', () => {
   it('add records the adder', async () => {
     const id = await addAs(userA, 'added');
     const row = await rowOf(id);
+    expect(row.set_by_user_id).toBe(userA);
+    expect(Math.abs(row.set_at.getTime() - Date.now())).toBeLessThan(5000);
+  });
+
+  it('adding the Telegram team bot records the adder', async () => {
+    const added = await ensureSharedTelegramTeamCredential({ teamId, userId: userA, use: [{ kind: 'team' }] });
+    if (!('id' in added)) throw new Error('the team bot should be added');
+    const row = await rowOf(added.id);
     expect(row.set_by_user_id).toBe(userA);
     expect(Math.abs(row.set_at.getTime() - Date.now())).toBeLessThan(5000);
   });
