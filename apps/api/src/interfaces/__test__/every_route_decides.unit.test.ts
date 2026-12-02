@@ -684,6 +684,7 @@ import { publicRouter, privateRouter } from '../rest';
 import { automationRouter } from '../rest/v1/automation';
 import { asksRouter } from '../rest/v1/asks';
 import { viewsRouter } from '../trpc/views';
+import { services } from '../../adapters/registry';
 import { EXEMPT, READ_ONLY_MESSAGE, decisionsOf, registeredDecisions, restRoute } from '../access_route';
 
 /**
@@ -1100,7 +1101,25 @@ type Effect = keyof typeof mockEffects | `write:${string}`;
  * the missing one's, by ruling: a connect link under a name a hidden
  * connection holds says the name is taken, which reveals only that it exists.
  */
-type ConnectionCall<Ask> = { ask: (refs: ConnectionRefs) => Ask; list?: true; effect?: Effect; refusal?: RegExp };
+type ConnectionCall<Ask> = {
+  ask: (refs: ConnectionRefs) => Ask;
+  list?: true;
+  effect?: Effect;
+  refusal?: RegExp;
+  /** What the deployment must offer for the call to succeed; answers how to put it back. */
+  arrange?: () => () => void;
+};
+
+/** This deployment signs in to Attio, so the seeded Attio connection is a sign-in. */
+function attioSignIn(): () => void {
+  const before = services.attio;
+  services.attio = { generateInstallUrl: async () => 'https://attio.example.test/authorize?state=arranged' } as unknown as NonNullable<
+    typeof services.attio
+  >;
+  return () => {
+    services.attio = before;
+  };
+}
 
 const programOn = (refs: ConnectionRefs) => `import { ${refs.connectionName} } from credentials\n`;
 const attioRef = { kind: 'adapter', adapterType: 'attio' };
@@ -1140,6 +1159,7 @@ const TRPC_CONNECTION_CALLS: Record<string, ConnectionCall<unknown>> = {
     ask: (c) => ({ id: c.connectionId, name: c.connectionName, type: 'ATTIO', credentials: { accessToken: 'rotated' } }),
     effect: 'write:external_service_credentials',
   },
+  'views.credentials.startSignIn': { ask: (c) => ({ replaces: c.connectionId }), arrange: attioSignIn },
   'views.credentials.change': {
     ask: (c) => ({ id: c.connectionId, entry: { kind: 'fields', values: { accessToken: 'rotated' } } }),
     effect: 'write:external_service_credentials',
@@ -1539,6 +1559,15 @@ describe('as a write member who may use the connection', () => {
 
   /** The route works on the connection: it lists it, answers otherwise than for a missing one, and reaches what it changes. */
   async function granted(call: (refs: ConnectionRefs) => Promise<Outcome>, how: ConnectionCall<unknown>): Promise<void> {
+    const restore = how.arrange?.();
+    try {
+      await grantedAsArranged(call, how);
+    } finally {
+      restore?.();
+    }
+  }
+
+  async function grantedAsArranged(call: (refs: ConnectionRefs) => Promise<Outcome>, how: ConnectionCall<unknown>): Promise<void> {
     const seen = await call(CONNECTION);
     expect(seen.status).toBe(200);
     const reached = effectsReached();

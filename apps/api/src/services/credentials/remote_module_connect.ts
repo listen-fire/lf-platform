@@ -22,6 +22,8 @@ import {
   type OAuth2Attempt,
 } from 'movement-engine/public/secrets';
 
+import { neverAsAny } from 'movement-engine/public/types';
+
 import type { WireCredentialDeclarationShape } from 'engine-contracts';
 import type { TeamId } from '../../generated/kysely/core/Team';
 import type { UserId } from '../../generated/kysely/core/User';
@@ -33,7 +35,7 @@ import { oauthRedirectBaseUrl } from '../../lib/api_base_url';
 import ExternalServiceType from '../../generated/kysely/automations/ExternalServiceType';
 import { getRemoteAdapter, parseStoredManifest, type RemoteAdapterRow } from '../translation_graph/adapters/remote/store';
 import { loadRemoteInstallPayload } from '../translation_graph/adapters/resolve';
-import { mintRemoteModuleCredential } from './remote_credential';
+import { mintRemoteModuleCredential, rewriteRemoteModuleCredential } from './remote_credential';
 
 /** Why a request was refused, in the member's terms; `code` is how the caller
  *  reports it. */
@@ -267,24 +269,35 @@ export async function createStaticRemoteModuleCredential(
 
 // ── OAuth 2: signed in at the provider ──────────────────────────────────────
 
-interface PendingSignIn extends RemoteModuleCredentialTarget {
+/** What a completed sign-in does: create a credential, or rewrite one in place (a reconnect). */
+type SignInOutcome =
+  | { kind: 'create'; name: string; use: readonly Grantee[] }
+  | { kind: 'replace'; credentialsId: string };
+
+interface PendingSignIn {
+  teamId: TeamId;
+  userId: UserId | null;
+  adapterType: string;
+  declaredCredential: string;
   attempt: OAuth2Attempt;
   /** The declaration's own fields, entered before signing in; the tokens are
    *  added beside them. */
   fields: Record<string, string>;
+  outcome: SignInOutcome;
 }
 
 const pendingSignIns = createPendingStates<PendingSignIn>();
 
-/**
- * The provider's authorize URL for one member's sign-in, through the install's
- * OAuth app for the declaration. The attempt is remembered by its state until
- * the provider sends the member back.
- */
-export async function beginRemoteModuleSignIn(
-  input: RemoteModuleCredentialTarget & { fields?: Record<string, string> },
-): Promise<{ url: string; state: string }> {
-  refuseInvalidName(input.name);
+type OAuth2Declaration = Extract<WireCredentialDeclarationShape, { kind: 'oauth2' }>;
+
+/** The install's OAuth app and the checked fields for one declaration's
+ *  sign-in, refused before the member is sent to the provider. */
+async function preparedSignIn(input: {
+  teamId: TeamId;
+  adapterType: string;
+  declaredCredential: string;
+  fields?: Record<string, string>;
+}) {
   const install = await loadInstall(input);
   const declaration = declarationOf(install, input.declaredCredential);
   if (declaration.kind !== 'oauth2') {
@@ -297,24 +310,70 @@ export async function beginRemoteModuleSignIn(
       `"${install.row.adapter_type}" has no OAuth app for "${declaration.name}", so nobody can sign in to it yet. Reinstall the module with the OAuth app's client id (and secret) for "${declaration.name}".`,
     );
   }
-  const fields = validatedFields(declaration, input.fields ?? {});
-  await refuseTakenName(input);
-  const { url, attempt } = beginOAuth2Connect({
-    oauth2: declaration.oauth2,
+  return {
+    adapterType: install.row.adapter_type,
+    declaration,
     clientId: client.clientId,
+    fields: validatedFields(declaration, input.fields ?? {}),
+  };
+}
+
+/** The provider's authorize URL, the attempt remembered by its state until the provider sends the member back. */
+function sentToProvider(
+  prepared: { adapterType: string; declaration: OAuth2Declaration; clientId: string; fields: Record<string, string> },
+  pending: { teamId: TeamId; userId: UserId | null; outcome: SignInOutcome },
+): { url: string; state: string } {
+  const { url, attempt } = beginOAuth2Connect({
+    oauth2: prepared.declaration.oauth2,
+    clientId: prepared.clientId,
     redirectUri: remoteModuleSignInRedirectUri(),
   });
   pendingSignIns.put(attempt.state, {
-    teamId: input.teamId,
-    userId: input.userId,
-    adapterType: install.row.adapter_type,
-    declaredCredential: declaration.name,
-    name: input.name,
-    use: input.use,
+    ...pending,
+    adapterType: prepared.adapterType,
+    declaredCredential: prepared.declaration.name,
     attempt,
-    fields,
+    fields: prepared.fields,
   });
   return { url, state: attempt.state };
+}
+
+/**
+ * The provider's authorize URL for one member's sign-in, through the install's
+ * OAuth app for the declaration, creating a credential when it completes.
+ */
+export async function beginRemoteModuleSignIn(
+  input: RemoteModuleCredentialTarget & { fields?: Record<string, string> },
+): Promise<{ url: string; state: string }> {
+  refuseInvalidName(input.name);
+  const prepared = await preparedSignIn(input);
+  await refuseTakenName(input);
+  return sentToProvider(prepared, {
+    teamId: input.teamId,
+    userId: input.userId,
+    outcome: { kind: 'create', name: input.name, use: input.use },
+  });
+}
+
+/**
+ * The provider's authorize URL for signing in again to an existing credential
+ * (a reconnect). When it completes, the credential is rewritten in place: its
+ * id, name and use list stay, and the member becomes who last set it.
+ */
+export async function beginRemoteModuleReconnect(input: {
+  teamId: TeamId;
+  userId: UserId | null;
+  credentialsId: string;
+  adapterType: string;
+  declaredCredential: string;
+  fields?: Record<string, string>;
+}): Promise<{ url: string; state: string }> {
+  const prepared = await preparedSignIn(input);
+  return sentToProvider(prepared, {
+    teamId: input.teamId,
+    userId: input.userId,
+    outcome: { kind: 'replace', credentialsId: input.credentialsId },
+  });
 }
 
 /**
@@ -336,14 +395,36 @@ export async function completeRemoteModuleSignIn(input: { state: string; code: s
     throw new RemoteModuleCredentialRefused('BAD_REQUEST', `"${install.row.adapter_type}" no longer holds an OAuth app for "${declaration.name}".`);
   }
   const grant = await exchangeOAuth2Code({ oauth2: declaration.oauth2, client, attempt: pending.attempt, code: input.code });
-  const { credentialsId } = await mintRemoteModuleCredential({
-    teamId: pending.teamId,
-    userId: pending.userId,
-    adapterType: pending.adapterType,
-    declaredCredential: declaration.name,
-    name: pending.name,
-    use: pending.use,
-    fields: { ...pending.fields, ...grant.fields },
-  });
-  return { credentialsId, name: pending.name };
+  const fields = { ...pending.fields, ...grant.fields };
+  const { outcome } = pending;
+  switch (outcome.kind) {
+    case 'create': {
+      const { credentialsId } = await mintRemoteModuleCredential({
+        teamId: pending.teamId,
+        userId: pending.userId,
+        adapterType: pending.adapterType,
+        declaredCredential: declaration.name,
+        name: outcome.name,
+        use: outcome.use,
+        fields,
+      });
+      return { credentialsId, name: outcome.name };
+    }
+    case 'replace': {
+      const rewritten = await rewriteRemoteModuleCredential({
+        teamId: pending.teamId,
+        credentialsId: outcome.credentialsId,
+        adapterType: pending.adapterType,
+        declaredCredential: declaration.name,
+        fields,
+        setBy: pending.userId,
+      });
+      if (rewritten === undefined) {
+        throw new RemoteModuleCredentialRefused('NOT_FOUND', 'The credential being reconnected was deleted while signing in, so nothing was stored.');
+      }
+      return { credentialsId: outcome.credentialsId, name: rewritten.name };
+    }
+    default:
+      return neverAsAny(outcome);
+  }
 }

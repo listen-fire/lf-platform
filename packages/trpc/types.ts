@@ -4368,6 +4368,9 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                         userId: string;
                     })[] | undefined;
                     fields?: Record<string, string> | undefined;
+                } | {
+                    replaces: string;
+                    fields?: Record<string, string> | undefined;
                 };
                 _input_out: {
                     service: {
@@ -4387,6 +4390,9 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                         kind: "user";
                         userId: string;
                     })[] | undefined;
+                    fields?: Record<string, string> | undefined;
+                } | {
+                    replaces: string;
                     fields?: Record<string, string> | undefined;
                 };
                 _output_in: typeof _trpc_server.unsetMarker;

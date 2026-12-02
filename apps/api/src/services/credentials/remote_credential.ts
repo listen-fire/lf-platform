@@ -16,8 +16,11 @@ import type { TeamId } from '../../generated/kysely/core/Team';
 import type { UserId } from '../../generated/kysely/core/User';
 import type { Grantee } from '../access/statement';
 
-import { persistCredential } from './persist_credential';
+import { persistCredential, updateStoredCredential } from './persist_credential';
+import { encryptToken } from '../../lib/credentials';
+import { getAutomationsQb } from '../../lib/kysely';
 import ExternalServiceType from '../../generated/kysely/automations/ExternalServiceType';
+import { ExternalServiceCredentialsId } from '../../generated/kysely/automations/ExternalServiceCredentials';
 import { RemoteAdapterCredentialPayload } from '../translation_graph/adapters/remote/manifest';
 
 export interface MintRemoteCredentialInput {
@@ -106,4 +109,40 @@ export async function mintRemoteModuleCredential(
     replaceExisting: input.replaceExisting ?? false,
   });
   return { credentialsId };
+}
+
+/**
+ * Rewrite one user's provider credential for a remote module in place, as a
+ * reconnect does: the same row, so its id, name and use list stay, with new
+ * fields set by `setBy`. Answers undefined when the row is gone, or no longer
+ * this module's credential for this declaration (deleted while its member was
+ * signing in).
+ */
+export async function rewriteRemoteModuleCredential(input: {
+  teamId: TeamId;
+  credentialsId: string;
+  adapterType: string;
+  declaredCredential: string;
+  fields: Record<string, string>;
+  setBy: UserId | null;
+}): Promise<{ name: string } | undefined> {
+  const row = await getAutomationsQb(['external_service_credentials'])
+    .selectFrom('external_service_credentials')
+    .where('id', '=', input.credentialsId as ExternalServiceCredentialsId)
+    .where('team_id', '=', input.teamId)
+    .where('type', '=', ExternalServiceType.REMOTE)
+    .where('app_id', '=', input.adapterType)
+    .where('declared_credential', '=', input.declaredCredential)
+    .select(['name'])
+    .executeTakeFirst();
+  if (row === undefined) return undefined;
+  await updateStoredCredential({
+    teamId: input.teamId,
+    id: input.credentialsId,
+    name: row.name,
+    encrypted: await encryptToken(JSON.stringify(input.fields), input.credentialsId),
+    identifier: null,
+    setBy: input.setBy,
+  });
+  return { name: row.name };
 }

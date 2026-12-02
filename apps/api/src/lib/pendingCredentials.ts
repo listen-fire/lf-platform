@@ -17,16 +17,25 @@ async function storePendingCredentials(credentials: unknown, userId: string): Pr
   return claimToken;
 }
 
+/** Why a claim was refused: a token this server does not hold (never issued,
+ *  expired or already claimed), or one held for somebody else's sign-in. */
+class ClaimRefusedError extends Error {
+  constructor(readonly reason: 'unknown' | 'not-yours') {
+    super(reason === 'unknown' ? 'Invalid or expired claim token' : 'Claim token does not belong to this user');
+    this.name = 'ClaimRefusedError';
+  }
+}
+
 async function claimPendingCredentials(claimToken: string, userId: string): Promise<unknown> {
   const entry = store.get(claimToken);
   if (!entry || entry.expiresAt < Date.now()) {
     store.delete(claimToken);
-    throw new Error('Invalid or expired claim token');
+    throw new ClaimRefusedError('unknown');
   }
 
   if (entry.userId !== userId) {
     logger.error('[PENDING_CREDS] userId mismatch', { stored: entry.userId, claiming: userId });
-    throw new Error('Claim token does not belong to this user');
+    throw new ClaimRefusedError('not-yours');
   }
 
   store.delete(claimToken);
@@ -34,4 +43,4 @@ async function claimPendingCredentials(claimToken: string, userId: string): Prom
   return JSON.parse(decrypted);
 }
 
-export { storePendingCredentials, claimPendingCredentials };
+export { storePendingCredentials, claimPendingCredentials, ClaimRefusedError };

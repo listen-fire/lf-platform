@@ -10,7 +10,7 @@ import { trpc } from '../trpc';
 import { userProcedure as sharedUserProcedure } from '../procedures';
 import { services } from '../../../adapters/registry';
 import { decryptToken, encryptToken } from '../../../lib/credentials';
-import { claimPendingCredentials } from '../../../lib/pendingCredentials';
+import { ClaimRefusedError, claimPendingCredentials } from '../../../lib/pendingCredentials';
 import { bindFlowToUser, extractStateFromUrl } from '../../../lib/oauthFlows';
 import { slackCredsParser } from '../../../adapters/slack/webApi/apiClient';
 import { affinityCredsParser } from '@listen-fire/affinity/api_client';
@@ -54,6 +54,7 @@ import {
   type ServiceDescription,
 } from '../../../services/credentials/service_description';
 import {
+  beginRemoteModuleReconnect,
   beginRemoteModuleSignIn,
   createStaticRemoteModuleCredential,
   staticRemoteModuleFields,
@@ -97,6 +98,14 @@ function maybeFakeCreds<T extends Record<string, unknown>>(creds: T, serviceType
   return injectFakeBaseUrl(creds, serviceType) as T;
 }
 
+/** Gmail answered that this mailbox or token cannot be connected. */
+class GmailRefusedError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GmailRefusedError';
+  }
+}
+
 /**
  * What a Gmail save actually stores, checked live first.
  *
@@ -119,7 +128,7 @@ async function gmailCredentialToStore(credentials: unknown): Promise<unknown> {
       refreshToken: entry.refreshToken,
       ...(entry.baseUrl !== undefined ? { baseUrl: entry.baseUrl } : {}),
     });
-    if (!resolved.ok) throw new Error(resolved.message);
+    if (!resolved.ok) throw new GmailRefusedError(resolved.message);
     return resolved.credentials;
   }
 
@@ -127,9 +136,19 @@ async function gmailCredentialToStore(credentials: unknown): Promise<unknown> {
     maybeFakeCreds(gmailCredsParser.parse(credentials), 'GOOGLE_GMAIL'),
   );
   if (!verdict.ok) {
-    throw new Error(verdict.message);
+    throw new GmailRefusedError(verdict.message);
   }
   return credentials;
+}
+
+/** `gmailCredentialToStore`, with Gmail's refusal answered as a refusal of the request. */
+async function checkedGmail(credentials: unknown): Promise<unknown> {
+  try {
+    return await gmailCredentialToStore(credentials);
+  } catch (error) {
+    if (error instanceof GmailRefusedError) throw badRequest(error.message);
+    throw error;
+  }
 }
 
 const TypeRefInput = z.object({ kind: z.literal('type'), type: z.nativeEnum(ExternalServiceType) });
@@ -205,17 +224,66 @@ function parsedFields(spec: ConnectFormSpec, values: Record<string, string>): un
   }
 }
 
-/** What typed fields store, checked as the connect link's key form checks them. */
-async function enteredCredentials(
-  type: ExternalServiceType,
-  description: ServiceDescription,
-  values: Record<string, string>,
-): Promise<unknown> {
+/**
+ * What a change leaves a credential's fields as. Secrets are never shown, so
+ * a form cannot send back what it was never given: a field the change leaves
+ * out keeps its stored value, and one sent empty is cleared, which only an
+ * optional field may be. Anything sent that is not one of the fields is passed
+ * on, for the parser to drop or refuse.
+ */
+function changedValues(
+  fields: readonly { name: string; label: string; optional: boolean }[],
+  stored: Record<string, string>,
+  entered: Record<string, string>,
+): Record<string, string> {
+  const cleared = fields.filter((field) => !field.optional && entered[field.name]?.trim() === '');
+  if (cleared.length > 0) {
+    throw badRequest(`${cleared.map((field) => field.label).join(', ')} cannot be cleared: it is required.`);
+  }
+  const listed = new Set(fields.map((field) => field.name));
+  const values = Object.fromEntries(Object.entries(entered).filter(([name]) => !listed.has(name)));
+  for (const field of fields) {
+    const sent = entered[field.name];
+    const kept = sent === undefined ? stored[field.name] : sent.trim() === '' ? undefined : sent;
+    if (kept !== undefined) values[field.name] = kept;
+  }
+  return values;
+}
+
+/**
+ * The text values a stored credential holds, which a change keeps for the
+ * fields it leaves out. A row that cannot be read (stored without its secret,
+ * or under a key since lost) keeps nothing: the change is what replaces it.
+ */
+async function storedValues(row: { credentials: Buffer | null }, id: string): Promise<Record<string, string>> {
+  let decrypted: unknown;
+  try {
+    decrypted = JSON.parse(await decryptToken(row.credentials, id));
+  } catch {
+    return {};
+  }
+  const stored = z.record(z.string(), z.unknown()).safeParse(decrypted);
+  if (!stored.success) return {};
+  return Object.fromEntries(
+    Object.entries(stored.data).flatMap(([name, value]) => (typeof value === 'string' ? [[name, value]] : [])),
+  );
+}
+
+/** What typed fields store, checked as the connect link's key form checks them.
+ *  A change passes what is stored, to keep the fields it leaves out. */
+async function enteredCredentials(input: {
+  type: ExternalServiceType;
+  description: ServiceDescription;
+  entered: Record<string, string>;
+  stored: Record<string, string> | undefined;
+}): Promise<unknown> {
+  const { type, description, entered, stored } = input;
   const spec = entryFormSpec(type, description);
   if (spec === undefined) throw badRequest(`${description.system} has nothing to enter here.`);
+  const values = stored === undefined ? entered : changedValues(spec.fields, stored, entered);
   const parsed = parsedFields(spec, values);
   // Gmail's own check also reaches a test harness team's fake Google.
-  if (type === ExternalServiceType.GOOGLE_GMAIL) return gmailCredentialToStore(parsed);
+  if (type === ExternalServiceType.GOOGLE_GMAIL) return checkedGmail(parsed);
   if (spec.validate === undefined) return parsed;
   const verdict = await spec.validate(parsed);
   if (!verdict.ok) throw badRequest(verdict.message);
@@ -224,24 +292,38 @@ async function enteredCredentials(
 
 /** What a finished sign-in stores, claimed by the person who signed in. */
 async function claimedCredentials(type: ExternalServiceType, claimToken: string): Promise<unknown> {
-  const claimed = await claimPendingCredentials(claimToken, currentContext().user.id);
-  return type === ExternalServiceType.GOOGLE_GMAIL ? gmailCredentialToStore(claimed) : claimed;
+  let claimed: unknown;
+  try {
+    claimed = await claimPendingCredentials(claimToken, currentContext().user.id);
+  } catch (error) {
+    if (!(error instanceof ClaimRefusedError)) throw error;
+    switch (error.reason) {
+      case 'unknown':
+        throw badRequest('This sign-in has expired or was already used: sign in again.');
+      case 'not-yours':
+        throw new TRPCError({ code: 'FORBIDDEN', message: 'This sign-in belongs to somebody else.' });
+      default:
+        return neverAsAny(error.reason);
+    }
+  }
+  return type === ExternalServiceType.GOOGLE_GMAIL ? checkedGmail(claimed) : claimed;
 }
 
 /** What a built-in service stores for an entry it offers. A Listen-Fire made
- *  credential is minted on create and only moved on change, so the caller says
- *  which. */
+ *  credential is minted on create and only moved on change, and a change keeps
+ *  what is stored for the fields it leaves out, so the caller says which. */
 async function typeCredentials(input: {
   type: ExternalServiceType;
   description: ServiceDescription;
   entry: Entry;
+  stored: Record<string, string> | undefined;
   made(baseUrl: string | undefined): Promise<unknown>;
 }): Promise<unknown> {
   const { type, description, entry } = input;
   refuseEntryNotOffered(description, entry);
   switch (entry.kind) {
     case 'fields':
-      return enteredCredentials(type, description, entry.values);
+      return enteredCredentials({ type, description, entered: entry.values, stored: input.stored });
     case 'claim':
       return claimedCredentials(type, entry.claimToken);
     case 'made-by-listen-fire':
@@ -258,6 +340,40 @@ function moduleFieldsEntry(entry: Entry): Record<string, string> {
     throw badRequest("A module's credential is entered as its fields; one it signs in to is created by its sign-in.");
   }
   return entry.values;
+}
+
+/** A credential the caller may use, with the description it is shown with; one
+ *  they may not use is answered as one that does not exist. */
+async function usableStoredCredential(teamId: TeamId, id: string) {
+  if (await connectionUnseen(id)) throw connectionNotFound(id);
+  const row = await getAutomationsQb(['external_service_credentials'])
+    .selectFrom('external_service_credentials')
+    .where('id', '=', id as ExternalServiceCredentialsId)
+    .where('team_id', '=', teamId)
+    .select(['type', 'name', 'credentials', 'app_id', 'declared_credential'])
+    .executeTakeFirst();
+  if (row === undefined) throw connectionNotFound(id);
+  const installs = (await listRemoteAdapters({ teamId })).map((install) => ({
+    adapterType: install.adapter_type,
+    manifest: install.manifest,
+  }));
+  const description = describeStoredCredential(
+    { type: row.type, appId: row.app_id, declaredCredential: row.declared_credential },
+    installs,
+  );
+  return { row, description };
+}
+
+/** A built-in type's sign-in address, bound to the caller, or unavailable when
+ *  this deployment has no sign-in app for it. */
+async function startTypeSignIn(type: ExternalServiceType, userId: string): Promise<{ url: string } | { unavailable: true }> {
+  if (!isOAuthConnectableType(type)) throw badRequest(`${typeSystemName(type)} is not connected by signing in.`);
+  const url = await startConnectOAuth(type);
+  if (url === undefined) return { unavailable: true };
+  const state = extractStateFromUrl(url);
+  if (state === undefined) throw new Error(`The ${type} sign-in address carries no state to come back by.`);
+  bindFlowToUser(state, userId);
+  return { url };
 }
 
 /** How a stored credential arrived, as its `app_id` records it where the payload cannot tell. */
@@ -323,7 +439,9 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
      * Start a sign-in at the service's provider, bound to the caller; the
      * sign-in comes back as a claim for `create` or `change`. A module's
      * sign-in stores its credential itself when it completes, so it is named,
-     * and its use list decided, now.
+     * and its use list decided, now. Signing in again to an existing
+     * credential (`replaces`, a reconnect) is decided as `change` is, and a
+     * module's rewrites that credential in place when it completes.
      */
     startSignIn: userProcedure
       .input(
@@ -335,10 +453,33 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
             use: GranteesInput.optional(),
             fields: z.record(z.string(), z.string()).optional(),
           }),
+          z.object({ replaces: z.string(), fields: z.record(z.string(), z.string()).optional() }),
         ]),
       )
       .mutation(async ({ input }): Promise<{ url: string } | { unavailable: true }> => {
         const ctx = currentContext();
+        if ('replaces' in input) {
+          const teamId = ctx.user.teamId as TeamId;
+          const { row, description } = await usableStoredCredential(teamId, input.replaces);
+          if (description.how !== 'sign-in') {
+            throw badRequest(`${description.system} ${connectedBy(description.how)}, not by signing in.`);
+          }
+          const { ref } = description;
+          if (ref.kind === 'type') return startTypeSignIn(ref.type, ctx.user.id);
+          const fields = changedValues(description.fields, await storedValues(row, input.replaces), input.fields ?? {});
+          const { url, state } = await reportingRefusals(() =>
+            beginRemoteModuleReconnect({
+              teamId,
+              userId: ctx.user.id as UserId,
+              credentialsId: input.replaces,
+              adapterType: ref.adapterType,
+              declaredCredential: ref.declaredCredential,
+              fields,
+            }),
+          );
+          bindFlowToUser(state, ctx.user.id);
+          return { url };
+        }
         if ('name' in input) {
           // Decided now: the provider's callback that stores the credential has no caller.
           const use = await useForNewConnection({ teamId: ctx.user.teamId, use: input.use });
@@ -356,14 +497,7 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
           bindFlowToUser(state, ctx.user.id);
           return { url };
         }
-        const { type } = input.service;
-        if (!isOAuthConnectableType(type)) throw badRequest(`${typeSystemName(type)} is not connected by signing in.`);
-        const url = await startConnectOAuth(type);
-        if (url === undefined) return { unavailable: true };
-        const state = extractStateFromUrl(url);
-        if (state === undefined) throw new Error(`The ${type} sign-in address carries no state to come back by.`);
-        bindFlowToUser(state, ctx.user.id);
-        return { url };
+        return startTypeSignIn(input.service.type, ctx.user.id);
       }),
 
     /** Create a credential from what the form entered, signed into or asked Listen-Fire to make. */
@@ -405,6 +539,7 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
               type: service.type,
               description,
               entry,
+              stored: undefined,
               made: async (baseUrl) => {
                 const provisioner = intrinsicProvisionerForType(service.type);
                 if (provisioner === undefined) throw new Error(`No intrinsic provisioner is registered for ${service.type}`);
@@ -439,23 +574,8 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
       .mutation(async ({ input }): Promise<{ id: string }> => {
         const ctx = currentContext();
         const teamId = ctx.user.teamId as TeamId;
-        if (await connectionUnseen(input.id)) throw connectionNotFound(input.id);
-        const row = await getAutomationsQb(['external_service_credentials'])
-          .selectFrom('external_service_credentials')
-          .where('id', '=', input.id as ExternalServiceCredentialsId)
-          .where('team_id', '=', teamId)
-          .select(['type', 'name', 'credentials', 'app_id', 'declared_credential'])
-          .executeTakeFirst();
-        if (row === undefined) throw connectionNotFound(input.id);
-
-        const installs = (await listRemoteAdapters({ teamId })).map((install) => ({
-          adapterType: install.adapter_type,
-          manifest: install.manifest,
-        }));
-        const description = describeStoredCredential(
-          { type: row.type, appId: row.app_id, declaredCredential: row.declared_credential },
-          installs,
-        );
+        const { row, description } = await usableStoredCredential(teamId, input.id);
+        const stored = await storedValues(row, input.id);
         const { ref } = description;
         const credentials =
           ref.kind === 'module'
@@ -464,13 +584,14 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
                   teamId,
                   adapterType: ref.adapterType,
                   declaredCredential: ref.declaredCredential,
-                  fields: moduleFieldsEntry(input.entry),
+                  fields: changedValues(description.fields, stored, moduleFieldsEntry(input.entry)),
                 }),
               )
             : await typeCredentials({
                 type: row.type,
                 description,
                 entry: input.entry,
+                stored,
                 made: async (baseUrl) =>
                   rebasedIntrinsicCredentials(JSON.parse(await decryptToken(row.credentials, input.id)), baseUrl),
               });
@@ -939,7 +1060,9 @@ decidesEach('credentials', {
   // Names a channel, not a thing; the automations it lists are only those the caller may read.
   builtInDetail: { exempt: "a channel of the deployment itself, no connection or named automation" },
   services: EXEMPT.deploymentConnects,
-  startSignIn: EXEMPT.newConnection,
+  // A reconnect names the credential it replaces and asks to use it; starting
+  // a new one names none, and its use list is decided as `create`'s is.
+  startSignIn: USE_CONNECTION,
   create: EXEMPT.newConnection,
   change: USE_CONNECTION,
   addCredential: EXEMPT.newConnection,

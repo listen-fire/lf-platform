@@ -28,16 +28,34 @@ jest.mock('../../../../services/credentials/remote_module_connect', () => ({
   createStaticRemoteModuleCredential: (input: unknown) => mockStaticModuleCredential(input),
 }));
 
+// A module's sign-in: the install's OAuth app and the provider's token answer.
+const mockInstallPayload = jest.fn(async (..._args: unknown[]) => ({
+  secret: 'server-secret',
+  oauthClients: { oauth: { clientId: 'host-app', clientSecret: 'host-app-secret' } },
+}));
+jest.mock('../../../../services/translation_graph/adapters/resolve', () => ({
+  ...jest.requireActual('../../../../services/translation_graph/adapters/resolve'),
+  loadRemoteInstallPayload: (...args: unknown[]) => mockInstallPayload(...args),
+}));
+const mockExchange = jest.fn(async (..._args: unknown[]) => ({ fields: { access_token: 'new-access', refresh_token: 'new-refresh' } }));
+jest.mock('movement-engine/public/secrets', () => ({
+  ...jest.requireActual('movement-engine/public/secrets'),
+  exchangeOAuth2Code: (...args: unknown[]) => mockExchange(...args),
+}));
+
 import { decryptToken } from '../../../../lib/credentials';
 import { getFlowUserId } from '../../../../lib/oauthFlows';
 import { storePendingCredentials } from '../../../../lib/pendingCredentials';
 import { services } from '../../../../adapters/registry';
+import { persistCredential } from '../../../../services/credentials/persist_credential';
+import { completeRemoteModuleSignIn } from '../../../../services/credentials/remote_module_connect';
 import { credentialsRouter } from '../credentials';
 
 type Person = { userId: UserId; access: Access };
 
 let teamId: TeamId;
 let member: Person;
+let other: Person;
 
 async function makeUser(access: Access): Promise<Person> {
   const email = `create-${randomUUID().slice(0, 8)}@example.com`;
@@ -81,6 +99,7 @@ async function storedCredentials(id: string): Promise<unknown> {
 }
 
 const AFFINITY = { kind: 'type', type: ExternalServiceType.AFFINITY } as const;
+const ATTIO = { kind: 'type', type: ExternalServiceType.ATTIO } as const;
 const ONLY_MEMBER = () => [{ kind: 'user' as const, userId: member.userId }];
 
 beforeAll(async () => {
@@ -90,6 +109,7 @@ beforeAll(async () => {
     .values({ id: teamId, name: `cred-create-${teamId.slice(0, 8)}` })
     .execute();
   member = await makeUser('write');
+  other = await makeUser('write');
 });
 
 afterAll(async () => {
@@ -170,6 +190,29 @@ describe('credentials.create', () => {
       expect(await storedRow(id)).toMatchObject({ app_id: 'attio-oauth' });
     });
 
+    it("refuses another person's sign-in, and one that has expired or was used", async () => {
+      const othersClaim = await storePendingCredentials({ apiKey: 'theirs' }, other.userId);
+      const refused = await refusalOf(member, (c) =>
+        c.create({ service: ATTIO, name: 'attio_theirs', use: ONLY_MEMBER(), entry: { kind: 'claim', claimToken: othersClaim } }),
+      );
+      expect(refused).toMatchObject({ code: 'FORBIDDEN' });
+      const unknown = await refusalOf(member, (c) =>
+        c.create({ service: ATTIO, name: 'attio_unknown', use: ONLY_MEMBER(), entry: { kind: 'claim', claimToken: 'never-issued' } }),
+      );
+      expect(unknown).toMatchObject({ code: 'BAD_REQUEST' });
+    });
+
+    it('a reconnect by claim keeps the sign-in record, with the new token', async () => {
+      const first = await storePendingCredentials({ accessToken: 'attio-first' }, member.userId);
+      const { id } = await as(member, (c) =>
+        c.create({ service: ATTIO, name: 'attio_reconnected', use: ONLY_MEMBER(), entry: { kind: 'claim', claimToken: first } }),
+      );
+      const again = await storePendingCredentials({ accessToken: 'attio-again' }, member.userId);
+      await as(member, (c) => c.change({ id, entry: { kind: 'claim', claimToken: again } }));
+      expect(await storedRow(id)).toMatchObject({ name: 'attio_reconnected', app_id: 'attio-oauth' });
+      expect(await storedCredentials(id)).toEqual({ accessToken: 'attio-again' });
+    });
+
     it('refuses typed fields, which only the sign-in replaces here', async () => {
       const refusal = await refusalOf(member, (c) =>
         c.create({
@@ -193,6 +236,51 @@ describe('credentials.change', () => {
     expect(changed).toEqual({ id });
     expect(await storedRow(id)).toMatchObject({ name: 'affinity_changed', set_by_user_id: member.userId });
     expect(await storedCredentials(id)).toEqual({ apiKey: 'k2' });
+  });
+
+  describe('a field the change leaves out keeps its stored value', () => {
+    let id: string;
+    beforeEach(async () => {
+      ({ id } = await as(member, (c) =>
+        c.create({
+          service: AFFINITY,
+          name: `affinity_merged_${randomUUID().slice(0, 8)}`,
+          use: ONLY_MEMBER(),
+          entry: { kind: 'fields', values: { apiKey: 'k1', webhookSignatureKey: 'w1' } },
+        }),
+      ));
+    });
+
+    it('Replace key with only the key keeps the webhook signature key', async () => {
+      await as(member, (c) => c.change({ id, entry: { kind: 'fields', values: { apiKey: 'k2' } } }));
+      expect(await storedCredentials(id)).toEqual({ apiKey: 'k2', webhookSignatureKey: 'w1' });
+    });
+
+    it('an optional field sent empty is cleared', async () => {
+      await as(member, (c) => c.change({ id, entry: { kind: 'fields', values: { webhookSignatureKey: '' } } }));
+      expect(await storedCredentials(id)).toEqual({ apiKey: 'k1' });
+    });
+
+    it('a required field sent empty is refused, and nothing changes', async () => {
+      const refusal = await refusalOf(member, (c) => c.change({ id, entry: { kind: 'fields', values: { apiKey: '' } } }));
+      expect(refusal).toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('API key') });
+      expect(await storedCredentials(id)).toEqual({ apiKey: 'k1', webhookSignatureKey: 'w1' });
+    });
+  });
+
+  it('a pasted Attio token, changed, is recorded as pasted', async () => {
+    // No sign-in app for Attio here, so a row from before the record is a key.
+    const id = await persistCredential({
+      teamId,
+      userId: member.userId,
+      name: 'attio_unmarked',
+      type: ExternalServiceType.ATTIO,
+      credentials: { accessToken: 'attio-before' },
+      use: ONLY_MEMBER(),
+    });
+    expect(await storedRow(id)).toMatchObject({ app_id: null });
+    await as(member, (c) => c.change({ id, entry: { kind: 'fields', values: { accessToken: 'attio-pasted' } } }));
+    expect(await storedRow(id)).toMatchObject({ app_id: 'attio-token' });
   });
 
   it('a Listen-Fire made credential changes only its address, keeping its key', async () => {
@@ -237,5 +325,88 @@ describe('credentials.startSignIn', () => {
 
   it('refuses a service that is not signed into', async () => {
     expect(await refusalOf(member, (c) => c.startSignIn({ service: AFFINITY }))).toMatchObject({ code: 'BAD_REQUEST' });
+  });
+});
+
+describe("reconnecting a module's sign-in", () => {
+  const MANIFEST = {
+    protocolVersion: 2,
+    adapterType: 'hubspot',
+    baseUrl: 'https://module.example.com',
+    authStrategy: { kind: 'bearer' },
+    supportedTriggers: [],
+    runtimeCapabilities: { traversal: { incoming: false, edgeProperties: false }, resources: false },
+    methods: ['describe'],
+    credentials: [
+      {
+        name: 'oauth',
+        kind: 'oauth2',
+        fields: [],
+        oauth2: {
+          authorizeUrl: 'https://provider.example.com/oauth/authorize',
+          tokenUrl: 'https://provider.example.com/oauth/token',
+          scopes: ['deals.read'],
+        },
+      },
+    ],
+  };
+
+  beforeAll(async () => {
+    const secretId = await persistCredential({
+      teamId,
+      userId: other.userId,
+      name: 'hubspot_install',
+      type: ExternalServiceType.REMOTE,
+      appId: 'hubspot',
+      credentials: { secret: 'server-secret' },
+      use: [{ kind: 'team' }],
+    });
+    await getAutomationsQb(['remote_adapter'])
+      .insertInto('remote_adapter')
+      .values({
+        team_id: teamId,
+        adapter_type: 'hubspot',
+        base_url: MANIFEST.baseUrl,
+        auth_strategy: JSON.stringify(MANIFEST.authStrategy),
+        credentials_id: secretId as ExternalServiceCredentialsId,
+        manifest: JSON.stringify(MANIFEST),
+      })
+      .execute();
+  });
+
+  it('rewrites the same credential: same id, name and use list, new tokens, set by the caller', async () => {
+    const id = await persistCredential({
+      teamId,
+      userId: other.userId,
+      name: 'team_hubspot_signed_in',
+      type: ExternalServiceType.REMOTE,
+      appId: 'hubspot',
+      declaredCredential: 'oauth',
+      credentials: { access_token: 'old-access', refresh_token: 'old-refresh' },
+      use: [{ kind: 'team' }],
+    });
+    const started = await as(member, (c) => c.startSignIn({ replaces: id }));
+    if (!('url' in started)) throw new Error('expected a sign-in address');
+    const state = new URL(started.url).searchParams.get('state') ?? '';
+    expect(getFlowUserId(state)).toBe(member.userId);
+
+    expect(await completeRemoteModuleSignIn({ state, code: 'code' })).toEqual({ credentialsId: id, name: 'team_hubspot_signed_in' });
+    expect(await storedRow(id)).toMatchObject({ name: 'team_hubspot_signed_in', set_by_user_id: member.userId });
+    expect(await storedCredentials(id)).toEqual({ access_token: 'new-access', refresh_token: 'new-refresh' });
+    expect(await as(member, (c) => c.detail({ id }))).toMatchObject({ users: { kind: 'team' } });
+  });
+
+  it('refuses a reconnect of a credential the caller may not use, as one that does not exist', async () => {
+    const id = await persistCredential({
+      teamId,
+      userId: other.userId,
+      name: 'others_hubspot',
+      type: ExternalServiceType.REMOTE,
+      appId: 'hubspot',
+      declaredCredential: 'oauth',
+      credentials: { access_token: 'theirs' },
+      use: [{ kind: 'user', userId: other.userId }],
+    });
+    expect(await refusalOf(member, (c) => c.startSignIn({ replaces: id }))).toMatchObject({ code: 'NOT_FOUND' });
   });
 });
