@@ -1271,17 +1271,22 @@ export function MovementWorkbench(props: MovementWorkbenchProps) {
 
   // Once the editor holds the saved text, a link that names a line opens
   // there. Done once per line: a later edit must not pull the cursor back.
+  // Deferred a frame because the editor is created in this same commit, and a
+  // scroll asked of a view that has not been laid out yet goes nowhere.
   const lineParam = Number.parseInt(searchParams.get(LINE_PARAM) ?? "", 10);
   const editorReady = !!snapshot && !!languageRoute && initialSource !== undefined;
   const revealedLine = useRef<number | null>(null);
   useEffect(() => {
     if (!editorReady || !Number.isFinite(lineParam) || lineParam < 1 || revealedLine.current === lineParam) return;
-    const source = editorRef.current?.getSource();
-    if (source === undefined) return;
-    revealedLine.current = lineParam;
-    const from = offsetOf(source, { line: lineParam, col: 1 });
-    const end = source.indexOf("\n", from);
-    editorRef.current?.revealRange(from, end === -1 ? source.length : end);
+    const frame = requestAnimationFrame(() => {
+      const source = editorRef.current?.getSource();
+      if (source === undefined) return;
+      revealedLine.current = lineParam;
+      const from = offsetOf(source, { line: lineParam, col: 1 });
+      const end = source.indexOf("\n", from);
+      editorRef.current?.revealRange(from, end === -1 ? source.length : end);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [editorReady, lineParam]);
 
   const reveal = (span: { start: { line: number; col: number } }) => {
