@@ -744,7 +744,7 @@ const movementRouter = (procedure: typeof trpc.procedure) => {
 
     /** The lines of the caller's readable automations that hold a snippet, for the in-app search. */
     grep: userProcedure
-      .input(z.object({ search: z.string().min(1), limit: z.number().int().min(1).max(20).default(8) }))
+      .input(z.object({ search: z.string().min(1).max(200), limit: z.number().int().min(1).max(20).default(8) }))
       .query(async ({ input }): Promise<CodeSearchMatch[]> => {
         const result = await grepAutomations({
           pattern: input.search,

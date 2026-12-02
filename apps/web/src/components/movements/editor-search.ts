@@ -31,10 +31,27 @@ export interface MatchCount {
   /** The match the selection sits on, 1-based; null when it sits on none. */
   current: number | null;
   capped: boolean;
+  /** The time budget ran out first, so the true number is unknown. */
+  exhausted: boolean;
 }
 
-export function countMatches(state: EditorState, query: SearchQuery): MatchCount {
-  if (!query.valid) return { total: 0, current: null, capped: false };
+// A regular expression can take unbounded time to walk a document, so its
+// count gets a budget; a plain-text query is bounded by COUNT_CAP alone and
+// stays exact. The budget is checked between matches, which cannot interrupt a
+// single match attempt that backtracks forever; it bounds the slow-but-
+// progressing patterns, which are the common ones.
+export const REGEX_COUNT_BUDGET_MS = 40;
+export const REGEX_COUNT_DELAY_MS = 250;
+
+export interface CountOptions {
+  budgetMs?: number;
+  now?: () => number;
+}
+
+export function countMatches(state: EditorState, query: SearchQuery, options: CountOptions = {}): MatchCount {
+  if (!query.valid) return { total: 0, current: null, capped: false, exhausted: false };
+  const { budgetMs = REGEX_COUNT_BUDGET_MS, now = () => performance.now() } = options;
+  const deadline = query.regexp ? now() + budgetMs : null;
   const { from, to } = state.selection.main;
   const cursor = query.getCursor(state);
   let total = 0;
@@ -42,13 +59,15 @@ export function countMatches(state: EditorState, query: SearchQuery): MatchCount
   for (let next = cursor.next(); !next.done; next = cursor.next()) {
     total += 1;
     if (next.value.from === from && next.value.to === to) current = total;
-    if (total >= COUNT_CAP) return { total, current, capped: true };
+    if (total >= COUNT_CAP) return { total, current, capped: true, exhausted: false };
+    if (deadline !== null && now() > deadline) return { total, current, capped: false, exhausted: true };
   }
-  return { total, current, capped: false };
+  return { total, current, capped: false, exhausted: false };
 }
 
 export function countLabel(query: SearchQuery, count: MatchCount): string {
   if (!query.search) return "";
+  if (count.exhausted) return "many found";
   if (!query.valid || count.total === 0) return "No results";
   const total = count.capped ? `${count.total.toLocaleString("en-US")}+` : count.total.toLocaleString("en-US");
   return count.current === null ? `${total} found` : `${count.current.toLocaleString("en-US")} of ${total}`;
@@ -94,11 +113,8 @@ function createPanel(view: EditorView): Panel {
     if (!query.eq(getSearchQuery(view.state))) view.dispatch({ effects: setSearchQuery.of(query) });
   };
 
-  for (const field of [searchField, replaceField, caseField, regexpField]) {
-    field.addEventListener("change", commit);
-    field.addEventListener("input", commit);
-    field.addEventListener("keyup", commit);
-  }
+  for (const field of [searchField, replaceField]) field.addEventListener("input", commit);
+  for (const field of [caseField, regexpField]) field.addEventListener("change", commit);
 
   const onKeydown = (event: KeyboardEvent) => {
     if (runScopeHandlers(view, event, "search-panel")) {
@@ -120,12 +136,28 @@ function createPanel(view: EditorView): Panel {
   );
   dom.addEventListener("keydown", onKeydown);
 
+  // Counting happens off the keystroke path for a regular expression, so a
+  // slow pattern never delays typing or cursor moves.
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  const showCount = (query: SearchQuery) => {
+    count.textContent = countLabel(query, countMatches(view.state, query));
+  };
+  const scheduleCount = (query: SearchQuery) => {
+    clearTimeout(pending);
+    if (!query.regexp || !query.search) {
+      showCount(query);
+      return;
+    }
+    count.textContent = "Counting…";
+    pending = setTimeout(() => showCount(query), REGEX_COUNT_DELAY_MS);
+  };
+
   const show = (query: SearchQuery) => {
     if (searchField.value !== query.search) searchField.value = query.search;
     if (replaceField.value !== query.replace) replaceField.value = query.replace;
     caseField.checked = query.caseSensitive;
     regexpField.checked = query.regexp;
-    count.textContent = countLabel(query, countMatches(view.state, query));
+    scheduleCount(query);
   };
   show(getSearchQuery(view.state));
 
@@ -133,6 +165,7 @@ function createPanel(view: EditorView): Panel {
     dom,
     top: false,
     mount: () => searchField.select(),
+    destroy: () => clearTimeout(pending),
     update: (update) => {
       if (update.docChanged || update.selectionSet || update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setSearchQuery)))) {
         show(getSearchQuery(update.state));

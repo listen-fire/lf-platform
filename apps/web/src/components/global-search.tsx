@@ -13,6 +13,9 @@ import { groupResults } from "./global-search-groups";
 const CODE_GROUP_LIMIT = 5;
 // One letter matches nearly every line, which tells the person nothing.
 const CODE_MIN_CHARS = 2;
+// Each keystroke past the debounce reads every readable automation; a query
+// longer than any real snippet is never a useful one.
+export const QUERY_MAX_CHARS = 200;
 
 function useDebounce(value: string, ms: number) {
   const [debounced, setDebounced] = useState(value);
@@ -43,8 +46,10 @@ function SearchModal({ onClose }: { onClose: () => void }) {
   const codeSearch = trpc.views.movement.grep.useQuery(
     { search: debouncedQuery, limit: CODE_GROUP_LIMIT },
     {
+      // No keepPreviousData: lines found for an earlier query are not answers
+      // to this one, and a code hit that jumps to the wrong place is worse than
+      // a group that waits a moment.
       enabled: debouncedQuery.length >= CODE_MIN_CHARS && unitIsMounted("automations", capabilities),
-      keepPreviousData: true,
     },
   );
   const isFetching = nodeSearch.isFetching || codeSearch.isFetching;
@@ -110,6 +115,7 @@ function SearchModal({ onClose }: { onClose: () => void }) {
             ref={inputRef}
             autoFocus
             type="text"
+            maxLength={QUERY_MAX_CHARS}
             value={query}
             placeholder="Search everything…"
             onChange={(e) => setQuery(e.target.value)}

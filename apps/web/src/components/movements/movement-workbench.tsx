@@ -1271,13 +1271,15 @@ export function MovementWorkbench(props: MovementWorkbenchProps) {
 
   // Once the editor holds the saved text, a link that names a line opens
   // there. Done once per line: a later edit must not pull the cursor back.
-  // Deferred a frame because the editor is created in this same commit, and a
-  // scroll asked of a view that has not been laid out yet goes nowhere.
+  // Waits for the editor to say its view exists (rendering it does not create
+  // it), then a frame more, because a scroll asked of a view that has not been
+  // laid out yet goes nowhere.
   const lineParam = Number.parseInt(searchParams.get(LINE_PARAM) ?? "", 10);
-  const editorReady = !!snapshot && !!languageRoute && initialSource !== undefined;
+  const [editorViewReady, setEditorViewReady] = useState(false);
+  const handleEditorViewReady = useCallback(() => setEditorViewReady(true), []);
   const revealedLine = useRef<number | null>(null);
   useEffect(() => {
-    if (!editorReady || !Number.isFinite(lineParam) || lineParam < 1 || revealedLine.current === lineParam) return;
+    if (!editorViewReady || !Number.isFinite(lineParam) || lineParam < 1 || revealedLine.current === lineParam) return;
     const frame = requestAnimationFrame(() => {
       const source = editorRef.current?.getSource();
       if (source === undefined) return;
@@ -1287,7 +1289,7 @@ export function MovementWorkbench(props: MovementWorkbenchProps) {
       editorRef.current?.revealRange(from, end === -1 ? source.length : end);
     });
     return () => cancelAnimationFrame(frame);
-  }, [editorReady, lineParam]);
+  }, [editorViewReady, lineParam]);
 
   const reveal = (span: { start: { line: number; col: number } }) => {
     const source = editorRef.current?.getSource() ?? "";
@@ -1631,6 +1633,7 @@ export function MovementWorkbench(props: MovementWorkbenchProps) {
                 onVimModeChange={setVimMode}
                 lineWrap={lineWrap}
                 onNavigate={handleNavigate}
+                onViewReady={handleEditorViewReady}
                 onConnectAction={handleConnectAction}
               />
             )}
