@@ -1,0 +1,114 @@
+import ExternalServiceType from '../../../generated/kysely/automations/ExternalServiceType';
+import { services } from '../../../adapters/registry';
+import {
+  describeModuleCredential,
+  describeType,
+  moduleSystemName,
+} from '../service_description';
+
+describe('moduleSystemName', () => {
+  it('speaks a slug as words', () => {
+    expect(moduleSystemName('acme_crm', null)).toBe('Acme CRM');
+  });
+
+  it('prefers the manifest display name', () => {
+    expect(moduleSystemName('acme_crm', 'Acme')).toBe('Acme');
+  });
+});
+
+describe('describeType', () => {
+  it('describes an API key service by its form', () => {
+    const description = describeType(ExternalServiceType.AFFINITY);
+    expect(description?.how).toBe('key');
+    expect(description?.system).toBe('Affinity');
+    expect(description?.icon).toEqual({ serviceType: 'AFFINITY' });
+    expect(description?.fields[0]).toMatchObject({ name: 'apiKey', label: 'API key', secret: true, optional: false });
+    expect(description?.guide.length).toBeGreaterThan(0);
+  });
+
+  it('describes a credential Listen-Fire makes itself with no fields', () => {
+    expect(describeType(ExternalServiceType.NATIVE_VALUATIONS)).toMatchObject({ how: 'made-by-listen-fire', fields: [] });
+  });
+
+  it('describes Telegram as the shared bot', () => {
+    expect(describeType(ExternalServiceType.TELEGRAM)).toMatchObject({ how: 'shared-bot', fields: [] });
+  });
+
+  it('has nothing for a type only an automation can connect', () => {
+    expect(describeType(ExternalServiceType.SLACK_QUERY)).toBeUndefined();
+  });
+
+  describe('Attio follows this server’s OAuth wiring', () => {
+    afterEach(() => {
+      services.attio = undefined;
+    });
+
+    it('asks for an access token when no OAuth app is wired', () => {
+      expect(describeType(ExternalServiceType.ATTIO)).toMatchObject({ how: 'key' });
+      expect(describeType(ExternalServiceType.ATTIO)?.fields[0]?.name).toBe('accessToken');
+    });
+
+    it('is sign-in only when the OAuth app is wired', () => {
+      services.attio = {
+        generateInstallUrl: async () => 'https://attio.example/authorize',
+        handleCallback: async () => {},
+      } as unknown as NonNullable<typeof services.attio>;
+      expect(describeType(ExternalServiceType.ATTIO)).toMatchObject({ how: 'sign-in', fields: [], guide: [] });
+    });
+  });
+});
+
+describe('describeModuleCredential', () => {
+  const install = (credentials: unknown[], displayName?: string) => ({
+    adapterType: 'acme_crm',
+    manifest: { adapterType: 'acme_crm', ...(displayName !== undefined ? { displayName } : {}), credentials },
+  });
+
+  it('reads a static declaration, where an absent secret flag means secret', () => {
+    const description = describeModuleCredential(
+      install([{ name: 'main', kind: 'static', fields: [{ name: 'workspace', secret: false }, { name: 'token' }] }]),
+      'main',
+      'acme_crm',
+    );
+    expect(description.how).toBe('key');
+    expect(description.ref).toEqual({ kind: 'module', adapterType: 'acme_crm', declaredCredential: 'main' });
+    expect(description.fields).toEqual([
+      { name: 'workspace', label: 'workspace', secret: false, optional: false, kind: 'text' },
+      { name: 'token', label: 'token', secret: true, optional: false, kind: 'text' },
+    ]);
+  });
+
+  it('reads an oauth2 declaration as sign-in', () => {
+    const description = describeModuleCredential(
+      install([
+        {
+          name: 'main',
+          kind: 'oauth2',
+          fields: [{ name: 'workspace', secret: false }],
+          oauth2: { authorizeUrl: 'https://crm.example.test/a', tokenUrl: 'https://crm.example.test/t' },
+        },
+      ]),
+      'main',
+      'acme_crm',
+    );
+    expect(description).toMatchObject({ how: 'sign-in', fields: [] });
+  });
+
+  it('uses the manifest display name for the system name and letter', () => {
+    const description = describeModuleCredential(
+      install([{ name: 'main', kind: 'static', fields: [{ name: 'token' }] }], 'Zed'),
+      'main',
+      'acme_crm',
+    );
+    expect(description.system).toBe('Zed');
+    expect(description.icon).toEqual({ letter: 'Z' });
+  });
+
+  it('still names a service whose install is gone', () => {
+    expect(describeModuleCredential(undefined, 'main', 'acme_crm')).toMatchObject({
+      system: 'Acme CRM',
+      fields: [],
+      icon: { letter: 'A' },
+    });
+  });
+});
