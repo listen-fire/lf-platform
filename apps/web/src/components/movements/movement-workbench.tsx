@@ -91,6 +91,8 @@ const WRAP_PREFERENCE_KEY = "listen-fire.movements.wrap";
 /** Which reading of the movement the page is showing. Absent is the code
  *  editor, which is where this pane opens. */
 const VIEW_PARAM = "view";
+/** A link into the code names the line to open at (search results do). */
+const LINE_PARAM = "line";
 const DIAGRAM_VIEW = "diagram";
 const ACTIVITY_VIEW = "activity";
 
@@ -1266,6 +1268,21 @@ export function MovementWorkbench(props: MovementWorkbenchProps) {
     },
     [applyScriptEdit],
   );
+
+  // Once the editor holds the saved text, a link that names a line opens
+  // there. Done once per line: a later edit must not pull the cursor back.
+  const lineParam = Number.parseInt(searchParams.get(LINE_PARAM) ?? "", 10);
+  const editorReady = !!snapshot && !!languageRoute && initialSource !== undefined;
+  const revealedLine = useRef<number | null>(null);
+  useEffect(() => {
+    if (!editorReady || !Number.isFinite(lineParam) || lineParam < 1 || revealedLine.current === lineParam) return;
+    const source = editorRef.current?.getSource();
+    if (source === undefined) return;
+    revealedLine.current = lineParam;
+    const from = offsetOf(source, { line: lineParam, col: 1 });
+    const end = source.indexOf("\n", from);
+    editorRef.current?.revealRange(from, end === -1 ? source.length : end);
+  }, [editorReady, lineParam]);
 
   const reveal = (span: { start: { line: number; col: number } }) => {
     const source = editorRef.current?.getSource() ?? "";

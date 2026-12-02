@@ -1,12 +1,18 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { Search } from "lucide-react";
+import { FileCode, Search } from "lucide-react";
 import { unitIsMounted } from "@/lib/capabilities";
 import { useCapabilities } from "@/lib/capabilities-provider";
 import { trpc } from "@/lib/trpc";
 import { NodeIcon } from "./node-icon";
+import { groupResults } from "./global-search-groups";
+
+// A handful: this is a jump to the right file, not a code search page.
+const CODE_GROUP_LIMIT = 5;
+// One letter matches nearly every line, which tells the person nothing.
+const CODE_MIN_CHARS = 2;
 
 function useDebounce(value: string, ms: number) {
   const [debounced, setDebounced] = useState(value);
@@ -25,18 +31,31 @@ function SearchModal({ onClose }: { onClose: () => void }) {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const capabilities = useCapabilities();
 
-  const { data: results, isFetching } =
-    trpc.views.knowledge.graph.globalSearch.useQuery(
-      { search: debouncedQuery, limit: 20 },
-      {
-        enabled: debouncedQuery.length > 0 && unitIsMounted("knowledge", capabilities),
-        keepPreviousData: true,
-      },
-    );
+  // Each source is asked only where its unit runs: a knowledge-only or an
+  // automations-only deployment answers just the half it has.
+  const nodeSearch = trpc.views.knowledge.graph.globalSearch.useQuery(
+    { search: debouncedQuery, limit: 20 },
+    {
+      enabled: debouncedQuery.length > 0 && unitIsMounted("knowledge", capabilities),
+      keepPreviousData: true,
+    },
+  );
+  const codeSearch = trpc.views.movement.grep.useQuery(
+    { search: debouncedQuery, limit: CODE_GROUP_LIMIT },
+    {
+      enabled: debouncedQuery.length >= CODE_MIN_CHARS && unitIsMounted("automations", capabilities),
+      keepPreviousData: true,
+    },
+  );
+  const isFetching = nodeSearch.isFetching || codeSearch.isFetching;
 
-  const items = results ?? [];
+  const groups = useMemo(
+    () => groupResults(nodeSearch.data ?? [], debouncedQuery.length >= CODE_MIN_CHARS ? (codeSearch.data ?? []) : []),
+    [nodeSearch.data, codeSearch.data, debouncedQuery],
+  );
+  const items = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
 
-  useEffect(() => setSelectedIndex(0), [results]);
+  useEffect(() => setSelectedIndex(0), [groups]);
 
   const close = useCallback(() => {
     // Blur so no element holds focus after modal unmounts
@@ -63,28 +82,11 @@ function SearchModal({ onClose }: { onClose: () => void }) {
       setSelectedIndex((i) => Math.max(i - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (items[selectedIndex]) navigate(`/nodes/${items[selectedIndex].nodeId}`);
+      if (items[selectedIndex]) navigate(items[selectedIndex].href);
     } else if (e.key === "Escape") {
       close();
     }
   };
-
-  // Group results by node type
-  const grouped = items.reduce<
-    Array<{ nodeTypeName: string; nodeTypeId: string; items: typeof items }>
-  >((acc, item) => {
-    let group = acc.find((g) => g.nodeTypeId === item.nodeTypeId);
-    if (!group) {
-      group = {
-        nodeTypeName: item.nodeTypeName,
-        nodeTypeId: item.nodeTypeId,
-        items: [],
-      };
-      acc.push(group);
-    }
-    group.items.push(item);
-    return acc;
-  }, []);
 
   // Flat index for keyboard nav
   let flatIndex = 0;
@@ -136,33 +138,50 @@ function SearchModal({ onClose }: { onClose: () => void }) {
                   No matching records
                 </div>
               ) : (
-                grouped.map((group) => (
-                  <div key={group.nodeTypeId}>
+                groups.map((group) => (
+                  <div key={group.key}>
                     <div className="px-4 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wider text-gray-400">
-                      {group.nodeTypeName}
+                      {group.title}
                     </div>
-                    {group.items.map((item) => {
+                    {group.entries.map((entry) => {
                       const idx = flatIndex++;
                       return (
                         <button
-                          key={item.nodeId}
+                          key={entry.key}
                           onMouseEnter={() => setSelectedIndex(idx)}
-                          onClick={() => navigate(`/nodes/${item.nodeId}`)}
+                          onClick={() => navigate(entry.href)}
                           className={`flex w-full items-center gap-3 px-4 py-2 text-left transition-colors ${
                             idx === selectedIndex
                               ? "bg-primary-50"
                               : "hover:bg-gray-50"
                           }`}
                         >
-                          <NodeIcon
-                            nodeTypeId={item.nodeTypeId}
-                            iconSvg={item.iconSvg}
-                            size={16}
-                            className="shrink-0 text-gray-400"
-                          />
-                          <span className="min-w-0 flex-1 truncate text-[14px] text-gray-900">
-                            {item.displayValue ?? item.nodeId.slice(0, 8)}
-                          </span>
+                          {entry.kind === "node" ? (
+                            <>
+                              <NodeIcon
+                                nodeTypeId={entry.hit.nodeTypeId}
+                                iconSvg={entry.hit.iconSvg}
+                                size={16}
+                                className="shrink-0 text-gray-400"
+                              />
+                              <span className="min-w-0 flex-1 truncate text-[14px] text-gray-900">
+                                {entry.hit.displayValue ?? entry.hit.nodeId.slice(0, 8)}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <FileCode size={16} className="shrink-0 text-gray-400" />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[14px] text-gray-900">
+                                  {entry.hit.name}
+                                  <span className="text-gray-400">:{entry.hit.line}</span>
+                                </span>
+                                <span className="block truncate font-mono text-[12px] text-gray-500">
+                                  {entry.hit.text}
+                                </span>
+                              </span>
+                            </>
+                          )}
                         </button>
                       );
                     })}

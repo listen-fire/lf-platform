@@ -1055,6 +1055,7 @@ const TRPC_CALLS: Record<string, { input: (refs: Refs) => unknown; list?: true }
   'views.movement.get': { input: (r) => ({ id: r.automationId }) },
   'views.movement.diagram': { input: (r) => ({ id: r.automationId }) },
   'views.movement.list': { input: () => undefined, list: true },
+  'views.movement.grep': { input: () => ({ search: 'listen' }), list: true },
   'views.movement.delete': { input: (r) => ({ id: r.automationId }) },
   'views.movement.runs': { input: (r) => ({ movementId: r.automationId }) },
   'views.movement.events': { input: (r) => ({ movementId: r.automationId }) },

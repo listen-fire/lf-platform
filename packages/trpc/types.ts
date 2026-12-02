@@ -3,8 +3,8 @@ import { Arrival } from 'engine-contracts';
 import { CapturedWrite } from 'movement-engine/public/adapter';
 import * as _prisma_client_runtime_library from '@prisma/client/runtime/library';
 import { StepFacts } from '@listen-fire/bpmn';
-import { FieldType } from 'legacy-lang';
 import { CatalogSnapshot, InstanceSchema, LanguageVersion, Diagnostic } from 'movement-lang';
+import { FieldType } from 'legacy-lang';
 import * as movement_lang_index from 'movement-lang/index';
 import * as _trpc_server_observable from '@trpc/server/observable';
 import { AskState } from '@listen-fire/ask';
@@ -215,21 +215,6 @@ export type ShownRequest = {
     kept: ShownKept;
 };
 
-/** Identifier type for automations.movement_version */
-export type MovementVersionId = string & {
-    __brand: 'automations.movement_version';
-};
-
-/** Identifier type for automations.trigger_event */
-export type TriggerEventId = string & {
-    __brand: 'automations.trigger_event';
-};
-
-/** Identifier type for automations.trigger_run */
-export type TriggerRunId = string & {
-    __brand: 'automations.trigger_run';
-};
-
 /** What a replay did, said in lines a person reads. */
 export type ReplayOutcome = 
 /** It could not be replayed at all: no such listen or delivery, or no
@@ -298,18 +283,6 @@ export type AutomationStatus = 'live' | 'setting_up' | 'paused' | 'error';
 
 export type TriggerRunMode = 'off' | 'dry_run' | 'live';
 
-/** Which saved version a run executed, against the one that would run
- *  today. A run pins its version at start, so a firing from before the
- *  last save ran OLDER logic than the editor shows — the thing that
- *  otherwise takes a database query to notice. */
-export interface ExecutedMovementVersion {
-    /** The version this run executed. */
-    number: number;
-    /** The version a run started now would execute. */
-    currentNumber: number;
-    isCurrent: boolean;
-}
-
 export interface MovementRunNowFailure {
     ok: false;
     errors: string[];
@@ -361,6 +334,44 @@ export interface MovementRunStatus {
         capUsd: number;
         pausedAt: string;
     };
+}
+/** One write the firing applied (or rehearsed) — the concrete record landed
+ *  in a target system, with the FINAL field values it sent. */
+export interface MovementRunWrite {
+    /** The movement binding / node this write came from. */
+    binding: string;
+    /** `${adapter}:${recordType}` — where the record landed. */
+    target: string;
+    /**
+     * What this write did: `create` (record minted), `update` (at least one
+     * field sent), `attach` (nothing but the parent association sent — a
+     * matched record whose own fields were unchanged), `noop` (nothing sent
+     * at all), or `link` / `unlink` / `delete` for the standalone statements.
+     * `match` is a record a `match` FOUND: listed so a reader sees what the run
+     * resolved to, never written and never counted as a write.
+     */
+    action: string;
+    /** Whether this write actually landed in the target system. False when it
+     *  was REHEARSED — the target instance was constructed `dry_run: true`, or
+     *  the whole run was a rehearsal — so the effect was captured, not
+     *  committed. A live run can still capture a `dry_run` instance's write. */
+    committed: boolean;
+    externalId?: string;
+    /** The edge, for a standalone link/unlink. */
+    link?: unknown;
+    /** The parent record(s) this write hangs off + the connecting edge —
+     *  a linked/tuple write's structural attachment. Absent for root writes. */
+    parents?: unknown;
+    /** What the TARGET SYSTEM did about those parents: `made` (the record was
+     *  not attached and now is) or `already` (it was). Absent for a root write,
+     *  and for runs recorded before the systems were asked. `parents` is what
+     *  the author wrote; this is what the system did about it. */
+    association?: 'made' | 'already';
+    /** The resolved field values sent to the adapter (post no-op suppression) —
+     *  every `?:` outcome and enum coercion already applied. */
+    values: Record<string, unknown>;
+    /** Per-field origin (extraction site / prior write) when captured. */
+    provenance?: unknown;
 }
 
 export type TriggerListItem = {
@@ -815,21 +826,6 @@ export type MovementEventItem = {
 };
 
 /**
- * The STORY VIEW — the whole contract between the server that projects a
- * movement and the renderer that draws it.
- *
- * It lives beside the components rather than inside the API because two
- * mounts consume it (the workbench panel and the standalone page) and one
- * producer fills it. Type-only, so importing it costs the producer nothing at
- * runtime.
- *
- * Every WORD in here arrived from something an adapter declared — a manifest
- * display name, a vocabulary icon, an instance schema's `displayName`. The
- * renderer never knows a system exists; it prints what it was handed.
- *
- */
-
-/**
  * What the server hands every mount of the diagram: the BPMN file drawn from
  * the checked program, and a fact sheet per drawn step keyed by its element
  * id. The browser only shows these; it never reads the program.
@@ -860,6 +856,9 @@ export interface DiagramView {
     steps: StepFacts[];
     rendererVersion: string;
 }
+/** `unreadable`: the program has an error, so nothing is drawn. `pinned`: it
+ *  is written in a language release this renderer does not read, and is drawn
+ *  once it is upgraded. */
 export type DiagramResult = {
     ok: true;
     view: DiagramView;
@@ -1411,6 +1410,13 @@ export type MovementCatalogResponse = TeamCatalogSnapshot & {
         pin: LanguageVersion;
     };
 };
+/** One line of an automation's code that matched the search. */
+export interface CodeSearchMatch {
+    id: string;
+    name: string;
+    line: number;
+    text: string;
+}
 
 export interface CypherResult {
     columns: string[];
@@ -1735,45 +1741,6 @@ export interface SameRecordsRun {
     automationName: string;
     at: string;
     sharedRecords: number;
-}
-
-/** One write the firing applied (or rehearsed) — the concrete record landed
- *  in a target system, with the FINAL field values it sent. */
-export interface MovementRunWrite {
-    /** The movement binding / node this write came from. */
-    binding: string;
-    /** `${adapter}:${recordType}` — where the record landed. */
-    target: string;
-    /**
-     * What this write did: `create` (record minted), `update` (at least one
-     * field sent), `attach` (nothing but the parent association sent — a
-     * matched record whose own fields were unchanged), `noop` (nothing sent
-     * at all), or `link` / `unlink` / `delete` for the standalone statements.
-     * `match` is a record a `match` FOUND: listed so a reader sees what the run
-     * resolved to, never written and never counted as a write.
-     */
-    action: string;
-    /** Whether this write actually landed in the target system. False when it
-     *  was REHEARSED — the target instance was constructed `dry_run: true`, or
-     *  the whole run was a rehearsal — so the effect was captured, not
-     *  committed. A live run can still capture a `dry_run` instance's write. */
-    committed: boolean;
-    externalId?: string;
-    /** The edge, for a standalone link/unlink. */
-    link?: unknown;
-    /** The parent record(s) this write hangs off + the connecting edge —
-     *  a linked/tuple write's structural attachment. Absent for root writes. */
-    parents?: unknown;
-    /** What the TARGET SYSTEM did about those parents: `made` (the record was
-     *  not attached and now is) or `already` (it was). Absent for a root write,
-     *  and for runs recorded before the systems were asked. `parents` is what
-     *  the author wrote; this is what the system did about it. */
-    association?: 'made' | 'already';
-    /** The resolved field values sent to the adapter (post no-op suppression) —
-     *  every `?:` outcome and enum coercion already applied. */
-    values: Record<string, unknown>;
-    /** Per-field origin (extraction site / prior write) when captured. */
-    provenance?: unknown;
 }
 
 /** Which rule chose a run's level (`trigger_run.recording_reason`). */
@@ -9441,6 +9408,34 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 id: string;
                 name: string;
             })[]>;
+            grep: _trpc_server.BuildProcedure<"query", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    search: string;
+                    limit?: number | undefined;
+                };
+                _input_out: {
+                    search: string;
+                    limit: number;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, CodeSearchMatch[]>;
             delete: _trpc_server.BuildProcedure<"mutation", {
                 _config: _trpc_server.RootConfig<{
                     ctx: {

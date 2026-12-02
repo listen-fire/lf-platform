@@ -76,10 +76,10 @@ import {
   saveMovement,
   deleteMovement,
 } from '../../../services/translation_graph/movement/provision';
+import { grepAutomations } from '../../../services/translation_graph/movement/grep';
 import {
   getMovementRow,
   getMovementRowByName,
-  listMovementRows,
   type MovementRow,
 } from '../../../services/translation_graph/movement/store';
 import {
@@ -134,7 +134,6 @@ import {
   USE_CONNECTION,
   connectionUnseen,
   decidingRouter,
-  readableAmong,
   refusalOn,
   seenAmong,
   unseen,
@@ -1722,8 +1721,6 @@ const grepAutomationsSchema = z.object({
   team: z.string().optional(),
 });
 
-const GREP_AUTOMATIONS_MAX_MATCHES = 200;
-
 // GET /automations/grep?pattern=&isRegex=&contextLines=&team= — a search
 // across a team's automations (every team the connection covers when `team`
 // is omitted), so an agent can find where something is used without listing
@@ -1733,54 +1730,8 @@ const grepAutomationsHandler: RequestHandler = jsonHandler(
   grepAutomationsSchema,
   'query',
   async (input) => {
-    let matches = (line: string) => line.includes(input.pattern);
-    if (input.isRegex) {
-      let re: RegExp;
-      try {
-        re = new RegExp(input.pattern);
-      } catch (err) {
-        return { error: `"${input.pattern}" is not a valid regular expression: ${(err as Error).message}` };
-      }
-      matches = (line) => re.test(line);
-    }
-
-    const teams = input.team ? [await resolveToolTeam(input.team)] : await teamSetForReads();
-    const contextLines = input.contextLines ?? 0;
-    const results: {
-      id: string;
-      name: string;
-      teamId: string;
-      line: number;
-      text: string;
-      before: string[];
-      after: string[];
-    }[] = [];
-    let truncated = false;
-
-    teamLoop: for (const teamId of teams) {
-      const rows = await readableAmong(await listMovementRows(teamId), { automationOf: (row) => row.id, teamIds: [teamId] });
-      for (const row of rows) {
-        const lines = row.source.split('\n');
-        for (let i = 0; i < lines.length; i++) {
-          if (!matches(lines[i])) continue;
-          if (results.length >= GREP_AUTOMATIONS_MAX_MATCHES) {
-            truncated = true;
-            break teamLoop;
-          }
-          results.push({
-            id: row.id,
-            name: row.name,
-            teamId,
-            line: i + 1,
-            text: lines[i],
-            before: lines.slice(Math.max(0, i - contextLines), i),
-            after: lines.slice(i + 1, i + 1 + contextLines),
-          });
-        }
-      }
-    }
-
-    return { matches: results, truncated };
+    const teamIds = input.team ? [await resolveToolTeam(input.team)] : await teamSetForReads();
+    return grepAutomations({ pattern: input.pattern, isRegex: input.isRegex, contextLines: input.contextLines, teamIds });
   },
 );
 
