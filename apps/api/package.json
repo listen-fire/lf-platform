@@ -147,7 +147,7 @@
     "@listen-fire/lang-0.15": "workspace:*",
     "@listen-fire/language-versions": "workspace:*",
     "@listen-fire/mcp": "0.12.14",
-    "@listen-fire/bpmn": "0.16.2",
+    "@listen-fire/bpmn": "0.16.3",
     "@listen-fire/movement-lang": "catalog:",
     "@listen-fire/native-valuations": "workspace:*",
     "@listen-fire/slack": "0.14.0",
