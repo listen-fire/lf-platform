@@ -18,6 +18,8 @@ async function signedInAccountEmail(accessToken: string): Promise<string | undef
   try {
     const response = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {
       headers: { Authorization: `Bearer ${accessToken}` },
+      // The sign-in window waits on this; a stalled answer costs the label, not the connect.
+      signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) {
       logger.warn(`[GOOGLE] Could not read the signed-in account: Drive answered ${response.status}`);

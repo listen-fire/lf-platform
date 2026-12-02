@@ -20,7 +20,7 @@ import { GoogleAppAdapter } from '../connector';
 
 const GRANTED = { accessToken: 'access-token', refreshToken: 'refresh-token', expiresAt: 4102444800000 };
 
-async function connect(about: () => Promise<unknown>) {
+async function connect(about: (url: string, init: RequestInit) => Promise<unknown>) {
   const fetchMock = jest.fn().mockImplementation(about);
   global.fetch = fetchMock;
   const authClient = {
@@ -39,8 +39,12 @@ async function connect(about: () => Promise<unknown>) {
 }
 
 describe('Google connect identity', () => {
+  const realFetch = global.fetch;
   beforeEach(() => {
     storedPending.length = 0;
+  });
+  afterAll(() => {
+    global.fetch = realFetch;
   });
 
   it('stores the account email Drive reports for the fresh token', async () => {
@@ -59,6 +63,19 @@ describe('Google connect identity', () => {
     expect(res.redirect).toHaveBeenCalled();
     expect(storedPending).toEqual([GRANTED]);
   });
+
+  it('gives up on a Drive that does not answer, storing no email', async () => {
+    const { res, fetchMock } = await connect(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason));
+        }),
+    );
+
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+    expect(res.redirect).toHaveBeenCalled();
+    expect(storedPending).toEqual([GRANTED]);
+  }, 10_000);
 
   it('still connects when Drive answers with an error status', async () => {
     const { res } = await connect(async () => ({ ok: false, status: 403, json: async () => ({}) }));
