@@ -1,41 +1,23 @@
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 
-import type { ConnectMethod } from '../../../services/credentials/connect_link';
 import type { SchemaTypeDescriptor } from 'movement-engine/public/catalog';
 
 import { getAutomationsQb, getQb } from '../../../lib/kysely';
 import { currentContext } from '../../../services/context';
 import { trpc } from '../trpc';
 import { userProcedure as sharedUserProcedure } from '../procedures';
-import { services } from '../../../adapters/registry';
 import { decryptToken, encryptToken } from '../../../lib/credentials';
 import { ClaimRefusedError, claimPendingCredentials } from '../../../lib/pendingCredentials';
 import { bindFlowToUser, extractStateFromUrl } from '../../../lib/oauthFlows';
-import { slackCredsParser } from '../../../adapters/slack/webApi/apiClient';
-import { affinityCredsParser } from '@listen-fire/affinity/api_client';
-import { airtableCredsParser } from '../../../adapters/airtable/apiClient';
 import { attioCredsParser, getAttioClient } from '../../../adapters/attio/apiClient';
-import { googleCredsParser } from '../../../adapters/google/authClient';
 import {
   connectGmailByRefreshToken,
   gmailCredsParser,
-  gmailDelegatedCredsParser,
   gmailRefreshTokenCredsParser,
   validateGmailMailbox,
 } from '../../../adapters/gmail/apiClient';
-import { gmailConnectMethod } from '../../../adapters/gmail/connect_method';
-import { dropboxCredsParser } from '../../../adapters/dropbox/authClient';
-import { nativeValuationsCredsParser } from '../../../services/translation_graph/adapters/native_valuations';
-import {
-  connectFormSpecForType,
-  gmailFormSpec,
-  granolaCredsParser,
-  type ConnectFormSpec,
-} from '../../../services/credentials/connect_form_spec';
-import { evertraceCredsParser } from '@listen-fire/evertrace/api_client';
-import { dealroomCredsParser } from '@listen-fire/dealroom/api_client';
-import { mcpCredsParser } from '../../../services/translation_graph/adapters/mcp';
+import { connectFormSpecForType, gmailFormSpec, type ConnectFormSpec } from '../../../services/credentials/connect_form_spec';
 import {
   credentialIdentifier,
   persistCredential,
@@ -44,7 +26,7 @@ import {
 import { appIdForArrival } from '../../../services/credentials/app_id';
 import { deleteCredential, forgetCachedClients } from '../../../services/credentials/delete_credential';
 import { intrinsicProvisionerForType, rebasedIntrinsicCredentials } from '../../../services/credentials/intrinsic_provision';
-import { connectMethodForType, isOAuthConnectableType, startConnectOAuth } from '../../../services/credentials/connect_link';
+import { isOAuthConnectableType, startConnectOAuth } from '../../../services/credentials/connect_link';
 import {
   connectableServices,
   describeConnectableType,
@@ -110,7 +92,7 @@ class GmailRefusedError extends Error {
  * What a Gmail save actually stores, checked live first.
  *
  * The connect-LINK forms (connect_form_spec.ts) check before storing anything;
- * the in-app modal skipped it, so a wrong address — or one this installation's
+ * the in-app form once skipped it, so a wrong address — or one this installation's
  * GMAIL_MAILBOX_ALLOWLIST does not name — only failed the first time a run
  * tried to use it. The same functions run here, so the two save paths can never
  * drift.
@@ -384,7 +366,7 @@ function arrivalOf(entry: Entry): 'signed-in' | 'entered' {
 /**
  * The credential + connected-system surface (M-24): everything the live
  * automations UI needs from the retired `pipelineConfiguration` grab-bag —
- * the vault CRUD, the per-provider OAuth connect URLs, the adapter
+ * the vault CRUD, the one sign-in start for every service, the adapter
  * introspection the movement editor's schema formulas run on, and the
  * single-firing detail the activity view opens.
  *
@@ -609,242 +591,6 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
         return { id: input.id };
       }),
 
-    addCredential: userProcedure
-      .input(
-        z.intersection(
-          z.object({
-            name: z.string(),
-            use: GranteesInput.optional(),
-          }),
-          z.union([
-            z.object({
-              type: z.literal(ExternalServiceType.AFFINITY),
-              credentials: affinityCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.ATTIO),
-              credentials: attioCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.SLACK),
-              credentials: slackCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.AIRTABLE),
-              credentials: airtableCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.GOOGLE),
-              credentials: googleCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.GOOGLE_GMAIL),
-              // Either Gmail connect form's posted values: a mailbox address
-              // under the delegated method, a pasted refresh token under oauth.
-              credentials: z.union([gmailRefreshTokenCredsParser, gmailDelegatedCredsParser]),
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.DROPBOX),
-              credentials: dropboxCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.GRANOLA),
-              credentials: granolaCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.EVERTRACE),
-              credentials: evertraceCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.DEALROOM),
-              credentials: dealroomCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.MCP),
-              credentials: mcpCredsParser,
-            }),
-            // The intrinsic types — we own both ends of the auth. The caller
-            // supplies no key; the server mints one with the right scope,
-            // registers it for echo suppression, and stores the plaintext
-            // alongside the api-key row id so the adapter can replay it and
-            // delete can find the row to revoke. `baseUrl` is for a self-hoster
-            // pointing at their own deployment; omitted, it resolves to this
-            // instance.
-            z.object({
-              type: z.enum([
-                ExternalServiceType.NATIVE_VALUATIONS,
-                ExternalServiceType.NATIVE_KNOWLEDGE,
-              ]),
-              baseUrl: z.string().url().optional(),
-            }),
-            z.object({
-              type: z.nativeEnum(ExternalServiceType),
-              claimToken: z.string(),
-            }),
-          ]),
-        ),
-      )
-      .mutation(async ({ input }) => {
-        const ctx = currentContext();
-        const use = await useForNewConnection({ teamId: ctx.user.teamId, use: input.use });
-
-        let credentials: unknown;
-        if ('claimToken' in input) {
-          credentials = await claimPendingCredentials(input.claimToken, ctx.user.id);
-        } else if (!('credentials' in input)) {
-          // Intrinsic credential — the server mints + registers an Listen-Fire-owned
-          // token. WHICH types those are is derived from the provisioner
-          // registry rather than listed here, so adding one cannot leave this
-          // branch behind (see intrinsic_provision.ts). Shared with the
-          // author-time connect-link path so the two can never drift.
-          const provisioner = intrinsicProvisionerForType(input.type);
-          if (!provisioner) {
-            throw new Error(`No intrinsic provisioner is registered for ${input.type}`);
-          }
-          ({ credentials } = await provisioner.provision({
-            teamId: ctx.user.teamId as TeamId,
-            userId: ctx.user.id as UserId,
-            credentialName: input.name,
-            baseUrl: 'baseUrl' in input ? input.baseUrl : undefined,
-          }));
-        } else {
-          credentials = input.credentials;
-        }
-
-        if (input.type === ExternalServiceType.GOOGLE_GMAIL) {
-          credentials = await gmailCredentialToStore(credentials);
-        }
-
-        const appId = appIdForArrival(input.type, 'claimToken' in input ? 'signed-in' : 'entered');
-        await persistCredential({
-          teamId: ctx.user.teamId as TeamId,
-          userId: ctx.user.id as UserId,
-          name: input.name,
-          type: input.type,
-          credentials,
-          use,
-          ...(appId !== undefined ? { appId } : {}),
-        });
-      }),
-
-    updateCredential: userProcedure
-      .input(
-        z.intersection(
-          z.object({
-            id: z.string(),
-            name: z.string(),
-          }),
-          z.union([
-            z.object({
-              type: z.literal(ExternalServiceType.AFFINITY),
-              credentials: affinityCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.ATTIO),
-              credentials: attioCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.SLACK),
-              credentials: slackCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.AIRTABLE),
-              credentials: airtableCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.GOOGLE),
-              credentials: googleCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.GOOGLE_GMAIL),
-              // Either Gmail connect form's posted values: a mailbox address
-              // under the delegated method, a pasted refresh token under oauth.
-              credentials: z.union([gmailRefreshTokenCredsParser, gmailDelegatedCredsParser]),
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.DROPBOX),
-              credentials: dropboxCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.GRANOLA),
-              credentials: granolaCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.EVERTRACE),
-              credentials: evertraceCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.DEALROOM),
-              credentials: dealroomCredsParser,
-            }),
-            z.object({
-              type: z.literal(ExternalServiceType.MCP),
-              credentials: mcpCredsParser,
-            }),
-            // NATIVE_VALUATIONS updates never rotate the api-key (a re-mint
-            // is a delete + add). Caller can only edit name + optional
-            // baseUrl; we preserve apiKey + apiKeyId from the existing row.
-            z.object({
-              type: z.literal(ExternalServiceType.NATIVE_VALUATIONS),
-              baseUrl: z.string().url().optional(),
-            }),
-            z.object({
-              type: z.nativeEnum(ExternalServiceType),
-              claimToken: z.string(),
-            }),
-          ]),
-        ),
-      )
-      .mutation(async ({ input }) => {
-        const ctx = currentContext();
-        if (await connectionUnseen(input.id)) throw connectionNotFound(input.id);
-
-        const existing = await getAutomationsQb(['external_service_credentials'])
-          .selectFrom('external_service_credentials')
-          .where('id', '=', input.id as ExternalServiceCredentialsId)
-          .where('team_id', '=', ctx.user.teamId as TeamId)
-          .select(['type', 'credentials'])
-          .executeTakeFirst();
-        if (existing === undefined) throw connectionNotFound(input.id);
-
-        if (existing.type !== input.type) {
-          throw new Error('Cannot change credentials type');
-        }
-
-        let credentials: unknown;
-        if ('claimToken' in input) {
-          credentials = await claimPendingCredentials(input.claimToken, ctx.user.id);
-        } else if (input.type === ExternalServiceType.NATIVE_VALUATIONS) {
-          const decrypted = await decryptToken(existing.credentials as Buffer, input.id);
-          const prior = nativeValuationsCredsParser.parse(JSON.parse(decrypted));
-          credentials = {
-            apiKey: prior.apiKey,
-            ...(prior.apiKeyId ? { apiKeyId: prior.apiKeyId } : {}),
-            ...(input.baseUrl ? { baseUrl: input.baseUrl } : {}),
-          };
-        } else {
-          credentials = input.credentials;
-        }
-
-        if (input.type === ExternalServiceType.GOOGLE_GMAIL) {
-          credentials = await gmailCredentialToStore(credentials);
-        }
-
-        const encrypted = await encryptToken(JSON.stringify(credentials), input.id);
-
-        await updateStoredCredential({
-          teamId: ctx.user.teamId as TeamId,
-          id: input.id,
-          name: input.name,
-          encrypted,
-          identifier: credentialIdentifier(input.type, credentials),
-          setBy: ctx.user.id as UserId,
-          appId: appIdForArrival(input.type, 'claimToken' in input ? 'signed-in' : 'entered'),
-        });
-
-        forgetCachedClients(input.type, input.id);
-      }),
-
     deleteCredential: userProcedure
       .input(z.object({ id: z.string() }))
       .mutation(async ({ input }) => {
@@ -855,96 +601,6 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
           id: input.id as ExternalServiceCredentialsId,
         });
       }),
-
-    /**
-     * How THIS deployment connects each credential type — the same derivation
-     * the movement catalog advertises. A type whose OAuth connector has no
-     * client-id/secret here falls back to whatever else it can do (Attio: a
-     * pasted access token), so the connect UI never offers a sign-in button
-     * this server can't run.
-     */
-    connectMethods: userProcedure.query(() => {
-      const methods: Partial<Record<ExternalServiceType, ConnectMethod>> = {};
-      for (const type of Object.values(ExternalServiceType)) {
-        methods[type] = connectMethodForType(type);
-      }
-      return methods;
-    }),
-
-    slackConnectUrl: userProcedure.mutation(async () => {
-      const ctx = currentContext();
-      const installUrl = await services.slack?.generateInstallUrl();
-      if (installUrl) {
-        const state = extractStateFromUrl(installUrl);
-        if (state) bindFlowToUser(state, ctx.user.id);
-      }
-      return installUrl;
-    }),
-
-    airtableConnectUrl: userProcedure.mutation(async () => {
-      const ctx = currentContext();
-      const installUrl = await services.airtable?.generateInstallUrl();
-      if (installUrl) {
-        const state = extractStateFromUrl(installUrl);
-        if (state) bindFlowToUser(state, ctx.user.id);
-      }
-      return installUrl;
-    }),
-
-    attioConnectUrl: userProcedure.mutation(async () => {
-      const ctx = currentContext();
-      const installUrl = await services.attio?.generateInstallUrl();
-      if (installUrl) {
-        const state = extractStateFromUrl(installUrl);
-        if (state) bindFlowToUser(state, ctx.user.id);
-      }
-      return installUrl;
-    }),
-
-    googleConnectUrl: userProcedure.mutation(async () => {
-      const ctx = currentContext();
-      const installUrl = await services.google?.generateInstallUrl();
-      if (installUrl) {
-        const state = extractStateFromUrl(installUrl);
-        if (state) bindFlowToUser(state, ctx.user.id);
-      }
-      return installUrl;
-    }),
-
-    /**
-     * How THIS deployment connects a Gmail mailbox. `connectMethods` above
-     * cannot answer it: under the sign-in method a deployment with no OAuth
-     * client still offers a key-entry form, and so does the delegated method —
-     * but one asks for a refresh token and the other for a mailbox address, and
-     * the UI must not show the wrong one.
-     */
-    gmailConnectPolicy: userProcedure.query(() => ({
-      method: gmailConnectMethod(),
-      signIn: Boolean(services.gmail),
-    })),
-
-    // Only answers on a deployment that connects Gmail by sign-in; under the
-    // delegated method `services.gmail` is unregistered and this returns
-    // undefined.
-    gmailConnectUrl: userProcedure.mutation(async () => {
-      const ctx = currentContext();
-      const installUrl = await services.gmail?.generateInstallUrl();
-      if (installUrl) {
-        const state = extractStateFromUrl(installUrl);
-        if (state) bindFlowToUser(state, ctx.user.id);
-      }
-      return installUrl;
-    }),
-
-    dropboxConnectUrl: userProcedure.mutation(async () => {
-      const ctx = currentContext();
-      const installUrl = services.dropbox?.generateInstallUrl();
-      if (installUrl) {
-        const state = extractStateFromUrl(installUrl);
-        if (state) bindFlowToUser(state, ctx.user.id);
-      }
-      return installUrl;
-    }),
 
     attioListObjects: userProcedure
       .input(
@@ -1065,17 +721,7 @@ decidesEach('credentials', {
   startSignIn: USE_CONNECTION,
   create: EXEMPT.newConnection,
   change: USE_CONNECTION,
-  addCredential: EXEMPT.newConnection,
-  updateCredential: USE_CONNECTION,
   deleteCredential: USE_CONNECTION,
-  connectMethods: EXEMPT.deploymentConnects,
-  slackConnectUrl: EXEMPT.newConnection,
-  airtableConnectUrl: EXEMPT.newConnection,
-  attioConnectUrl: EXEMPT.newConnection,
-  googleConnectUrl: EXEMPT.newConnection,
-  gmailConnectPolicy: EXEMPT.deploymentConnects,
-  gmailConnectUrl: EXEMPT.newConnection,
-  dropboxConnectUrl: EXEMPT.newConnection,
   attioListObjects: USE_CONNECTION,
   listEntryPoints: USE_CONNECTION,
   describeTypes: USE_CONNECTION,

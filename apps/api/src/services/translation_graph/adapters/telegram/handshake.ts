@@ -195,8 +195,8 @@ export async function ensureSharedTelegramTeamCredential(input: {
   const { use } = input;
   if (use === undefined) return { needsUse: true };
 
-  // Mirror the standard credential-create path (pipelineConfiguration
-  // .addCredential): randomUUID id → encryptToken(JSON, id) → insert.
+  // Mirror the standard credential-create path (`credentials.create`
+  // → persistCredential): randomUUID id → encryptToken(JSON, id) → insert.
   // The payload is empty (`{}`) — a secret-less, connected credential.
   const name = input.name?.trim() || SHARED_TELEGRAM_CREDENTIAL_NAME;
   const id = randomUUID();

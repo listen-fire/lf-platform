@@ -8,10 +8,10 @@
 // credential envelope.
 //
 // One provisioner per intrinsic credential type, paired with the SAME minting
-// logic the in-app `addCredential` mutation runs (pipelineConfiguration.ts), so
+// logic the in-app `credentials.create` mutation runs (views/credentials.ts), so
 // the connect-link path and the in-app path can never drift. The connect-link
 // landing route (connect.ts) calls `intrinsicProvisionerForType` on submit;
-// `addCredential` calls the same provisioner for its own intrinsic branch.
+// `credentials.create` calls the same provisioner for a made-by-Listen-Fire entry.
 
 import { z } from 'zod';
 

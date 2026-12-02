@@ -1,114 +1,54 @@
 // The `connect-credential` connect-action handler.
 //
-// Runs the real OAuth flow for an integration's credential — the same flow
-// the Connections page's IntegrationModal uses — but triggered from the chat
-// affordance. The agent's offerCredentialConnect tool emits a suggestedAction
-// with connectAction { kind: 'connect-credential', adapter, serviceType };
-// panel.tsx dispatches it here. On success the credential is persisted and the
-// catalog refreshed, and the panel sends a follow-up so the agent resumes.
+// Runs a service's sign-in for an integration's credential — the same one the
+// credential form runs — but triggered from the chat affordance. The agent's
+// offerCredentialConnect tool emits a suggestedAction with connectAction
+// { kind: 'connect-credential', adapter, serviceType }; panel.tsx dispatches
+// it here. On success the credential is stored and the catalog refreshed, and
+// the panel sends a follow-up so the agent resumes.
 //
-// OAuth chain (mirrors integration-modal.tsx):
-//   <service>ConnectUrl.mutate() -> window.open(popup)
+//   credentials.startSignIn({ service }) -> the sign-in popup
 //   -> BroadcastChannel('listen-fire-oauth') yields { claimToken }
-//   -> addCredential.mutate({ name, type, claimToken, use }) claims + stores it,
-//      with who may use it, asked of the person before the popup opens.
+//   -> credentials.create({ service, name, use, entry: claim }) claims and
+//      stores it, with who may use it, asked of the person before the popup opens.
 
-import { ExternalServiceType } from "#trpc";
-import {
-  registerConnectActionHandler,
-  type ConnectActionContext,
-  type ConnectActionTrpcClient,
-} from './registry';
+import { awaitSignIn } from '@/components/credentials/sign-in-popup';
 
-/** Per-service connect-url mutation, keyed by ExternalServiceType string —
- *  mirrors integration-modal.tsx's urlGetters. Returns undefined for a
- *  service with no OAuth connect flow. */
-export function selectConnectUrlMutation(
-  serviceType: string,
-  client: ConnectActionTrpcClient,
-): (() => Promise<string | undefined>) | undefined {
-  const pc = client.views?.credentials;
-  if (!pc) return undefined;
-  const map: Record<string, () => Promise<string | undefined>> = {
-    SLACK: () => pc.slackConnectUrl.mutate(),
-    AIRTABLE: () => pc.airtableConnectUrl.mutate(),
-    ATTIO: () => pc.attioConnectUrl.mutate(),
-    GOOGLE: () => pc.googleConnectUrl.mutate(),
-    // Answers only on a deployment that connects Gmail by sign-in; elsewhere it
-    // resolves undefined, which the handler reports as "no OAuth flow here".
-    GOOGLE_GMAIL: () => pc.gmailConnectUrl.mutate(),
-    DROPBOX: () => pc.dropboxConnectUrl.mutate(),
-  };
-  return map[serviceType];
-}
-
-/** Open the OAuth popup and resolve with the claimToken from the
- *  'listen-fire-oauth' broadcast — or null if the user abandons the popup or it
- *  times out, so a dispatched chat turn never hangs waiting for a grant
- *  that will not arrive. */
-function awaitOAuthClaim(url: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    const ch = new BroadcastChannel('listen-fire-oauth');
-    let settled = false;
-    let pollId: ReturnType<typeof setInterval> | undefined;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-    const settle = (value: string | null) => {
-      if (settled) return;
-      settled = true;
-      ch.close();
-      if (pollId !== undefined) clearInterval(pollId);
-      if (timeoutId !== undefined) clearTimeout(timeoutId);
-      resolve(value);
-    };
-
-    ch.onmessage = (event) => {
-      const claimToken = (event.data as { claimToken?: string })?.claimToken;
-      if (claimToken) settle(claimToken);
-    };
-
-    const popup = window.open(url, '_blank');
-    // No claim is broadcast if the user closes the popup without finishing —
-    // poll for its closure so this resolves null rather than hanging.
-    if (popup) {
-      pollId = setInterval(() => {
-        if (popup.closed) settle(null);
-      }, 500);
-    }
-    // Backstop so an abandoned flow never stalls the turn indefinitely.
-    timeoutId = setTimeout(() => settle(null), 5 * 60_000);
-  });
-}
+import { registerConnectActionHandler, type ConnectActionContext } from './registry';
 
 async function connectCredentialHandler(ctx: ConnectActionContext): Promise<void> {
-  if (!ctx.serviceType) {
+  const serviceType = ctx.serviceType;
+  if (!serviceType) {
     throw new Error('connect-credential needs a serviceType.');
   }
-  const getUrl = selectConnectUrlMutation(ctx.serviceType, ctx.client);
-  if (!getUrl) {
-    throw new Error(`No OAuth connect flow for ${ctx.serviceType}.`);
+  // The service as this deployment connects it: only one it signs in to has a sign-in to run.
+  const offered = await ctx.client.views.credentials.services.query();
+  const service = offered.find(
+    (candidate) => candidate.how === 'sign-in' && candidate.ref.kind === 'type' && candidate.ref.type === serviceType,
+  )?.ref;
+  if (service === undefined || service.kind !== 'type') {
+    throw new Error(`No sign-in for ${serviceType} on this server.`);
   }
   // Asked before anything opens: declining creates nothing.
   const use = await ctx.chooseUse();
   if (use === null) return;
 
-  const url = await getUrl();
-  // No install URL means this deployment registered no OAuth app for the
-  // service, so there is nothing to open. Fail the way an unknown service type
-  // does rather than resolving — a silent resolve makes the panel announce a
+  const started = await ctx.client.views.credentials.startSignIn.mutate({ service });
+  // No sign-in app is registered for the service here, so there is nothing to
+  // open. Fail rather than resolve: a silent resolve makes the panel announce a
   // connection that never happened.
-  if (!url) {
-    throw new Error(`No OAuth connect flow for ${ctx.serviceType} on this server.`);
+  if (!('url' in started)) {
+    throw new Error(`No sign-in for ${serviceType} on this server.`);
   }
 
-  const claimToken = await awaitOAuthClaim(url);
-  if (!claimToken) return; // popup closed without completing
+  const outcome = await awaitSignIn(started.url);
+  if (outcome === null || outcome.kind !== 'claim') return; // popup closed without completing
 
-  await ctx.client.views.credentials.addCredential.mutate({
+  await ctx.client.views.credentials.create.mutate({
+    service,
     name: ctx.adapter,
-    type: ctx.serviceType as ExternalServiceType,
-    claimToken,
     use,
+    entry: { kind: 'claim', claimToken: outcome.claimToken },
   });
 
   ctx.refreshInstance({

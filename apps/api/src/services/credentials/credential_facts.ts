@@ -81,6 +81,10 @@ export interface CredentialDetail extends CredentialRowFacts {
   programLines: string[];
   usedBy: UsedBy;
   actions: CredentialAction[];
+  /** What Reconnect, Replace key and Edit build their form from: the way this
+   *  credential was connected, which may not be the way its service connects
+   *  now. Null when locked. */
+  service: ServiceDescription | null;
   telegram?: { teamBotConnected: boolean; yourAccount: string | null };
 }
 
@@ -423,6 +427,7 @@ export async function credentialDetail(teamId: TeamId, id: string): Promise<Cred
       programLines: [],
       usedBy: { automations: [], movements: [] },
       actions: [],
+      service: null,
     };
   }
   const program = (await programUsage(teamId)).get(String(read.row.id));
@@ -436,6 +441,7 @@ export async function credentialDetail(teamId: TeamId, id: string): Promise<Cred
     programLines: program?.connectLines ?? [],
     usedBy,
     actions: actionsOf(read),
+    service: read.description,
     ...(read.row.type === ExternalServiceType.TELEGRAM
       ? { telegram: { teamBotConnected: read.opened.readable, yourAccount: await yourTelegramAccount(teamId) } }
       : {}),

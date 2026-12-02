@@ -168,6 +168,7 @@ describe('credential facts', () => {
       permissions: null,
       status: null,
       actions: [],
+      service: null,
       usedBy: { automations: [], movements: [] },
     });
     expect(JSON.stringify(detail)).not.toContain('mcp.example.com');
@@ -292,6 +293,8 @@ describe('credential facts', () => {
     expect(detail).toMatchObject({ system: 'Gmail', how: 'key', identity: 'desk@example.com', status: null, permissions: null });
     expect(detail?.fields).toEqual([{ name: 'mailbox', label: 'Mailbox address', secret: false, value: 'desk@example.com' }]);
     expect(detail?.actions).toEqual(['edit', 'delete']);
+    // Edit builds its form from the way this mailbox was connected, whatever this deployment does now.
+    expect(detail?.service).toMatchObject({ how: 'key', fields: [expect.objectContaining({ name: 'mailbox' })] });
   });
 
   it('Gmail shows its mailbox and what the sign-in granted', async () => {

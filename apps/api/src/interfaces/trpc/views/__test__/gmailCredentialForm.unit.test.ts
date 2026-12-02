@@ -1,10 +1,11 @@
-// The in-app "add/edit credential" modal's save path for Gmail
-// (addCredential / updateCredential, GOOGLE_GMAIL branch) — the second of the
-// three mailbox-allowlist enforcement sites. The connect-LINK form
+// The credential form's save path for Gmail (`create`, GOOGLE_GMAIL, a
+// deployment that names mailboxes it was delegated) — the second of the three
+// mailbox-allowlist enforcement sites. The connect-LINK form
 // (connect_form_spec.ts) already ran `validateGmailMailbox` before storing;
-// this locks that the modal now runs the SAME function, so a wrong address or
-// an unallowlisted one is refused on the form instead of surfacing later in a
-// run.
+// this locks that the form runs the SAME function, so a wrong address or an
+// unallowlisted one is refused on the form instead of surfacing later in a run.
+
+process.env.GMAIL_CONNECT_METHOD = 'delegated';
 
 const validateMock = jest.fn();
 jest.mock('../../../../services/access/decide', () => jest.requireActual('../../../../test/access_defaults').teamDefaults());
@@ -41,6 +42,8 @@ import ExternalServiceType from '../../../../generated/kysely/automations/Extern
 import { credentialsRouter } from '../credentials';
 import { trpc } from '../../trpc';
 
+const GMAIL = { kind: 'type', type: ExternalServiceType.GOOGLE_GMAIL } as const;
+
 function caller() {
   const router = credentialsRouter(trpc.procedure);
   return router.createCaller({ authorise: async () => {} });
@@ -51,7 +54,7 @@ beforeEach(() => {
   persistMock.mockClear();
 });
 
-describe('addCredential — Gmail runs the live check before storing', () => {
+describe('create — Gmail runs the live check before storing', () => {
   it('refuses without storing when the mailbox is not allowlisted (or otherwise fails the live check)', async () => {
     validateMock.mockResolvedValue({
       ok: false,
@@ -59,10 +62,11 @@ describe('addCredential — Gmail runs the live check before storing', () => {
     });
 
     await expect(
-      caller().addCredential({ use: [{ kind: 'team' }],
+      caller().create({
+        service: GMAIL,
         name: 'Deals mailbox',
-        type: ExternalServiceType.GOOGLE_GMAIL,
-        credentials: { mailbox: 'someone@example.com' },
+        use: [{ kind: 'team' }],
+        entry: { kind: 'fields', values: { mailbox: 'someone@example.com' } },
       }),
     ).rejects.toThrow('GMAIL_MAILBOX_ALLOWLIST');
 
@@ -78,10 +82,11 @@ describe('addCredential — Gmail runs the live check before storing', () => {
       profile: { emailAddress: 'deals@example.com', historyId: '1' },
     });
 
-    await caller().addCredential({ use: [{ kind: 'team' }],
+    await caller().create({
+      service: GMAIL,
       name: 'Deals mailbox',
-      type: ExternalServiceType.GOOGLE_GMAIL,
-      credentials: { mailbox: 'deals@example.com' },
+      use: [{ kind: 'team' }],
+      entry: { kind: 'fields', values: { mailbox: 'deals@example.com' } },
     });
 
     expect(persistMock).toHaveBeenCalledWith(

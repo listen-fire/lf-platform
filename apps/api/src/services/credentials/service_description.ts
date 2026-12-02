@@ -14,7 +14,7 @@ import { listRemoteAdapters } from '../translation_graph/adapters/remote/store';
 import { connectMethodForType, isOAuthConnectableType } from './connect_link';
 import { connectFormSpecForType, gmailFormSpec, type ConnectFormField } from './connect_form_spec';
 import { attioCredentialWay, gmailCredentialShape } from './app_id';
-import { fillableFields } from './remote_module_connect';
+import { fillableFields, remoteModuleSignInRedirectUri } from './remote_module_connect';
 
 export type ConnectHow = 'sign-in' | 'key' | 'made-by-listen-fire' | 'built-in' | 'shared-bot';
 
@@ -93,6 +93,22 @@ function describedField(field: ConnectFormField): DescribedField {
   };
 }
 
+// What a person needs to know before signing in, where the provider's own page
+// will not tell them.
+const SIGN_IN_GUIDE: Partial<Record<ExternalServiceType, string[]>> = {
+  [ExternalServiceType.GOOGLE_GMAIL]: [
+    'Sign in as the mailbox itself, not as yourself: the account you pick is the mailbox automations read and answer.',
+  ],
+  [ExternalServiceType.SLACK]: [
+    'Listen-Fire joins a public channel the first time it posts there.',
+    'To use a private channel, add the Listen-Fire app to it first: Integrations, then Add apps, or /invite.',
+  ],
+};
+
+function signInGuide(type: ExternalServiceType): string[] {
+  return SIGN_IN_GUIDE[type] ?? [];
+}
+
 // Only Gmail pairs a sign-in with a pasted entry. Elsewhere a form spec under
 // the oauth method is not offered at all (Attio's is the fallback for a
 // deployment with no OAuth app), so the spec's presence alone says nothing.
@@ -116,7 +132,7 @@ export function describeType(type: ExternalServiceType): ServiceDescription | un
     case 'app-only':
       return undefined;
     case 'oauth':
-      return { ...base, how: 'sign-in', fields: [], guide: [], ...pastedAlternative(type) };
+      return { ...base, how: 'sign-in', fields: [], guide: signInGuide(type), ...pastedAlternative(type) };
     case 'intrinsic':
       return { ...base, how: 'made-by-listen-fire', fields: [], guide: [] };
     case 'handshake':
@@ -183,7 +199,13 @@ export function describeModuleCredential(
   }));
   switch (declaration.kind) {
     case 'oauth2':
-      return { ...base, how: 'sign-in', fields };
+      // The provider refuses a sign-in that returns anywhere its app does not list.
+      return {
+        ...base,
+        how: 'sign-in',
+        fields,
+        guide: [`The provider's OAuth app lists ${remoteModuleSignInRedirectUri()} as a redirect URL.`],
+      };
     case 'static':
       return { ...base, how: 'key', fields };
     default:
@@ -260,7 +282,13 @@ function describeStoredGmail(appId: string | null): ServiceDescription {
     }
     case 'oauth':
     case null:
-      return { ...base, how: 'sign-in', fields: [], guide: [], ...pastedAlternative(ExternalServiceType.GOOGLE_GMAIL) };
+      return {
+        ...base,
+        how: 'sign-in',
+        fields: [],
+        guide: signInGuide(ExternalServiceType.GOOGLE_GMAIL),
+        ...pastedAlternative(ExternalServiceType.GOOGLE_GMAIL),
+      };
     default:
       return neverAsAny(shape);
   }

@@ -2,8 +2,8 @@
 // decrypted credentials envelope into a stored, team-bound
 // `external_service_credentials` row.
 //
-// Two callers share this: the in-app `addCredential` tRPC mutation (popup
-// connect flow) and the author-time connect-LINK landing route
+// Two callers share this: the in-app `credentials.create` tRPC mutation (the
+// credential form) and the author-time connect-LINK landing route
 // (`/api/connect/:token/complete`). Both end up with the same envelope (from a
 // claim token) and need identical lifecycle + encryption + identifier handling
 // — so that logic lives here once rather than being reimplemented per caller.
@@ -75,7 +75,7 @@ interface PersistCredentialInput {
    * same (team, type, name) so this acts as an upsert-by-name rather than
    * stacking a second row. Used by the connect-LINK path, where re-opening a
    * link for an already-connected adapter must REPLACE the key, not duplicate
-   * it. The in-app `addCredential` path leaves this off (it explicitly creates
+   * it. The in-app `credentials.create` path leaves this off (it explicitly creates
    * new named rows). Without this flag a second insert with the same (team, name)
    * throws CredentialNameTakenError (enforced by the DB unique constraint).
    */

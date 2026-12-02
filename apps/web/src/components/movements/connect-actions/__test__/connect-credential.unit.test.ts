@@ -2,59 +2,51 @@ jest.mock('@/lib/trpc', () => ({ trpc: { useUtils: () => ({}) } }));
 
 import type { Grantee } from '@/components/access/grantees';
 import { runConnectAction } from '../registry';
-import { selectConnectUrlMutation } from '../connect-credential';
+import '../connect-credential';
 
-describe('selectConnectUrlMutation', () => {
-  it('routes ATTIO to attioConnectUrl', () => {
-    const mutate = jest.fn();
-    const client = {
-      views: { credentials: { attioConnectUrl: { mutate } } },
-    } as any;
-    const getUrl = selectConnectUrlMutation('ATTIO', client);
-    expect(getUrl).toBeDefined();
-  });
+const SLACK = { kind: 'type', type: 'SLACK' };
 
-  it('returns undefined for a service with no OAuth flow', () => {
-    expect(selectConnectUrlMutation('NOT_A_SERVICE', {} as any)).toBeUndefined();
+function client(options: { services?: unknown[] } = {}) {
+  const services = { query: jest.fn(async () => options.services ?? [{ ref: SLACK, how: 'sign-in' }]) };
+  const startSignIn = { mutate: jest.fn(async () => ({ url: 'https://slack.test/authorize' })) };
+  const create = { mutate: jest.fn(async () => ({ id: 'cred-1' })) };
+  return { startSignIn, create, client: { views: { credentials: { services, startSignIn, create } } } as any };
+}
+
+/** The popup finishes: a claim arrives on the channel the handler listens on. */
+function popupThatSignsIn() {
+  const channels: { onmessage?: (event: { data: unknown }) => void; close: () => void }[] = [];
+  class FakeChannel {
+    onmessage?: (event: { data: unknown }) => void;
+    constructor() {
+      channels.push(this);
+    }
+    close() {}
+  }
+  Object.assign(globalThis, {
+    BroadcastChannel: FakeChannel,
+    window: {
+      open: () => {
+        setTimeout(() => channels[0]?.onmessage?.({ data: { claimToken: 'claim-1' } }), 0);
+        return undefined;
+      },
+    },
   });
-});
+}
 
 describe('connecting a credential from the editor', () => {
-  function client() {
-    const slackConnectUrl = { mutate: jest.fn(async () => 'https://slack.test/authorize') };
-    const addCredential = { mutate: jest.fn(async () => undefined) };
-    return { slackConnectUrl, addCredential, client: { views: { credentials: { slackConnectUrl, addCredential } } } as any };
-  }
-
-  it('asks who may use the connection first, and creates nothing when the person declines', async () => {
-    const { slackConnectUrl, addCredential, client: c } = client();
+  it('asks who may use the connection first, and starts nothing when the person declines', async () => {
+    const { startSignIn, create, client: c } = client();
     const chooseUse = jest.fn(async () => null);
     await runConnectAction('connect-credential', { adapter: 'slack', serviceType: 'SLACK', client: c, refreshInstance: jest.fn(), chooseUse });
     expect(chooseUse).toHaveBeenCalledTimes(1);
-    expect(slackConnectUrl.mutate).not.toHaveBeenCalled();
-    expect(addCredential.mutate).not.toHaveBeenCalled();
+    expect(startSignIn.mutate).not.toHaveBeenCalled();
+    expect(create.mutate).not.toHaveBeenCalled();
   });
 
-  it('passes the chosen list to addCredential with the claim, once the person has finished the sign-in', async () => {
-    const { addCredential, client: c } = client();
-    const channels: { onmessage?: (event: { data: { claimToken: string } }) => void; close: () => void }[] = [];
-    class FakeChannel {
-      onmessage?: (event: { data: { claimToken: string } }) => void;
-      constructor() {
-        channels.push(this);
-      }
-      close() {}
-    }
-    Object.assign(globalThis, {
-      BroadcastChannel: FakeChannel,
-      window: {
-        open: () => {
-          // The popup finishes: the claim arrives on the channel the handler is listening on.
-          setTimeout(() => channels[0]?.onmessage?.({ data: { claimToken: 'claim-1' } }), 0);
-          return undefined;
-        },
-      },
-    });
+  it('creates the credential with the chosen list and the claim, once the person has finished the sign-in', async () => {
+    const { startSignIn, create, client: c } = client();
+    popupThatSignsIn();
     const use: Grantee[] = [{ kind: 'user', userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }];
 
     await runConnectAction('connect-credential', {
@@ -65,6 +57,25 @@ describe('connecting a credential from the editor', () => {
       chooseUse: jest.fn(async () => use),
     });
 
-    expect(addCredential.mutate).toHaveBeenCalledWith({ name: 'slack', type: 'SLACK', claimToken: 'claim-1', use });
+    expect(startSignIn.mutate).toHaveBeenCalledWith({ service: SLACK });
+    expect(create.mutate).toHaveBeenCalledWith({
+      service: SLACK,
+      name: 'slack',
+      use,
+      entry: { kind: 'claim', claimToken: 'claim-1' },
+    });
+  });
+
+  it('fails for a service this server does not sign in to', async () => {
+    const { client: c } = client({ services: [{ ref: { kind: 'type', type: 'ATTIO' }, how: 'key' }] });
+    await expect(
+      runConnectAction('connect-credential', {
+        adapter: 'attio',
+        serviceType: 'ATTIO',
+        client: c,
+        refreshInstance: jest.fn(),
+        chooseUse: jest.fn(async () => [{ kind: 'team' as const }]),
+      }),
+    ).rejects.toThrow('No sign-in for ATTIO on this server.');
   });
 });

@@ -20,6 +20,8 @@ const key: CredentialDetail = {
   programLines: ['connect `@lf/affinity` using affinity'],
   usedBy: { automations: [{ id: 'a1', name: 'CRM sync' }], movements: [{ id: 'm1', name: 'deal_triage' }] },
   actions: ['replace-key', 'delete'],
+  // What the form is built from; the pane itself never reads it.
+  service: null,
 };
 
 const signIn: CredentialDetail = {

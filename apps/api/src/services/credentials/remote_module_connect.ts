@@ -32,7 +32,6 @@ import type { Grantee } from '../access/statement';
 
 import { getAutomationsQb } from '../../lib/kysely';
 import { oauthRedirectBaseUrl } from '../../lib/api_base_url';
-import ExternalServiceType from '../../generated/kysely/automations/ExternalServiceType';
 import { getRemoteAdapter, parseStoredManifest, type RemoteAdapterRow } from '../translation_graph/adapters/remote/store';
 import { loadRemoteInstallPayload } from '../translation_graph/adapters/resolve';
 import { mintRemoteModuleCredential, rewriteRemoteModuleCredential } from './remote_credential';
@@ -83,9 +82,10 @@ export function remoteModuleSignInRedirectUri(): string {
   return `${oauthRedirectBaseUrl().replace(/\/$/, '')}/remote-adapters/callback`;
 }
 
-/** Where the member lands once a sign-in is complete or refused. */
-export function remoteModuleSettingsUrl(outcome: { connected: string } | { error: string }): string {
-  const url = new URL(`${oauthRedirectBaseUrl().replace(/\/$/, '')}/settings/remote-adapters`);
+/** Where the member lands once a sign-in is complete or refused: the same
+ *  callback page, which tells the credential form that started it. */
+export function remoteModuleSignInDoneUrl(outcome: { connected: string } | { error: string }): string {
+  const url = new URL(remoteModuleSignInRedirectUri());
   if ('connected' in outcome) url.searchParams.set('connected', outcome.connected);
   else url.searchParams.set('error', outcome.error);
   return url.toString();
@@ -176,48 +176,6 @@ function validatedFields(
 }
 
 // ── Listing ─────────────────────────────────────────────────────────────────
-
-/**
- * What one installed module declares and the credentials already created for
- * each declaration. Never a secret value: a field says only whether it is
- * secret, and an oauth2 declaration only whether the install holds an OAuth
- * app to sign in with.
- */
-export async function listRemoteModuleCredentials(input: { teamId: TeamId; adapterType: string }) {
-  const install = await loadInstall(input);
-  const rows = await getAutomationsQb(['external_service_credentials'])
-    .selectFrom('external_service_credentials')
-    .where('team_id', '=', input.teamId)
-    .where('type', '=', ExternalServiceType.REMOTE)
-    .where('app_id', '=', install.row.adapter_type)
-    .where('declared_credential', 'is not', null)
-    .select(['id', 'name', 'declared_credential'])
-    .orderBy('created_at', 'asc')
-    .execute();
-
-  const declarations = await Promise.all(
-    install.declarations.map(async (declaration) => ({
-      name: declaration.name,
-      fields: fillableFields(declaration).map((field) => ({
-        name: field.name,
-        label: field.label ?? field.name,
-        secret: field.secret !== false,
-        optional: field.optional === true,
-      })),
-      credentials: rows
-        .filter((row) => row.declared_credential === declaration.name)
-        .map((row) => ({ id: row.id as unknown as string, name: row.name })),
-      ...(declaration.kind === 'oauth2'
-        ? {
-            kind: 'oauth2' as const,
-            signInAvailable:
-              (await oauthClientOf({ teamId: input.teamId, install, declaredCredential: declaration.name })) !== undefined,
-          }
-        : { kind: 'static' as const }),
-    })),
-  );
-  return { adapterType: install.row.adapter_type, redirectUri: remoteModuleSignInRedirectUri(), declarations };
-}
 
 // ── Static: entered once ────────────────────────────────────────────────────
 

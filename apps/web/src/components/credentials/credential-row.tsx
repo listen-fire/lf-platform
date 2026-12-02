@@ -7,7 +7,7 @@ import { setByName, type BuiltInRowFacts, type ConnectHow, type CredentialRowFac
 
 const SMALL_ICON = 'h-3 w-3 shrink-0';
 
-function HowIcon({ how }: { how: ConnectHow }) {
+export function HowIcon({ how }: { how: ConnectHow }) {
   switch (how) {
     case 'sign-in':
     case 'shared-bot':

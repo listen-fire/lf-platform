@@ -55,6 +55,8 @@ describe('describeType', () => {
         expect.objectContaining({ name: 'refreshToken', secret: true, optional: false }),
       ]);
       expect(description?.alternative?.guide.length).toBeGreaterThan(0);
+      // Who to sign in as: the mailbox, not the person.
+      expect(description?.guide.join(' ')).toContain('mailbox itself');
     });
   });
 
@@ -116,6 +118,8 @@ describe('describeModuleCredential', () => {
       'acme_crm',
     );
     expect(description.how).toBe('sign-in');
+    // The address the provider's app must list, or the sign-in cannot come back.
+    expect(description.guide.join(' ')).toMatch(/\/remote-adapters\/callback as a redirect URL/);
   });
 
   it('keeps the fields entered with a sign-in, without the token fields it stores', () => {

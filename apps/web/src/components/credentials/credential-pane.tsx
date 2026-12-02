@@ -13,7 +13,6 @@ import { Modal } from '@/components/ontology/modal';
 import { AccessPanel } from '@/components/access/access-panel';
 import { ConnectionDeliveries } from '@/components/integrations/connection-deliveries';
 import { eventCountLine, firedLine } from '@/components/integrations/delivery-lines';
-import { CONNECTABLE_CREDENTIAL_TYPES, IntegrationModal } from '@/components/integrations/integration-modal';
 
 import {
   BuiltInDetailView,
@@ -21,8 +20,8 @@ import {
   PaneBody,
   type BuiltInDetail,
   type CredentialAction,
-  type CredentialDetail,
 } from './credential-detail';
+import { CredentialForm } from './credential-form';
 import { Row, SkeletonPane } from './detail-sections';
 import { DeleteCredentialDialog } from './delete-credential-dialog';
 import { GoogleSheetsSection } from './google-sheets-section';
@@ -79,18 +78,11 @@ export function PaneMessage({ text }: { text: string }) {
   );
 }
 
-// Until the new credential form lands, Reconnect, Replace key and Edit open
-// today's integration modal, which knows the built-in service types only.
-function modalTarget(detail: CredentialDetail): { id: string; name: string; type: string } | null {
-  if (!('serviceType' in detail.icon) || !CONNECTABLE_CREDENTIAL_TYPES.has(detail.icon.serviceType)) return null;
-  return { id: detail.id, name: detail.name, type: detail.icon.serviceType };
-}
-
 export function CredentialPane({ id }: { id: string }) {
   const router = useRouter();
   const utils = trpc.useUtils();
   const { data: detail, error } = trpc.views.credentials.detail.useQuery({ id });
-  const [changing, setChanging] = useState<{ id: string; name: string; type: string } | null>(null);
+  const [changing, setChanging] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [changingUse, setChangingUse] = useState(false);
 
@@ -107,7 +99,7 @@ export function CredentialPane({ id }: { id: string }) {
       case 'reconnect':
       case 'replace-key':
       case 'edit':
-        setChanging(modalTarget(detail));
+        setChanging(true);
         return;
       case 'delete':
         setDeleting(true);
@@ -135,14 +127,13 @@ export function CredentialPane({ id }: { id: string }) {
           events: <RecentEvents connectionId={detail.id} name={detail.name} />,
         }}
       />
-      <IntegrationModal
-        isOpen={changing !== null}
-        onClose={() => {
-          setChanging(null);
-          refresh();
-        }}
-        existing={changing ?? undefined}
-      />
+      {detail.service !== null && (
+        <CredentialForm
+          open={changing}
+          onClose={() => setChanging(false)}
+          changing={{ id: detail.id, name: detail.name, service: detail.service }}
+        />
+      )}
       <DeleteCredentialDialog
         credential={deleting ? detail : null}
         onClose={() => setDeleting(false)}

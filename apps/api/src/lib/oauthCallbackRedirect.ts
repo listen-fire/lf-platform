@@ -8,7 +8,8 @@ import { apiBaseUrl } from './api_base_url';
  * Two flows share the connector callbacks:
  *   - In-app popup connect: redirect to the connector's web callback page
  *     (`callbackUrl`), which broadcasts the claimToken over BroadcastChannel to
- *     the chat panel, which then calls `addCredential`. (UNCHANGED.)
+ *     credential form or the chat panel, which then calls `credentials.create`
+ *     or `credentials.change`. (UNCHANGED.)
  *   - Author-time connect LINK: the OAuth flow carries a `connectToken` (bound
  *     when the landing page started the OAuth). Redirect instead to the
  *     connect-landing `/complete` route, which claims + persists the credential

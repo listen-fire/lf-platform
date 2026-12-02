@@ -53,7 +53,6 @@ jest.mock('../../services/credentials/persist_credential', () => ({
   ...jest.requireActual('../../services/credentials/persist_credential'),
   persistCredential: (input: unknown) => mockCreated.persist(input),
 }));
-jest.mock('../../lib/pendingCredentials', () => ({ claimPendingCredentials: async () => ({ accessToken: 'claimed' }) }));
 jest.mock('../../services/translation_graph/adapters/telegram/handshake', () => ({
   ...jest.requireActual('../../services/translation_graph/adapters/telegram/handshake'),
   ensureSharedTelegramTeamCredential: (input: unknown) => mockCreated.ensureTelegram(input),
@@ -123,11 +122,6 @@ const MANIFEST = {
 /** Each route that creates a connection, called with this use list (or none). */
 const CONNECTION_CREATIONS: [string, (use: Grantee[] | undefined) => Promise<unknown>, keyof typeof mockCreated][] = [
   [
-    'views.credentials.addCredential',
-    (use) => caller(credentialsRouter(trpc.procedure)).addCredential({ name: 'Attio', type: ExternalServiceType.ATTIO, claimToken: 'claim', ...(use ? { use } : {}) }),
-    'persist',
-  ],
-  [
     'views.credentials.create, a key',
     (use) =>
       caller(credentialsRouter(trpc.procedure)).create({
@@ -164,29 +158,6 @@ const CONNECTION_CREATIONS: [string, (use: Grantee[] | undefined) => Promise<unk
     'views.remoteAdapter.upsertFromManifest, with a secret',
     (use) => caller(remoteAdapterRouter(trpc.procedure)).upsertFromManifest({ ...MANIFEST, secret: 's', ...(use ? { use } : {}) } as never),
     'install',
-  ],
-  [
-    'views.remoteAdapter.createStaticCredential',
-    (use) =>
-      caller(remoteAdapterRouter(trpc.procedure)).createStaticCredential({
-        adapterType: 'hubspot',
-        declaredCredential: 'api_key',
-        name: 'team_key',
-        fields: {},
-        ...(use ? { use } : {}),
-      }),
-    'staticCredential',
-  ],
-  [
-    'views.remoteAdapter.beginOAuthCredential',
-    (use) =>
-      caller(remoteAdapterRouter(trpc.procedure)).beginOAuthCredential({
-        adapterType: 'hubspot',
-        declaredCredential: 'oauth',
-        name: 'alice_hubspot',
-        ...(use ? { use } : {}),
-      }),
-    'signIn',
   ],
 ];
 

@@ -4,7 +4,7 @@
 // adapters (a browser form where the user pastes — or replaces — the key). For
 // the key-entry kind, the landing route renders a form whose FIELDS come from
 // here, and the submit route validates the posted values with the SAME zod
-// parser the in-app `addCredential` mutation uses (views/credentials.ts).
+// parser the in-app `credentials.create` mutation uses (views/credentials.ts).
 // One field spec per credential type, paired with its real parser, so the form
 // is never hardcoded per adapter and can never drift from what the adapter
 // actually accepts.
@@ -59,7 +59,7 @@ export interface ConnectFormField {
 
 /**
  * A key-entry connectable adapter's form: the fields to render + the parser to
- * validate the submitted envelope against (the EXACT parser `addCredential`
+ * validate the submitted envelope against (the EXACT parser `credentials.create`
  * uses). `parse` returns the validated credentials object or throws.
  */
 export interface ConnectFormSpec {

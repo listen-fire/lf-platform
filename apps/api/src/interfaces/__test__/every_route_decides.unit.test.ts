@@ -653,20 +653,6 @@ jest.mock('../../services/webhook_sync/providers', () => {
   return { ...actual, getWebhookProvider: () => provider };
 });
 
-jest.mock('../../services/credentials/remote_module_connect', () => ({
-  ...jest.requireActual('../../services/credentials/remote_module_connect'),
-  listRemoteModuleCredentials: async () => ({
-    declarations: [
-      {
-        name: 'api',
-        fields: [],
-        kind: 'static',
-        credentials: mockState.connections.map((row) => ({ id: row.id, name: row.name })),
-      },
-    ],
-  }),
-}));
-
 // The sign-in routes' key client is an ES module jest does not load; no route here signs anyone in.
 jest.mock('jwks-rsa', () => ({ __esModule: true, default: () => ({}) }));
 
@@ -1155,10 +1141,6 @@ const TRPC_CONNECTION_CALLS: Record<string, ConnectionCall<unknown>> = {
   'views.credentials.getCredentials': { ask: () => undefined, list: true },
   'views.credentials.list': { ask: () => undefined, list: true },
   'views.credentials.detail': { ask: (c) => ({ id: c.connectionId }) },
-  'views.credentials.updateCredential': {
-    ask: (c) => ({ id: c.connectionId, name: c.connectionName, type: 'ATTIO', credentials: { accessToken: 'rotated' } }),
-    effect: 'write:external_service_credentials',
-  },
   'views.credentials.startSignIn': { ask: (c) => ({ replaces: c.connectionId }), arrange: attioSignIn },
   'views.credentials.change': {
     ask: (c) => ({ id: c.connectionId, entry: { kind: 'fields', values: { accessToken: 'rotated' } } }),
@@ -1178,7 +1160,6 @@ const TRPC_CONNECTION_CALLS: Record<string, ConnectionCall<unknown>> = {
   'views.movement.catalogForSource': { ask: (c) => ({ source: programOn(c) }) },
   'views.movement.describeInstance': { ask: (c) => ({ adapter: 'attio', credentialName: c.connectionName }) },
   'views.remoteAdapter.list': { ask: () => undefined, list: true },
-  'views.remoteAdapter.credentials': { ask: () => ({ adapterType: 'acme_crm' }), list: true },
   'views.remoteAdapter.upsertFromManifest': {
     ask: (c) => ({
       adapterType: 'acme_crm',
@@ -1614,9 +1595,9 @@ const ADMIN_READS_LOCKED = new Set(['views.credentials.detail']);
  * each empty.
  */
 const CREDENTIAL_ROW_KEYS = ['system', 'icon', 'how', 'identity', 'setBy', 'setAt', 'users'];
-const CREDENTIAL_DETAIL_KEYS = ['fields', 'status', 'permissions', 'programLines', 'usedBy', 'actions'];
+const CREDENTIAL_DETAIL_KEYS = ['fields', 'status', 'permissions', 'programLines', 'usedBy', 'actions', 'service'];
 
-/** A locked credential's entry holds nothing: no account, no fields, no program, no use, no action. */
+/** A locked credential's entry holds nothing: no account, no fields, no program, no use, no action, no form. */
 function expectCredentialHoldsNothing(entry: Record<string, unknown> | undefined, key: string): void {
   if (!key.startsWith('views.credentials.')) return;
   expect(entry).toMatchObject({ identity: null, users: { kind: 'not-you' } });
@@ -1628,6 +1609,7 @@ function expectCredentialHoldsNothing(entry: Record<string, unknown> | undefined
     programLines: [],
     usedBy: { automations: [], movements: [] },
     actions: [],
+    service: null,
   });
 }
 

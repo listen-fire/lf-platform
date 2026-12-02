@@ -99,7 +99,7 @@ class ApiKey extends ModelService<'apiKey'> {
    * the auth gate). This path takes the owner directly (the connect token's
    * user/team) and inserts via Kysely — exactly how `persistCredential` writes
    * on that same route. Used by the intrinsic provisioner (connect-link AND the
-   * in-app `addCredential`, both of which pass an explicit owner).
+   * in-app `credentials.create`, both of which pass an explicit owner).
    */
   async createForOwner(input: {
     name: string;

@@ -7,7 +7,7 @@
  * One row per adapter: name, honest description, plain-language capability
  * badges (reads / writes / listens for events), how a program connects it
  * (``connect `@lf/attio` ``), and a Connect affordance that opens
- * the existing credential-creation flow preselected for that service.
+ * the credential form on that service.
  * Built-in adapters (email, WhatsApp, web, the knowledge graph) say so
  * instead of offering Connect.
  *
@@ -19,12 +19,11 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { trpc, type RouterOutputs } from "@/lib/trpc";
-import type { ExternalServiceType } from "#trpc";
 import { usePageTitle } from "@/components/page-title";
 import {
-  IntegrationModal,
-  CONNECTABLE_CREDENTIAL_TYPES,
-} from "@/components/integrations/integration-modal";
+  CredentialForm,
+  type ServiceRef,
+} from "@/components/credentials/credential-form";
 import { CodeSnippet } from "@/components/code-snippet";
 import { ServiceIcon } from "@/components/service-icon";
 import {
@@ -97,10 +96,13 @@ function CapabilityBadges({ entry }: { entry: AdapterEntry }) {
 
 function ConnectCell({
   entry,
+  service,
   onConnect,
 }: {
   entry: AdapterEntry;
-  onConnect: () => void;
+  /** Undefined when this deployment offers no way to connect it. */
+  service: ServiceRef | undefined;
+  onConnect: (service: ServiceRef) => void;
 }) {
   if (!entry.connectType) {
     return (
@@ -109,7 +111,7 @@ function ConnectCell({
       </span>
     );
   }
-  if (!CONNECTABLE_CREDENTIAL_TYPES.has(entry.connectType)) {
+  if (service === undefined) {
     return (
       <span className="shrink-0 text-[11px] text-gray-400">
         Connecting not available yet
@@ -125,7 +127,7 @@ function ConnectCell({
             : `${entry.connectedCount} credentials`}
         </Badge>
       )}
-      <Button variant="secondary" size="sm" onClick={onConnect}>
+      <Button variant="secondary" size="sm" onClick={() => onConnect(service)}>
         {entry.connectedCount > 0 ? "Connect another" : "Connect"}
       </Button>
     </div>
@@ -136,9 +138,16 @@ export default function AdaptersPage() {
   usePageTitle("Adapters — Listen-Fire");
 
   const { data } = trpc.views.adapters.list.useQuery();
-  const [connectType, setConnectType] = useState<ExternalServiceType | null>(
-    null,
-  );
+  const services = trpc.views.credentials.services.useQuery();
+  const [connecting, setConnecting] = useState<ServiceRef | null>(null);
+
+  // The built-in service a Connect button opens the form on, when this
+  // deployment offers one for the adapter's credential type.
+  const serviceFor = (entry: AdapterEntry): ServiceRef | undefined =>
+    services.data?.find(
+      (service) =>
+        service.ref.kind === "type" && service.ref.type === entry.connectType,
+    )?.ref;
 
   return (
     <div className="flex h-full flex-col">
@@ -208,11 +217,8 @@ export default function AdaptersPage() {
                           </div>
                           <ConnectCell
                             entry={entry}
-                            onConnect={() =>
-                              setConnectType(
-                                entry.connectType as ExternalServiceType,
-                              )
-                            }
+                            service={serviceFor(entry)}
+                            onConnect={setConnecting}
                           />
                         </div>
                       </ListRow>
@@ -246,10 +252,10 @@ export default function AdaptersPage() {
         )}
       </PageBody>
 
-      <IntegrationModal
-        isOpen={connectType !== null}
-        onClose={() => setConnectType(null)}
-        initialType={connectType ?? undefined}
+      <CredentialForm
+        open={connecting !== null}
+        onClose={() => setConnecting(null)}
+        {...(connecting !== null ? { initial: connecting } : {})}
       />
     </div>
   );

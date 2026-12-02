@@ -12,8 +12,8 @@ import { ChevronLeft, Plus } from 'lucide-react';
 import { trpc } from '@/lib/trpc';
 import { usePageTitle } from '@/components/page-title';
 import { Button, PageHeader } from '@/components/ui';
-import { IntegrationModal } from '@/components/integrations/integration-modal';
 
+import { CredentialForm } from './credential-form';
 import { CredentialList } from './credential-list';
 import { BuiltInPane, CredentialPane, PaneMessage } from './credential-pane';
 import { SkeletonPane } from './detail-sections';
@@ -68,7 +68,6 @@ function Pane({ chosen }: { chosen: Chosen }) {
 export function CredentialsLayout({ chosen }: { chosen: Chosen | null }) {
   usePageTitle('Credentials — Listen-Fire');
   const router = useRouter();
-  const utils = trpc.useUtils();
   const { data } = trpc.views.credentials.list.useQuery();
   const [adding, setAdding] = useState(false);
 
@@ -116,13 +115,7 @@ export function CredentialsLayout({ chosen }: { chosen: Chosen | null }) {
           {shown === null ? data === undefined && <SkeletonPane /> : <Pane chosen={shown} />}
         </div>
       </div>
-      <IntegrationModal
-        isOpen={adding}
-        onClose={() => {
-          setAdding(false);
-          void utils.views.credentials.list.invalidate();
-        }}
-      />
+      <CredentialForm open={adding} onClose={() => setAdding(false)} onSaved={(id) => router.push(`/credentials/${id}`)} />
     </div>
   );
 }

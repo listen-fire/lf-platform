@@ -158,13 +158,26 @@ describe('credentials.list and credentials.detail', () => {
 
 describe('an Attio credential shows the way it was connected', () => {
   const before = services.attio;
+  // This deployment signs in to Attio, so the type alone would say sign-in.
+  const signsIn = { generateInstallUrl: async () => 'https://attio.example.test/authorize' } as unknown as NonNullable<typeof services.attio>;
   beforeAll(() => {
-    // This deployment signs in to Attio, so the type alone would say sign-in.
-    services.attio = { generateInstallUrl: async () => 'https://attio.example.test/authorize' } as unknown as NonNullable<typeof services.attio>;
+    services.attio = signsIn;
   });
   afterAll(() => {
     services.attio = before;
   });
+
+  /** While `run` runs, this deployment has no Attio sign-in and takes a pasted token. */
+  async function whilePasting<T>(run: () => Promise<T>): Promise<T> {
+    services.attio = undefined;
+    try {
+      return await run();
+    } finally {
+      services.attio = signsIn;
+    }
+  }
+
+  const ATTIO = { kind: 'type', type: ExternalServiceType.ATTIO } as const;
 
   const detailNamed = async (name: string) => {
     const { credentials } = await as(member, (c) => c.list());
@@ -174,8 +187,15 @@ describe('an Attio credential shows the way it was connected', () => {
   };
 
   it('a pasted token is a key, with Replace key, never signed in', async () => {
-    await as(member, (c) =>
-      c.addCredential({ name: 'attio_pasted', type: ExternalServiceType.ATTIO, credentials: { accessToken: 'attio-pasted-secret' }, use: [{ kind: 'team' }] }),
+    await whilePasting(() =>
+      as(member, (c) =>
+        c.create({
+          service: ATTIO,
+          name: 'attio_pasted',
+          use: [{ kind: 'team' }],
+          entry: { kind: 'fields', values: { accessToken: 'attio-pasted-secret' } },
+        }),
+      ),
     );
     const detail = await detailNamed('attio_pasted');
     expect(detail).toMatchObject({ system: 'Attio', how: 'key', status: null, actions: ['replace-key', 'delete'] });
@@ -184,7 +204,9 @@ describe('an Attio credential shows the way it was connected', () => {
 
   it('a sign-in is a sign-in', async () => {
     const claimToken = await storePendingCredentials({ accessToken: 'attio-oauth-secret' }, member.userId);
-    await as(member, (c) => c.addCredential({ name: 'attio_signed_in', type: ExternalServiceType.ATTIO, claimToken, use: [{ kind: 'team' }] }));
+    await as(member, (c) =>
+      c.create({ service: ATTIO, name: 'attio_signed_in', use: [{ kind: 'team' }], entry: { kind: 'claim', claimToken } }),
+    );
     expect(await detailNamed('attio_signed_in')).toMatchObject({ how: 'sign-in', status: 'signed-in', actions: ['reconnect', 'delete'] });
   });
 
@@ -198,8 +220,8 @@ describe('an Attio credential shows the way it was connected', () => {
       use: [{ kind: 'team' }],
     });
     expect(await detailNamed('attio_unmarked')).toMatchObject({ how: 'sign-in' });
-    await as(member, (c) =>
-      c.updateCredential({ id, name: 'attio_unmarked', type: ExternalServiceType.ATTIO, credentials: { accessToken: 'attio-replaced-secret' } }),
+    await whilePasting(() =>
+      as(member, (c) => c.change({ id, entry: { kind: 'fields', values: { accessToken: 'attio-replaced-secret' } } })),
     );
     expect(await detailNamed('attio_unmarked')).toMatchObject({ how: 'key', actions: ['replace-key', 'delete'] });
   });
