@@ -79,6 +79,7 @@ import {
   type LanguageRemote,
   type Latest,
 } from "./editor-language";
+import { editorSearch } from "./editor-search";
 import { HOVER_MARKDOWN_CLASS, mountHoverMarkdown } from "./hover-markdown";
 import { movementSyntax } from "./movement-language";
 
@@ -1088,6 +1089,7 @@ export const MovementEditor = forwardRef<
           autocompletion({ override: [movementCompletions] }),
           movementHoverDocs(presentationRefs, hovers),
           navigation.extension,
+          editorSearch,
           keymap.of([
             ...closeBracketsKeymap,
             ...defaultKeymap,
