@@ -8,6 +8,7 @@
 // is opened for nothing: it answers with its access facts only.
 
 import { currentPrincipal } from 'principal';
+import { logger } from 'movement-engine/public/log';
 import { neverAsAny } from 'movement-engine/public/types';
 import { z } from 'zod';
 
@@ -71,7 +72,7 @@ export interface UsedBy {
 export interface CredentialDetail extends CredentialRowFacts {
   /** Empty when locked. */
   fields: ShownField[];
-  /** needs-reconnect only for a shell row. */
+  /** needs-reconnect only for a row that cannot be read (a shell among them). */
   status: 'signed-in' | 'needs-reconnect' | null;
   /** Gmail's granted scopes, as words. */
   permissions: string[] | null;
@@ -95,9 +96,12 @@ type StoredRow = {
   set_at: Date;
 };
 
-/** What a stored credential holds once opened: nothing for a shell (a row a
- *  team migration wrote without its secret), else its stored payload. */
-type Opened = { shell: true } | { shell: false; payload: Readonly<Record<string, unknown>> };
+/** What a stored credential holds once opened: its stored payload, or nothing
+ *  when it cannot be read. A shell (a row a team migration wrote without its
+ *  secret) is unreadable by design; a row sealed elsewhere, or holding anything
+ *  but a JSON object, by accident. Either way the row still lists, and needs
+ *  reconnecting. */
+type Opened = { readable: false } | { readable: true; payload: Readonly<Record<string, unknown>> };
 
 /** One stored credential as the caller is shown it. */
 type Read = { row: StoredRow; description: ServiceDescription; facts: CredentialRowFacts } & (
@@ -108,20 +112,40 @@ type Read = { row: StoredRow; description: ServiceDescription; facts: Credential
 const StoredPayload = z.record(z.string(), z.unknown());
 
 async function opened(row: StoredRow): Promise<Opened> {
-  let plaintext: string;
   try {
-    plaintext = await decryptToken(row.credentials, row.id);
+    const parsed = StoredPayload.safeParse(JSON.parse(await decryptToken(row.credentials, row.id)));
+    if (parsed.success) return { readable: true, payload: parsed.data };
+    logger.warn('[credentials] a stored credential is not an object; shown as needing reconnect', { credentialsId: row.id });
   } catch (err) {
-    if (err instanceof CredentialReconnectRequiredError) return { shell: true };
-    throw err;
+    if (!(err instanceof CredentialReconnectRequiredError)) {
+      logger.warn('[credentials] a stored credential could not be read; shown as needing reconnect', {
+        credentialsId: row.id,
+        reason: err instanceof Error ? err.name : 'unknown',
+      });
+    }
   }
-  const parsed = StoredPayload.safeParse(JSON.parse(plaintext));
-  return { shell: false, payload: parsed.success ? parsed.data : {} };
+  return { readable: false };
 }
 
 function storedText(payload: Readonly<Record<string, unknown>>, key: string): string | null {
   const value = payload[key];
   return typeof value === 'string' && value !== '' ? value : null;
+}
+
+// A URL can carry a key in its query, or a password before its host; neither
+// is shown, so a non-secret URL field cannot leak one.
+function shownUrl(url: string | null): string | null {
+  if (url === null) return null;
+  try {
+    const shown = new URL(url);
+    shown.username = '';
+    shown.password = '';
+    shown.search = '';
+    shown.hash = '';
+    return shown.toString();
+  } catch {
+    return null;
+  }
 }
 
 function hostOf(url: string | null): string | null {
@@ -134,7 +158,7 @@ function hostOf(url: string | null): string | null {
 }
 
 function identityOf(read: { row: StoredRow; description: ServiceDescription; opened: Opened }): string | null {
-  if (read.opened.shell) return null;
+  if (!read.opened.readable) return null;
   const { payload } = read.opened;
   if (read.description.ref.kind === 'module') {
     for (const field of read.description.fields) {
@@ -248,11 +272,10 @@ export function builtInRows(): BuiltInRowFacts[] {
 // something, so a key's optional extras do not crowd the one that matters.
 function shownFields(description: ServiceDescription, open: Opened): ShownField[] {
   return description.fields.flatMap((field): ShownField[] => {
-    const stored = open.shell ? null : storedText(open.payload, field.name);
+    const stored = open.readable ? storedText(open.payload, field.name) : null;
     if (field.optional && stored === null) return [];
-    return field.secret
-      ? [{ name: field.name, label: field.label, secret: true }]
-      : [{ name: field.name, label: field.label, secret: false, value: stored }];
+    if (field.secret) return [{ name: field.name, label: field.label, secret: true }];
+    return [{ name: field.name, label: field.label, secret: false, value: field.kind === 'url' ? shownUrl(stored) : stored }];
   });
 }
 
@@ -275,7 +298,7 @@ function connectActions(description: ServiceDescription): CredentialAction[] {
   }
 }
 
-// A shell row offers what a healthy row of its kind does: putting the secret
+// An unreadable row offers what a healthy row of its kind does: putting the secret
 // back is a reconnect or a key replace like any other.
 function actionsOf(read: { row: StoredRow; description: ServiceDescription }): CredentialAction[] {
   return [
@@ -302,7 +325,7 @@ const GrantedScopes = z.object({ grantedScopes: z.array(z.string()) });
 // Only Gmail stores what a sign-in granted. A scope with no word (the sign-in's
 // own identity scopes) says nothing about the mailbox and is left out.
 function permissionsOf(row: StoredRow, open: Opened): string[] | null {
-  if (row.type !== ExternalServiceType.GOOGLE_GMAIL || open.shell) return null;
+  if (row.type !== ExternalServiceType.GOOGLE_GMAIL || !open.readable) return null;
   const granted = GrantedScopes.safeParse(open.payload);
   if (!granted.success) return null;
   return [...new Set(granted.data.grantedScopes.flatMap((scope) => GMAIL_SCOPE_WORDS[scope] ?? []))];
@@ -390,7 +413,7 @@ export async function credentialDetail(teamId: TeamId, id: string): Promise<Cred
   }
   const program = (await programUsage(teamId)).get(String(read.row.id));
   const usedBy = await usedByOf(teamId, { id: read.row.id, importNames: program?.importNames ?? [] });
-  const status = read.opened.shell ? 'needs-reconnect' : read.description.how === 'sign-in' ? 'signed-in' : null;
+  const status = !read.opened.readable ? 'needs-reconnect' : read.description.how === 'sign-in' ? 'signed-in' : null;
   return {
     ...read.facts,
     fields: shownFields(read.description, read.opened),
@@ -400,7 +423,7 @@ export async function credentialDetail(teamId: TeamId, id: string): Promise<Cred
     usedBy,
     actions: actionsOf(read),
     ...(read.row.type === ExternalServiceType.TELEGRAM
-      ? { telegram: { teamBotConnected: !read.opened.shell, yourAccount: await yourTelegramAccount(teamId) } }
+      ? { telegram: { teamBotConnected: read.opened.readable, yourAccount: await yourTelegramAccount(teamId) } }
       : {}),
   };
 }

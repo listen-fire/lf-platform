@@ -414,18 +414,21 @@ const GMAIL_REFRESH_TOKEN_SPEC: ConnectFormSpec = specFor(
 export function connectFormSpecForType(
   type: ExternalServiceType,
 ): ConnectFormSpec | undefined {
-  if (type === ExternalServiceType.GOOGLE_GMAIL) {
-    const method = gmailConnectMethod();
-    switch (method) {
-      case 'oauth':
-        return GMAIL_REFRESH_TOKEN_SPEC;
-      case 'delegated':
-        return CONNECT_FORM_SPECS[type];
-      default:
-        return neverAsAny(method);
-    }
-  }
+  if (type === ExternalServiceType.GOOGLE_GMAIL) return gmailFormSpec(gmailConnectMethod());
   return CONNECT_FORM_SPECS[type];
+}
+
+/** Gmail's form under one method, whichever this deployment uses: a stored
+ *  mailbox keeps the form of the way it was connected. */
+export function gmailFormSpec(method: 'oauth' | 'delegated'): ConnectFormSpec | undefined {
+  switch (method) {
+    case 'oauth':
+      return GMAIL_REFRESH_TOKEN_SPEC;
+    case 'delegated':
+      return CONNECT_FORM_SPECS[ExternalServiceType.GOOGLE_GMAIL];
+    default:
+      return neverAsAny(method);
+  }
 }
 
 /** Whether a credential type can be connected via the browser key-entry form. */

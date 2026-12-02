@@ -12,6 +12,8 @@ import type { ExternalServiceCredentialsId } from '../../../generated/kysely/aut
 import type { Grantee } from '../../access/statement';
 import ExternalServiceType from '../../../generated/kysely/automations/ExternalServiceType';
 import { getAutomationsQb, getCoreQb } from '../../../lib/kysely';
+import { encryptToken } from '../../../lib/credentials';
+import { GMAIL_APP_ID } from '../app_id';
 import { StatementStore } from '../../access/statement';
 import { Context } from '../../context';
 import { userPrincipal } from '../../principal';
@@ -51,11 +53,13 @@ function add(input: { name: string; type: ExternalServiceType; credentials: unkn
   return persistCredential({ teamId, userId: admin.userId, ...input });
 }
 
-async function addShell(name: string): Promise<string> {
+/** An Affinity row stored directly: with no secret (a shell), or sealed by `seal` given its id. */
+async function addShell(name: string, seal?: (id: string) => Promise<Buffer>): Promise<string> {
   const id = randomUUID() as ExternalServiceCredentialsId;
+  const credentials = seal === undefined ? null : await seal(id);
   await getAutomationsQb(['external_service_credentials'])
     .insertInto('external_service_credentials')
-    .values({ id, team_id: teamId, type: ExternalServiceType.AFFINITY, name, credentials: null })
+    .values({ id, team_id: teamId, type: ExternalServiceType.AFFINITY, name, credentials })
     .execute();
   await StatementStore.replaceGrants({ thing: 'connection', id }, { teamId, verb: 'use', grantees: [{ kind: 'team' }] });
   return id;
@@ -223,9 +227,52 @@ describe('credential facts', () => {
     expect((await as(member, () => credentialDetail(teamId, id)))?.telegram).toEqual({ teamBotConnected: true, yourAccount: null });
   });
 
+  it('one row the server cannot open lists like a shell, and the list keeps the rest', async () => {
+    const readable = await add({ name: 'affinity_readable', type: ExternalServiceType.AFFINITY, credentials: { apiKey: AFFINITY_KEY }, use: [{ kind: 'team' }] });
+    const notJson = await addShell('affinity_not_json', (id) => encryptToken('not json at all', id));
+    // Sealed for another row's id, so this row's own id cannot open it.
+    const elsewhere = await addShell('affinity_elsewhere', () => encryptToken(JSON.stringify({ apiKey: AFFINITY_KEY }), randomUUID()));
+    const rows = await as(admin, () => credentialRows(teamId));
+    expect(rows.find((r) => r.id === readable)).toBeDefined();
+    for (const id of [notJson, elsewhere]) {
+      expect(rows.find((r) => r.id === id)).toMatchObject({ identity: null, how: 'key' });
+      const detail = await as(admin, () => credentialDetail(teamId, id));
+      expect(detail).toMatchObject({ status: 'needs-reconnect', actions: ['replace-key', 'delete'] });
+    }
+  });
+
+  it('an MCP URL is shown without its query or sign-in part', async () => {
+    const id = await add({
+      name: 'mcp_keyed',
+      type: ExternalServiceType.MCP,
+      credentials: { url: 'https://u:p@mcp.example.com/mcp?key=abc', token: 'mcp-token-secret' },
+      use: [{ kind: 'team' }],
+    });
+    const detail = await as(admin, () => credentialDetail(teamId, id));
+    expect(detail?.identity).toBe('mcp.example.com');
+    expect(detail?.fields).toContainEqual({ name: 'url', label: expect.any(String), secret: false, value: 'https://mcp.example.com/mcp' });
+    expect(JSON.stringify(detail)).not.toContain('abc');
+    expect(JSON.stringify(detail)).not.toContain('u:p');
+  });
+
+  it('a delegated Gmail mailbox connects by its address, shown as a value', async () => {
+    const id = await add({
+      name: 'gmail_desk',
+      type: ExternalServiceType.GOOGLE_GMAIL,
+      credentials: { mailbox: 'desk@example.com' },
+      use: [{ kind: 'team' }],
+      appId: GMAIL_APP_ID.delegatedMailbox,
+    });
+    const detail = await as(admin, () => credentialDetail(teamId, id));
+    expect(detail).toMatchObject({ system: 'Gmail', how: 'key', identity: 'desk@example.com', status: null, permissions: null });
+    expect(detail?.fields).toEqual([{ name: 'mailbox', label: 'Mailbox address', secret: false, value: 'desk@example.com' }]);
+    expect(detail?.actions).toEqual(['edit', 'delete']);
+  });
+
   it('Gmail shows its mailbox and what the sign-in granted', async () => {
     const id = await add({
       name: 'gmail_ops',
+      appId: GMAIL_APP_ID.oauthMailbox,
       type: ExternalServiceType.GOOGLE_GMAIL,
       credentials: {
         mailbox: 'ops@example.com',
@@ -241,7 +288,14 @@ describe('credential facts', () => {
       use: [{ kind: 'team' }],
     });
     const detail = await as(admin, () => credentialDetail(teamId, id));
-    expect(detail).toMatchObject({ system: 'Gmail', identity: 'ops@example.com', permissions: ['read', 'send'] });
+    expect(detail).toMatchObject({
+      system: 'Gmail',
+      how: 'sign-in',
+      status: 'signed-in',
+      identity: 'ops@example.com',
+      permissions: ['read', 'send'],
+      actions: ['reconnect', 'delete'],
+    });
     expect(JSON.stringify(detail)).not.toContain('gmail-refresh-secret');
     expect(JSON.stringify(detail)).not.toContain('gmail-access-secret');
   });

@@ -1980,7 +1980,7 @@ export interface UsedBy {
 export interface CredentialDetail extends CredentialRowFacts {
     /** Empty when locked. */
     fields: ShownField[];
-    /** needs-reconnect only for a shell row. */
+    /** needs-reconnect only for a row that cannot be read (a shell among them). */
     status: 'signed-in' | 'needs-reconnect' | null;
     /** Gmail's granted scopes, as words. */
     permissions: string[] | null;

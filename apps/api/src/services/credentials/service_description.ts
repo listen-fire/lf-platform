@@ -12,7 +12,8 @@ import type { TeamId } from '../../generated/kysely/core/Team';
 import { neverAsAny } from 'movement-engine/public/types';
 import { listRemoteAdapters } from '../translation_graph/adapters/remote/store';
 import { connectMethodForType, isOAuthConnectableType } from './connect_link';
-import { connectFormSpecForType, type ConnectFormField } from './connect_form_spec';
+import { connectFormSpecForType, gmailFormSpec, type ConnectFormField } from './connect_form_spec';
+import { gmailCredentialShape } from './app_id';
 import { fillableFields } from './remote_module_connect';
 
 export type ConnectHow = 'sign-in' | 'key' | 'made-by-listen-fire' | 'built-in' | 'shared-bot';
@@ -97,7 +98,7 @@ function describedField(field: ConnectFormField): DescribedField {
 // deployment with no OAuth app), so the spec's presence alone says nothing.
 function pastedAlternative(type: ExternalServiceType): Pick<ServiceDescription, 'alternative'> {
   if (type !== ExternalServiceType.GOOGLE_GMAIL) return {};
-  const spec = connectFormSpecForType(type);
+  const spec = gmailFormSpec('oauth');
   if (spec === undefined) return {};
   return { alternative: { fields: spec.fields.map(describedField), guide: spec.guide ?? [] } };
 }
@@ -202,6 +203,7 @@ export interface InstalledModule {
  * app unconfigured here, its module uninstalled) still lists.
  *   - a module's provider credential: that module's declaration;
  *   - the secret a module was installed with: the module's name, set in Settings;
+ *   - a Gmail mailbox: the way its `app_id` records, whatever this deployment uses now;
  *   - any other row: its type's live description, else how the type connects
  *     anywhere (sign-in for a provider with a sign-in app, a key otherwise).
  */
@@ -224,6 +226,7 @@ export function describeStoredCredential(
       guide: [],
     };
   }
+  if (row.type === ExternalServiceType.GOOGLE_GMAIL) return describeStoredGmail(row.appId);
   const live = describeType(row.type);
   if (live !== undefined) return live;
   const signIn = isOAuthConnectableType(row.type);
@@ -235,6 +238,29 @@ export function describeStoredCredential(
     fields: signIn ? [] : (connectFormSpecForType(row.type)?.fields ?? []).map(describedField),
     guide: [],
   };
+}
+
+// A Gmail row records its way in its own column: a delegated mailbox was named
+// (a key-like form with the address), anything else was signed into (the
+// retired per-user sign-in included, which a reconnect replaces).
+function describeStoredGmail(appId: string | null): ServiceDescription {
+  const base = {
+    ref: { kind: 'type', type: ExternalServiceType.GOOGLE_GMAIL } as const,
+    system: typeSystemName(ExternalServiceType.GOOGLE_GMAIL),
+    icon: { serviceType: ExternalServiceType.GOOGLE_GMAIL },
+  };
+  const shape = gmailCredentialShape(appId);
+  switch (shape) {
+    case 'delegated': {
+      const spec = gmailFormSpec('delegated');
+      return { ...base, how: 'key', fields: (spec?.fields ?? []).map(describedField), guide: spec?.guide ?? [] };
+    }
+    case 'oauth':
+    case null:
+      return { ...base, how: 'sign-in', fields: [], guide: [], ...pastedAlternative(ExternalServiceType.GOOGLE_GMAIL) };
+    default:
+      return neverAsAny(shape);
+  }
 }
 
 /** Every service a member can start a connection to: the connectable built-in
