@@ -153,6 +153,7 @@ export function platformSecretsModule({
     }
     const kept = Object.fromEntries(Object.entries(prior).filter(([key, value]) => typeof value !== 'string' && !lfSetsKey(target.shape, key, value)));
     const next: unknown = target.shape.withFields(kept, fields);
+    const now = new Date();
     await credentials()
       .updateTable('external_service_credentials')
       .set({
@@ -162,7 +163,9 @@ export function platformSecretsModule({
         wire_binding: target.wireBinding,
         identifier: slackIdentifier(row.type, isPayload(next) ? next : {}),
         reconnect_required_at: null,
-        updated_at: new Date(),
+        set_by_user_id: userId,
+        set_at: now,
+        updated_at: now,
       })
       .where('id', '=', row.id)
       .where('team_id', '=', teamId)

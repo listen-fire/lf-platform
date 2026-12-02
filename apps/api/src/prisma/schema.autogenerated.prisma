@@ -327,6 +327,8 @@ model ExternalServiceCredentials {
   appId                String?                          @map("app_id")
   declaredCredential   String?                          @map("declared_credential")
   wireBinding          String?                          @map("wire_binding")
+  setByUserId          String?                          @map("set_by_user_id") @db.Uuid
+  setAt                DateTime                         @default(now()) @map("set_at")
   connectTokens        ConnectToken[]
   googleGrantedItems   GoogleGrantedItem[]
   libraryStandings     LibraryStanding[]

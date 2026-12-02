@@ -364,6 +364,7 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
           name: input.name,
           encrypted,
           identifier,
+          setBy: ctx.user.id as UserId,
         });
 
         forgetCachedClients(input.type, input.id);

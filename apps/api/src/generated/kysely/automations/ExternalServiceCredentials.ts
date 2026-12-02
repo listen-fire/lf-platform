@@ -34,6 +34,10 @@ export default interface ExternalServiceCredentialsTable {
   declared_credential: ColumnType<string | null, string | null, string | null>;
 
   wire_binding: ColumnType<string | null, string | null, string | null>;
+
+  set_by_user_id: ColumnType<string | null, string | null, string | null>;
+
+  set_at: ColumnType<Date, Date | string | undefined, Date | string>;
 }
 
 export type ExternalServiceCredentials = Selectable<ExternalServiceCredentialsTable>;

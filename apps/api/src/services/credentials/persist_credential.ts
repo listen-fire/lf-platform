@@ -141,6 +141,7 @@ export async function persistCredential(input: PersistCredentialInput): Promise<
           wire_binding: input.wireBinding ?? null,
           team_id: input.teamId,
           user_id: input.userId,
+          set_by_user_id: input.userId,
         })
         .executeTakeFirst();
     } catch (err) {
@@ -188,11 +189,21 @@ export async function updateStoredCredential(input: {
   name: string;
   encrypted: Buffer;
   identifier: string | null;
+  /** The person (or null: no person) setting the new key. */
+  setBy: UserId | null;
 }): Promise<void> {
+  const now = new Date();
   await inOneTransaction(async () => {
     await getAutomationsQb(['external_service_credentials'])
       .updateTable('external_service_credentials')
-      .set({ name: input.name, credentials: input.encrypted, identifier: input.identifier })
+      .set({
+        name: input.name,
+        credentials: input.encrypted,
+        identifier: input.identifier,
+        set_by_user_id: input.setBy,
+        set_at: now,
+        updated_at: now,
+      })
       .where('id', '=', input.id as ExternalServiceCredentialsId)
       .where('team_id', '=', input.teamId)
       .executeTakeFirst();

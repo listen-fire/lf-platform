@@ -4162,7 +4162,12 @@ CREATE TABLE automations.external_service_credentials (
     -- Set only by the secrets module (`/api/public/lf-secrets`) when lf names
     -- an entry's binding `install` or `legacy`; NULL derives the binding from
     -- the row (its declared credential, its type's module).
-    wire_binding text CHECK (wire_binding IN ('install', 'legacy'))
+    wire_binding text CHECK (wire_binding IN ('install', 'legacy')),
+    -- Who last set the secret, and when. A person adding or replacing it moves
+    -- both; a background token refresh moves neither (`updated_at` moves on
+    -- both). `user_id` stays whoever created the row.
+    set_by_user_id uuid, -- opaque user id; no foreign key (D3)
+    set_at timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 
