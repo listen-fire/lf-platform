@@ -103,6 +103,42 @@
 .lf-diagram__step:focus-visible,
 .lf-diagram__back:focus-visible { outline: 2px solid var(--dg-accent-ink); outline-offset: 1px; }
 
+/* Expanded: the diagram covers the window above every panel. The step panel is
+   hidden; the selected step floats as a card over the canvas instead. */
+.lf-diagram--expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  height: auto;
+  background: var(--dg-bg);
+}
+.lf-diagram--expanded .lf-diagram__body { grid-template-columns: minmax(0, 1fr); border: none; border-radius: 0; flex: 1 1 auto; }
+.lf-diagram--expanded .lf-diagram__stage { min-height: 0; height: auto; flex: 1 1 auto; }
+.lf-diagram--expanded .lf-diagram__panel { display: none; }
+
+.lf-diagram__card {
+  position: absolute;
+  top: 44px;
+  right: 8px;
+  z-index: 2;
+  width: min(340px, calc(100% - 16px));
+  max-height: calc(100% - 52px);
+  overflow: auto;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  background: var(--dg-bg);
+  border: 1px solid var(--dg-line-strong);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px rgb(11 13 18 / 0.14);
+}
+.lf-diagram__card-close { position: absolute; top: 6px; right: 6px; min-width: 28px; padding: 0; }
+.lf-diagram__card .lf-diagram__heading { padding-right: 32px; }
+
+@container diagram (max-width: 759px) {
+  .lf-diagram__card { top: auto; right: 8px; bottom: 8px; left: 8px; width: auto; max-height: 45%; }
+}
+
 /* Steps on the canvas */
 .lf-diagram .lf-selectable { cursor: pointer; }
 .lf-diagram .lf-selected .djs-visual > :first-child { stroke: #0b0d12 !important; stroke-width: 3px !important; }

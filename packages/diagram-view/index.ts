@@ -10,3 +10,4 @@ export { StepPanel } from './step-panel';
 export { AutomationDiagram } from './automation-diagram';
 export { Banner, Problems, ValidityNotice } from './notices';
 export { gestureStep, type TouchPoint } from './gestures';
+export { ExpandButton, StepCard, nextExpanded, type FocusAction } from './focus-mode';

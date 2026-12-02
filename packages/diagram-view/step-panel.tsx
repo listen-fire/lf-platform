@@ -43,13 +43,15 @@ function StepList({ steps, onSelect }: { steps: readonly StepFacts[]; onSelect(i
   );
 }
 
-function StepSheetView({ facts, onSelect }: { facts: StepFacts; onSelect(id: string | null): void }) {
+export function StepSheetView({ facts, onSelect, showBack = true }: { facts: StepFacts; onSelect(id: string | null): void; showBack?: boolean }) {
   const sheet = describeStep(facts);
   return (
     <div className="lf-diagram__sheet">
-      <button type="button" className="lf-diagram__back" onClick={() => onSelect(null)}>
-        All steps
-      </button>
+      {showBack ? (
+        <button type="button" className="lf-diagram__back" onClick={() => onSelect(null)}>
+          All steps
+        </button>
+      ) : null}
       <div className="lf-diagram__heading">
         <span className={`lf-diagram__kind lf-diagram__kind--${facts.kind}`}>{sheet.badge}</span>
         <span>{sheet.heading}</span>

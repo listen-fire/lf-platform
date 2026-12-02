@@ -11,6 +11,7 @@ import type Canvas from "diagram-js/lib/core/Canvas";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import { styleDiagram } from "@listen-fire/bpmn/viewer";
 
+import { ExpandButton, nextExpanded, StepCard } from "./focus-mode";
 import { gestureStep, type TouchPoint } from "./gestures";
 import { StepPanel } from "./step-panel";
 import type { DiagramView } from "./view";
@@ -24,6 +25,10 @@ import type { DiagramView } from "./view";
  * `fill`: the canvas takes the remaining height (the editor, the link page).
  * `stacked-fixed`: the canvas is 360px high and the panel follows it (the chat
  * app, whose frame grows with its content).
+ *
+ * Expand covers the whole window with the diagram (an in-page overlay, so Esc
+ * keeps working and no permission prompt appears); the selected step then
+ * floats as a card instead of sitting in the hidden panel.
  */
 export function AutomationDiagram({ view, layout }: { view: DiagramView; layout: "fill" | "stacked-fixed" }) {
   const host = useRef<HTMLDivElement>(null);
@@ -31,6 +36,8 @@ export function AutomationDiagram({ view, layout }: { view: DiagramView; layout:
   const [selected, setSelected] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const selectedRef = useRef<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
 
   const select = useCallback((id: string | null, options: { scroll?: boolean } = {}) => {
     const canvas = canvasRef.current;
@@ -50,6 +57,7 @@ export function AutomationDiagram({ view, layout }: { view: DiagramView; layout:
     const container = host.current;
     if (container === null) return;
     let viewer: NavigatedViewer | null = null;
+    let resizeWatch: ResizeObserver | null = null;
     let cancelled = false;
     const stepIds = new Set(view.steps.map((step) => step.id));
     setFailed(false);
@@ -70,6 +78,10 @@ export function AutomationDiagram({ view, layout }: { view: DiagramView; layout:
       styleDiagram(viewer);
       const canvas = viewer.get<Canvas>("canvas");
       canvasRef.current = canvas;
+      // The canvas measures itself once; without this a window resize or a
+      // layout change leaves it drawing into a stale size.
+      resizeWatch = new ResizeObserver(() => canvas.resized());
+      resizeWatch.observe(container);
       for (const id of stepIds) canvas.addMarker(id, "lf-selectable");
       initialView(canvas);
       viewer.get<EventBus>("eventBus").on<{ element: { id: string; labelTarget?: { id: string } } }>("element.click", (event) => {
@@ -83,10 +95,40 @@ export function AutomationDiagram({ view, layout }: { view: DiagramView; layout:
     return () => {
       cancelled = true;
       detachTouch();
+      resizeWatch?.disconnect();
       canvasRef.current = null;
       viewer?.destroy();
     };
   }, [view.xml, view.steps, select]);
+
+  useEffect(() => {
+    // The layout changed size: the drawing is refitted so none of it is clipped.
+    const canvas = canvasRef.current;
+    if (canvas === null) return;
+    const frame = requestAnimationFrame(() => {
+      canvas.resized();
+      initialView(canvas);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [expanded]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setExpanded((current) => nextExpanded(current, "escape"));
+        return;
+      }
+      if (event.key === "Tab") keepFocusInside(event, root.current);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [expanded]);
 
   const zoom = (by: number | "fit") => {
     const canvas = canvasRef.current;
@@ -96,7 +138,12 @@ export function AutomationDiagram({ view, layout }: { view: DiagramView; layout:
   };
 
   return (
-    <div className={`lf-diagram ${layout === "fill" ? "lf-diagram--fill" : "lf-diagram--stacked"}`} data-renderer-version={view.rendererVersion}>
+    <div
+      ref={root}
+      className={`lf-diagram ${layout === "fill" ? "lf-diagram--fill" : "lf-diagram--stacked"}${expanded ? " lf-diagram--expanded" : ""}`}
+      data-renderer-version={view.rendererVersion}
+      {...(expanded ? { role: "dialog", "aria-modal": true, "aria-label": "Automation diagram, expanded" } : {})}
+    >
       <div className="lf-diagram__body">
         <div className="lf-diagram__stage">
           <div className="lf-diagram__tools">
@@ -109,14 +156,38 @@ export function AutomationDiagram({ view, layout }: { view: DiagramView; layout:
             <button type="button" className="lf-diagram__ic" onClick={() => zoom("fit")}>
               Fit
             </button>
+            <ExpandButton expanded={expanded} onToggle={() => setExpanded((current) => nextExpanded(current, "toggle"))} />
           </div>
           <div ref={host} className="lf-diagram__canvas" />
+          {expanded ? <StepCard steps={view.steps} selected={selected} onClose={() => select(null)} /> : null}
           {failed ? <p className="lf-diagram__dim lf-diagram__failed">This diagram couldn’t be drawn.</p> : null}
         </div>
         <StepPanel steps={view.steps} selected={selected} onSelect={(id) => select(id, { scroll: true })} />
       </div>
     </div>
   );
+}
+
+/** aria-modal alone does not stop Tab reaching the page behind the overlay. */
+function keepFocusInside(event: KeyboardEvent, overlay: HTMLElement | null): void {
+  if (overlay === null) return;
+  const focusable = Array.from(overlay.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).filter(
+    (element) => !element.hasAttribute("disabled"),
+  );
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (first === undefined || last === undefined) return;
+  const active = document.activeElement;
+  if (!overlay.contains(active)) {
+    event.preventDefault();
+    first.focus();
+  } else if (event.shiftKey && active === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
 }
 
 /** Fit, never above 1; when fitting would shrink the text below 0.6, hold 0.6
