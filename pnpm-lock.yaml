@@ -73,7 +73,7 @@ overrides:
   tar-fs@>=2.0.0 <2.1.4: 2.1.5
   tmp@>=0.2.0 <0.2.6: 0.2.7
   undici@>=6.0.0 <6.28.1: 6.29.1
-  ws@>=8.0.0 <8.21.0: 8.22.0
+  ws@>=8.0.0 <8.23.0: 8.23.1
   zod@>=4.0.0 <4.6.6: 4.6.7
 
 importers:
@@ -525,7 +525,7 @@ importers:
         version: 4.0.3
       model-providers:
         specifier: npm:@listen-fire/model-providers@0.12.6
-        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.22.0)(zod@4.6.7))'
+        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
       module-kit:
         specifier: npm:@listen-fire/module-kit@0.15.0
         version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)'
@@ -549,7 +549,7 @@ importers:
         version: 3.0.0
       openai:
         specifier: 5.22.0
-        version: 5.22.0(ws@8.22.0)(zod@4.6.7)
+        version: 5.22.0(ws@8.23.1)(zod@4.6.7)
       pg:
         specifier: 8.12.0
         version: 8.12.0
@@ -635,8 +635,8 @@ importers:
         specifier: 3.14.2
         version: 3.14.2
       ws:
-        specifier: 8.22.0
-        version: 8.22.0
+        specifier: 8.23.1
+        version: 8.23.1
       yahoo-finance2:
         specifier: 3.11.2
         version: 3.11.2
@@ -1131,7 +1131,7 @@ importers:
         version: 0.16.2
       '@listen-fire/model-providers':
         specifier: 0.12.6
-        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.22.0)(zod@4.6.7))
+        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1147,13 +1147,13 @@ importers:
         version: 20.16.5
       model-providers:
         specifier: npm:@listen-fire/model-providers@0.12.6
-        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.22.0)(zod@4.6.7))'
+        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
       movement-engine:
         specifier: 'catalog:'
         version: '@listen-fire/engine@0.16.2'
       openai:
         specifier: 5.22.0
-        version: 5.22.0(ws@8.22.0)(zod@4.6.7)
+        version: 5.22.0(ws@8.23.1)(zod@4.6.7)
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -1165,7 +1165,7 @@ importers:
         version: 0.16.2
       '@listen-fire/model-providers':
         specifier: 0.12.6
-        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.22.0)(zod@4.6.7))
+        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1181,13 +1181,13 @@ importers:
         version: 20.16.5
       model-providers:
         specifier: npm:@listen-fire/model-providers@0.12.6
-        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.22.0)(zod@4.6.7))'
+        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
       movement-engine:
         specifier: 'catalog:'
         version: '@listen-fire/engine@0.16.2'
       openai:
         specifier: 5.22.0
-        version: 5.22.0(ws@8.22.0)(zod@4.6.7)
+        version: 5.22.0(ws@8.23.1)(zod@4.6.7)
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -1397,7 +1397,7 @@ importers:
         version: 0.16.2
       '@listen-fire/model-providers':
         specifier: 0.12.6
-        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.22.0)(zod@4.6.7))
+        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1413,13 +1413,13 @@ importers:
         version: 20.16.5
       model-providers:
         specifier: npm:@listen-fire/model-providers@0.12.6
-        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.22.0)(zod@4.6.7))'
+        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
       movement-engine:
         specifier: 'catalog:'
         version: '@listen-fire/engine@0.16.2'
       openai:
         specifier: 5.22.0
-        version: 5.22.0(ws@8.22.0)(zod@4.6.7)
+        version: 5.22.0(ws@8.23.1)(zod@4.6.7)
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -9361,7 +9361,7 @@ packages:
     resolution: {integrity: sha512-uSsYZ+vw9JxUwnMTcT9bj5sGM5qY/4du2BIf1KSqDRZF9nhSlJYsBLPRwBZTOW+HNyjwGviR0SsoDPv5lpPrBw==}
     hasBin: true
     peerDependencies:
-      ws: 8.22.0
+      ws: 8.23.1
       zod: ^3.23.8
     peerDependenciesMeta:
       ws:
@@ -11512,8 +11512,8 @@ packages:
     resolution: {integrity: sha512-7KxauUdBmSdWnmpaGFg+ppNjKF8uNLry8LyzjauQDOVONfFLNKrKvQOxZ/VuTIcS/gge/YNahf5RIIQWTSarlg==}
     engines: {node: ^12.13.0 || ^14.15.0 || >=16.0.0}
 
-  ws@8.22.0:
-    resolution: {integrity: sha512-Ydggc987+RO0AnWtZ/7Wq9FtNvcrL1b/RO0ud9mWjUPgDrsAAwQSF51sm2hm1XofbU/4jkpGEsLFsZZxU+1DOg==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -13601,7 +13601,7 @@ snapshots:
       google-auth-library: 10.3.0
       p-retry: 4.6.2
       protobufjs: 7.6.6
-      ws: 8.22.0
+      ws: 8.23.1
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)
     transitivePeerDependencies:
@@ -14447,7 +14447,7 @@ snapshots:
       - tsx
       - zod
 
-  '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.22.0)(zod@4.6.7))':
+  '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))':
     dependencies:
       '@listen-fire/anthropic': 0.12.7(@listen-fire/engine@0.16.2)
       '@listen-fire/engine': 0.16.2
@@ -14457,7 +14457,7 @@ snapshots:
       '@anthropic-ai/vertex-sdk': 0.19.10(zod@4.6.7)
       '@google/genai': 2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7))
       google-auth-library: 10.3.0
-      openai: 5.22.0(ws@8.22.0)(zod@4.6.7)
+      openai: 5.22.0(ws@8.23.1)(zod@4.6.7)
 
   '@listen-fire/module-kit@0.14.1(@listen-fire/engine-contracts@0.15.3)(@listen-fire/movement-lang@0.15.3)(tsx@4.21.0)':
     dependencies:
@@ -18726,7 +18726,7 @@ snapshots:
       '@socket.io/component-emitter': 3.1.2
       debug: 4.3.6
       engine.io-parser: 5.2.3
-      ws: 8.22.0
+      ws: 8.23.1
       xmlhttprequest-ssl: 2.0.0
     transitivePeerDependencies:
       - bufferutil
@@ -18746,7 +18746,7 @@ snapshots:
       cors: 2.8.5
       debug: 4.3.6
       engine.io-parser: 5.2.3
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -21901,9 +21901,9 @@ snapshots:
       is-docker: 2.2.1
       is-wsl: 2.2.0
 
-  openai@5.22.0(ws@8.22.0)(zod@4.6.7):
+  openai@5.22.0(ws@8.23.1)(zod@4.6.7):
     optionalDependencies:
-      ws: 8.22.0
+      ws: 8.23.1
       zod: 4.6.7
 
   optionator@0.9.4:
@@ -23220,7 +23220,7 @@ snapshots:
   socket.io-adapter@2.5.5:
     dependencies:
       debug: 4.3.6
-      ws: 8.22.0
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -24672,7 +24672,7 @@ snapshots:
       imurmurhash: 0.1.4
       signal-exit: 3.0.7
 
-  ws@8.22.0: {}
+  ws@8.23.1: {}
 
   xmlbuilder@13.0.2: {}
 

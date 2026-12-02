@@ -111,7 +111,7 @@
     "tar-fs@>=2.0.0 <2.1.4": "GHSA-vj76-c3g6-qr5v, GHSA-8cj5-5rvv-wf4v, GHSA-pq67-2wwv-3xjx (via prebuild-install)",
     "tmp@>=0.2.0 <0.2.6": "GHSA-ph9p-34f9-6g65",
     "undici@>=6.0.0 <6.28.1": "GHSA-f269-vfmq-vjvj and four more undici advisories (via cheerio)",
-    "ws@>=8.0.0 <8.21.0": "GHSA-96hv-2xvq-fx4p",
+    "ws@>=8.0.0 <8.23.0": "GHSA-96hv-2xvq-fx4p, GHSA-37g9-w4hg-h9qr",
     "zod@>=4.0.0 <4.6.6": "GHSA-mrhx-c7xc-m3w5 (the anthropic sdk, @modelcontextprotocol/sdk, @listen-fire/engine-contracts, and this repository's own 4.x pins); the 3.x line has no fix, see //pnpm.auditConfig",
     "@pinecone-database/pinecone>@sinclair/typebox": "pre-existing; not an advisory"
   },
@@ -168,7 +168,7 @@
       "tar-fs@>=2.0.0 <2.1.4": "2.1.5",
       "tmp@>=0.2.0 <0.2.6": "0.2.7",
       "undici@>=6.0.0 <6.28.1": "6.29.1",
-      "ws@>=8.0.0 <8.21.0": "8.22.0",
+      "ws@>=8.0.0 <8.23.0": "8.23.1",
       "zod@>=4.0.0 <4.6.6": "4.6.7"
     },
     "auditConfig": {
