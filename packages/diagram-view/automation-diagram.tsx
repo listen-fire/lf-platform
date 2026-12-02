@@ -11,7 +11,7 @@ import type Canvas from "diagram-js/lib/core/Canvas";
 import type EventBus from "diagram-js/lib/core/EventBus";
 import { styleDiagram } from "@listen-fire/bpmn/viewer";
 
-import { ExpandButton, nextExpanded, StepCard } from "./focus-mode";
+import { engageOverlay, ExpandButton, nextExpanded, StepCard, type KeyPress } from "./focus-mode";
 import { gestureStep, type TouchPoint } from "./gestures";
 import { StepPanel } from "./step-panel";
 import type { DiagramView } from "./view";
@@ -30,14 +30,25 @@ import type { DiagramView } from "./view";
  * keeps working and no permission prompt appears); the selected step then
  * floats as a card instead of sitting in the hidden panel.
  */
-export function AutomationDiagram({ view, layout }: { view: DiagramView; layout: "fill" | "stacked-fixed" }) {
+export function AutomationDiagram({
+  view,
+  layout,
+  onExpandedChange,
+}: {
+  view: DiagramView;
+  layout: "fill" | "stacked-fixed";
+  /** For a mount whose frame the overlay cannot cover by itself (the chat app's iframe). */
+  onExpandedChange?(expanded: boolean): void;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<Canvas | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const selectedRef = useRef<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const expandButton = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const everToggled = useRef(false);
 
   const select = useCallback((id: string | null, options: { scroll?: boolean } = {}) => {
     const canvas = canvasRef.current;
@@ -102,32 +113,22 @@ export function AutomationDiagram({ view, layout }: { view: DiagramView; layout:
   }, [view.xml, view.steps, select]);
 
   useEffect(() => {
-    // The layout changed size: the drawing is refitted so none of it is clipped.
-    const canvas = canvasRef.current;
-    if (canvas === null) return;
-    const frame = requestAnimationFrame(() => {
-      canvas.resized();
-      initialView(canvas);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [expanded]);
+    if (!everToggled.current) {
+      everToggled.current = true;
+      return;
+    }
+    // The Expand and Exit buttons are one element: focusing it puts focus
+    // inside the overlay on enter and back on the opener on exit.
+    expandButton.current?.focus();
+    onExpandedChange?.(expanded);
+  }, [expanded, onExpandedChange]);
 
   useEffect(() => {
     if (!expanded) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setExpanded((current) => nextExpanded(current, "escape"));
-        return;
-      }
-      if (event.key === "Tab") keepFocusInside(event, root.current);
-    };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previousOverflow;
-    };
+    return engageOverlay(
+      { keys: window, body: document.body },
+      { onEscape: () => setExpanded((current) => nextExpanded(current, "escape")), onTab: (event) => keepFocusInside(event, root.current) },
+    );
   }, [expanded]);
 
   const zoom = (by: number | "fit") => {
@@ -156,7 +157,7 @@ export function AutomationDiagram({ view, layout }: { view: DiagramView; layout:
             <button type="button" className="lf-diagram__ic" onClick={() => zoom("fit")}>
               Fit
             </button>
-            <ExpandButton expanded={expanded} onToggle={() => setExpanded((current) => nextExpanded(current, "toggle"))} />
+            <ExpandButton buttonRef={expandButton} expanded={expanded} onToggle={() => setExpanded((current) => nextExpanded(current, "toggle"))} />
           </div>
           <div ref={host} className="lf-diagram__canvas" />
           {expanded ? <StepCard steps={view.steps} selected={selected} onClose={() => select(null)} /> : null}
@@ -169,7 +170,7 @@ export function AutomationDiagram({ view, layout }: { view: DiagramView; layout:
 }
 
 /** aria-modal alone does not stop Tab reaching the page behind the overlay. */
-function keepFocusInside(event: KeyboardEvent, overlay: HTMLElement | null): void {
+function keepFocusInside(event: KeyPress, overlay: HTMLElement | null): void {
   if (overlay === null) return;
   const focusable = Array.from(overlay.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).filter(
     (element) => !element.hasAttribute("disabled"),

@@ -29,10 +29,11 @@ import { connectToHost, type HostContext, type ToolResult } from "./app-host";
  */
 
 const ROOT_ID = "diagram-root";
+const EXPANDED_MIN_HEIGHT = 720;
 
 type Panel = { phase: "waiting" } | { phase: "diagram"; view: DiagramView } | { phase: "link"; name?: string; storyUrl?: string };
 
-function AppPanel({ panel, onOpen }: { panel: Panel; onOpen: (url: string) => void }) {
+function AppPanel({ panel, onOpen, onExpandedChange }: { panel: Panel; onOpen: (url: string) => void; onExpandedChange: (expanded: boolean) => void }) {
   switch (panel.phase) {
     case "diagram":
       return (
@@ -40,7 +41,7 @@ function AppPanel({ panel, onOpen }: { panel: Panel; onOpen: (url: string) => vo
           <div className="lf-diagram">
             <ValidityNotice validity={panel.view.movement.validity} />
           </div>
-          <AutomationDiagram view={panel.view} layout="stacked-fixed" />
+          <AutomationDiagram view={panel.view} layout="stacked-fixed" onExpandedChange={onExpandedChange} />
         </div>
       );
     case "waiting":
@@ -165,11 +166,20 @@ if (mount) {
   };
   new ResizeObserver(scheduleReport).observe(mount);
 
+  // The expanded diagram is position: fixed, so it leaves the flow that sizes
+  // this iframe. Ask the host for the whole window; whether or not it agrees,
+  // the frame stays tall while expanded so the overlay is never clipped small.
+  const onExpandedChange = (expanded: boolean) => {
+    mount.style.minHeight = expanded ? `${EXPANDED_MIN_HEIGHT}px` : "";
+    scheduleReport();
+    void host.requestDisplayMode(expanded ? "fullscreen" : "inline");
+  };
+
   let hasDiagram = false;
   const draw = (panel: Panel) => {
     if (hasDiagram) return;
     if (panel.phase === "diagram") hasDiagram = true;
-    root.render(<AppPanel panel={panel} onOpen={(url) => host.openLink(url)} />);
+    root.render(<AppPanel panel={panel} onOpen={(url) => host.openLink(url)} onExpandedChange={onExpandedChange} />);
     applyHeight();
     requestAnimationFrame(scheduleReport);
   };

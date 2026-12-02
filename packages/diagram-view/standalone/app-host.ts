@@ -63,6 +63,10 @@ export interface AppHost {
   onToolResult(handler: (result: ToolResult) => void): void;
   /** Ask the host to open a URL — an iframe this sandboxed cannot navigate. */
   openLink(url: string): void;
+  /** Ask the host to show this view over the whole window, or back inline.
+   *  Resolves with the mode the host settled on; a host that refuses leaves it
+   *  unchanged. */
+  requestDisplayMode(mode: "inline" | "fullscreen"): Promise<"inline" | "fullscreen" | undefined>;
   /** Tell a host that sizes itself around us how much room we want. */
   reportSize(width: number, height: number): void;
 }
@@ -125,6 +129,16 @@ export function connectToHost(app: { name: string; version: string }): AppHost {
 
     openLink(url) {
       void request("ui/open-link", { url }).catch(() => undefined);
+    },
+
+    async requestDisplayMode(mode) {
+      try {
+        const result = await request("ui/request-display-mode", { mode });
+        const settled = typeof result === "object" && result !== null && "mode" in result ? result.mode : undefined;
+        return settled === "inline" || settled === "fullscreen" ? settled : undefined;
+      } catch {
+        return undefined;
+      }
     },
 
     reportSize(width, height) {
