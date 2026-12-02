@@ -50,8 +50,8 @@ describe('CredentialRow', () => {
   it('keeps the how icon but drops the separator when there is no identity', () => {
     const html = markup({ kind: 'credential', facts: { ...item.facts, identity: null } });
     expect(html).toContain('lucide-key-round');
-    expect(html).not.toContain('·');
-    expect(markup(item)).toContain('·');
+    expect(html).not.toContain('>·</span>');
+    expect(markup(item)).toContain('>·</span>');
   });
 
   it('falls back to the lettered icon for a module', () => {
