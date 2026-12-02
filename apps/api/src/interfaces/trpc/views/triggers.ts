@@ -237,7 +237,7 @@ const triggersRouter = (procedure: typeof trpc.procedure) => {
       return rows
         .filter((row) => isOtherTriggerKind(row.kind) && !isDevFixtureName(row.name))
         .map((row) => ({
-          id: row.id as unknown as string,
+          id: String(row.id),
           name: row.name,
           kindLabel: kindToLabel(row.kind),
           configSummary: summariseConfig(row.kind, row.config),
