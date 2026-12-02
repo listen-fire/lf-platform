@@ -20,6 +20,7 @@ export function GoogleSheetsSection({ credentialsId }: { credentialsId: string }
   const grant = trpc.views.googleSheets.grant.useMutation();
   const revoke = trpc.views.googleSheets.revoke.useMutation();
   const [picking, setPicking] = useState(false);
+  const [removeFailed, setRemoveFailed] = useState(false);
 
   const invalidate = () => utils.views.googleSheets.listGrants.invalidate(ref);
 
@@ -42,8 +43,13 @@ export function GoogleSheetsSection({ credentialsId }: { credentialsId: string }
 
   const removeSheet = useCallback(
     async (spreadsheetId: string) => {
-      await revoke.mutateAsync({ credentialsId, spreadsheetId });
-      await invalidate();
+      setRemoveFailed(false);
+      try {
+        await revoke.mutateAsync({ credentialsId, spreadsheetId });
+        await invalidate();
+      } catch {
+        setRemoveFailed(true);
+      }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [credentialsId],
@@ -82,6 +88,11 @@ export function GoogleSheetsSection({ credentialsId }: { credentialsId: string }
             <span className="min-w-0 truncate">{g.name ?? g.spreadsheetId}</span>
           </Row>
         ))
+      )}
+      {removeFailed && (
+        <Row label="">
+          <span className="text-[12px] text-red-600">Couldn&apos;t remove this sheet. Please try again.</span>
+        </Row>
       )}
       <Row
         label=""

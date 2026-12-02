@@ -18,6 +18,7 @@ import type { Seen } from '../../interfaces/access_route';
 import type { Grantee } from '../access/statement';
 
 import ExternalServiceType from '../../generated/kysely/automations/ExternalServiceType';
+import { apiBaseUrl } from '../../lib/api_base_url';
 import { getAutomationsQb, getCoreQb } from '../../lib/kysely';
 import { CredentialReconnectRequiredError, decryptToken } from '../../lib/credentials';
 import { readableAmong } from '../../interfaces/access_route';
@@ -279,6 +280,19 @@ function shownFields(description: ServiceDescription, open: Opened): ShownField[
   });
 }
 
+// A credential Listen-Fire made has no fields to fill, only the address its
+// adapter calls: the base URL stored with it, or, with none stored, this
+// deployment's own, which the adapter reads live (intrinsic_provision.ts).
+function madeEndpoint(open: Opened): ShownField {
+  const stored = open.readable ? shownUrl(storedText(open.payload, 'baseUrl')) : null;
+  const value = stored === null ? (open.readable ? apiBaseUrl() : null) : stored.replace(/\/$/, '');
+  return { name: 'baseUrl', label: 'Endpoint', secret: false, value };
+}
+
+function detailFields(description: ServiceDescription, open: Opened): ShownField[] {
+  return description.how === 'made-by-listen-fire' ? [madeEndpoint(open)] : shownFields(description, open);
+}
+
 function connectActions(description: ServiceDescription): CredentialAction[] {
   switch (description.how) {
     case 'sign-in':
@@ -416,7 +430,7 @@ export async function credentialDetail(teamId: TeamId, id: string): Promise<Cred
   const status = !read.opened.readable ? 'needs-reconnect' : read.description.how === 'sign-in' ? 'signed-in' : null;
   return {
     ...read.facts,
-    fields: shownFields(read.description, read.opened),
+    fields: detailFields(read.description, read.opened),
     status,
     permissions: permissionsOf(read.row, read.opened),
     programLines: program?.connectLines ?? [],

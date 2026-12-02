@@ -75,7 +75,7 @@ export function builtInIconType(channel: BuiltInRowFacts['channel']): string {
 const TILE_SIZES = {
   row: { tile: 'h-[42px] w-[42px] rounded-[10px] text-[15px]', icon: 'h-5 w-5' },
   header: {
-    tile: 'h-[38px] w-[38px] rounded-[11px] text-[16px] min-[720px]:h-12 min-[720px]:w-12 min-[720px]:text-[19px]',
+    tile: 'h-[38px] w-[38px] rounded-[11px] text-[16px] @[460px]:h-12 @[460px]:w-12 @[460px]:text-[19px]',
     icon: 'h-6 w-6',
   },
 } as const;

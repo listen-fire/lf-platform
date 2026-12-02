@@ -4,13 +4,13 @@ import { useParams } from "next/navigation";
 
 import { CredentialsLayout, type Chosen } from "@/components/credentials/credentials-layout";
 
-function chosenChannel(param: string): Chosen | null {
+function chosenChannel(param: string): Chosen {
   switch (param) {
     case "email":
     case "whatsapp":
       return { kind: "built-in", channel: param };
     default:
-      return null;
+      return { kind: "not-found" };
   }
 }
 

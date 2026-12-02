@@ -71,7 +71,7 @@ function RecentEvents({ connectionId, name }: { connectionId: string; name: stri
   );
 }
 
-function PaneMessage({ text }: { text: string }) {
+export function PaneMessage({ text }: { text: string }) {
   return (
     <PaneBody>
       <p className="text-gray-400">{text}</p>

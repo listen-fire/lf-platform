@@ -47,7 +47,7 @@ export function ConnectionDeliveries({ connectionId, name }: { connectionId: str
             const arrivalIndex = picked[delivery.deliveryId] ?? 0;
             return (
               <li key={delivery.deliveryId} data-testid={`delivery-${delivery.deliveryId}`}>
-                <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
+                <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 [&>*]:max-w-full">
                   <Badge tone={delivery.fired.length === 0 ? "amber" : "emerald"}>{firedLine(delivery.fired)}</Badge>
                   <span className="min-w-0 flex-1 text-[11px] text-gray-400">
                     {new Date(delivery.receivedAt).toLocaleString()} · {eventCountLine(delivery.eventCount)}

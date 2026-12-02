@@ -62,6 +62,7 @@ export function DeleteCredentialDialog({
       // The pane still shows the deleted detail until it leaves; refetching it then would only find nothing.
       await utils.views.credentials.list.invalidate();
       void utils.views.credentials.detail.invalidate({ id: credential.id }, { refetchType: "none" });
+      void utils.views.credentials.getCredentials.invalidate();
       onDeleted();
       onClose();
     } catch {

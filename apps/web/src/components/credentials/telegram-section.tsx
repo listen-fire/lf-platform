@@ -9,7 +9,7 @@
 // system as them.
 
 import { useState } from 'react';
-import { Link as LinkIcon } from 'lucide-react';
+import { Link as LinkIcon, Loader2 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 
 import { trpc } from '@/lib/trpc';
@@ -33,13 +33,15 @@ export function TelegramSection({ telegram }: { telegram: Telegram }) {
   const [asking, setAsking] = useState(false);
   const { use, field: useField, reset: resetUse } = useConnectionUseChoice({ enabled: asking });
   const [error, setError] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
 
   const utils = trpc.useUtils();
-  const { mutateAsync: connectTelegram, isLoading } = trpc.views.connections.connectTelegram.useMutation();
+  const { mutateAsync: connectTelegram } = trpc.views.connections.connectTelegram.useMutation();
   const { mutateAsync: connectTelegramTeam } = trpc.views.connections.connectTelegramTeam.useMutation();
 
   const connect = async (chosenUse: Grantee[] | undefined) => {
     setError(null);
+    setMaking(true);
     try {
       const connected = await connectTelegramTeam(chosenUse === undefined ? undefined : { use: chosenUse });
       if (!connected.ok) {
@@ -74,6 +76,8 @@ export function TelegramSection({ telegram }: { telegram: Telegram }) {
           ? "Telegram linking isn't set up for this workspace yet."
           : "Couldn't create a Telegram link. Please try again.",
       );
+    } finally {
+      setMaking(false);
     }
   };
 
@@ -99,9 +103,9 @@ export function TelegramSection({ telegram }: { telegram: Telegram }) {
             type="button"
             size="sm"
             onClick={() => void connect(asking && use !== null ? use : undefined)}
-            disabled={isLoading || (asking && use === null)}
+            disabled={making || (asking && use === null)}
           >
-            <LinkIcon className="h-3.5 w-3.5" />
+            {making ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LinkIcon className="h-3.5 w-3.5" />}
             {linked || link !== null ? 'Relink' : 'Link'}
           </Button>
         }
@@ -128,9 +132,9 @@ export function TelegramSection({ telegram }: { telegram: Telegram }) {
             </a>
           </Row>
           <Row label="Expires">{expiryTime(link.expiresAt)}</Row>
-          <Row label="">
-            <div className="rounded-lg border border-gray-200 bg-white p-2">
-              <QRCodeSVG value={link.url} size={176} level="M" />
+          <Row label="QR code">
+            <div className="max-w-full rounded-lg border border-gray-200 bg-white p-2">
+              <QRCodeSVG value={link.url} size={176} level="M" style={{ display: 'block', maxWidth: '100%', height: 'auto' }} />
             </div>
           </Row>
         </>

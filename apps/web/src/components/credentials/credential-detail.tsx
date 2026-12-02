@@ -117,19 +117,25 @@ function Header({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="mb-[18px] flex items-center gap-3.5 max-[720px]:flex-wrap">
+    <div className="mb-[18px] flex flex-wrap items-center gap-3.5">
       <IconTile icon={icon} size="header" />
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-mono text-[17px] font-semibold text-gray-900 max-[720px]:text-[15px]">{name}</div>
+      {/* A floor on the name's width, so the buttons wrap below it before the name truncates away. */}
+      <div className="min-w-[8rem] flex-1">
+        <div className="truncate font-mono text-[15px] font-semibold text-gray-900 @[460px]:text-[17px]">{name}</div>
         <div className="mt-0.5 truncate text-gray-500">{system}</div>
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-1.5">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-1.5">{actions}</div>}
     </div>
   );
 }
 
+/** The pane lays itself out by its own width, not the screen's: beside the app's sidebar a wide screen can still leave it narrow. */
 export function PaneBody({ children }: { children: React.ReactNode }) {
-  return <div className="px-[26px] py-[22px] text-[13px] max-[720px]:p-3.5">{children}</div>;
+  return (
+    <div className="@container">
+      <div className="p-3.5 text-[13px] @[460px]:px-[26px] @[460px]:py-[22px]">{children}</div>
+    </div>
+  );
 }
 
 export function CredentialDetailView({

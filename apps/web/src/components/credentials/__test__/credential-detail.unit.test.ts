@@ -68,6 +68,7 @@ describe('CredentialDetailView', () => {
     expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Replace key/);
     expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Change<\/button>/);
     expect(html).not.toMatch(/<a [^>]*>(?:(?!<\/a>).)*Change/);
+    expect(html).toContain('aria-label="More"');
   });
 
   it('shows the program line and what uses it', () => {
@@ -89,7 +90,7 @@ describe('CredentialDetailView', () => {
     const html = markup(locked);
     expect(html).toContain('Ben Okafor');
     expect(html).toContain('May use it');
-    for (const absent of ['Program', 'Used by', 'API key', 'Replace key', 'Delete']) {
+    for (const absent of ['Program', 'Used by', 'API key', 'Replace key', 'aria-label="More"']) {
       expect(html).not.toContain(absent);
     }
   });
@@ -98,6 +99,13 @@ describe('CredentialDetailView', () => {
     const html = markup(shell);
     expect(html).toMatch(/<button[^>]*>(?:(?!<\/button>).)*Reconnect/);
     expect(html).not.toContain('Signed in');
+  });
+
+  it('names an unreadable key by its state, not by a reconnect it does not offer', () => {
+    const html = markup({ ...key, status: 'needs-reconnect' });
+    expect(html).toContain('Can&#x27;t be read');
+    expect(html).not.toContain('Needs reconnecting');
+    expect(markup(shell)).toContain('Needs reconnecting');
   });
 
   it('says nothing that explains or reassures', () => {

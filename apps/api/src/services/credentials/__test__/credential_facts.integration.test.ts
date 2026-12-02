@@ -13,6 +13,7 @@ import type { Grantee } from '../../access/statement';
 import ExternalServiceType from '../../../generated/kysely/automations/ExternalServiceType';
 import { getAutomationsQb, getCoreQb } from '../../../lib/kysely';
 import { encryptToken } from '../../../lib/credentials';
+import { apiBaseUrl } from '../../../lib/api_base_url';
 import { GMAIL_APP_ID } from '../app_id';
 import { StatementStore } from '../../access/statement';
 import { Context } from '../../context';
@@ -253,6 +254,30 @@ describe('credential facts', () => {
     expect(detail?.fields).toContainEqual({ name: 'url', label: expect.any(String), secret: false, value: 'https://mcp.example.com/mcp' });
     expect(JSON.stringify(detail)).not.toContain('abc');
     expect(JSON.stringify(detail)).not.toContain('u:p');
+  });
+
+  it('a credential Listen-Fire made shows its endpoint, its own or this deployment\'s, and never its key', async () => {
+    const rebased = await add({
+      name: 'valuations_elsewhere',
+      type: ExternalServiceType.NATIVE_VALUATIONS,
+      credentials: { apiKey: 'lf-made-key-secret', apiKeyId: 'key-1', baseUrl: 'https://lf.example.com' },
+      use: [{ kind: 'team' }],
+    });
+    const own = await add({
+      name: 'valuations_here',
+      type: ExternalServiceType.NATIVE_VALUATIONS,
+      credentials: { apiKey: 'lf-made-key-secret', apiKeyId: 'key-2' },
+      use: [{ kind: 'team' }],
+    });
+    const elsewhere = await as(admin, () => credentialDetail(teamId, rebased));
+    const here = await as(admin, () => credentialDetail(teamId, own));
+    expect(elsewhere).toMatchObject({ how: 'made-by-listen-fire' });
+    expect(elsewhere?.fields).toEqual([{ name: 'baseUrl', label: 'Endpoint', secret: false, value: 'https://lf.example.com' }]);
+    expect(here?.fields).toEqual([{ name: 'baseUrl', label: 'Endpoint', secret: false, value: apiBaseUrl() }]);
+    for (const detail of [elsewhere, here]) {
+      expect(JSON.stringify(detail)).not.toContain('lf-made-key-secret');
+      expect(JSON.stringify(detail)).not.toContain('key-1');
+    }
   });
 
   it('a delegated Gmail mailbox connects by its address, shown as a value', async () => {

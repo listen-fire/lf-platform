@@ -21,8 +21,8 @@ export function Card({ children }: { children: React.ReactNode }) {
 
 export function Row({ label, end, children }: { label: React.ReactNode; end?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="flex min-h-10 items-center gap-3 border-t border-gray-50 px-3.5 py-[9px] first:border-t-0 max-[720px]:flex-wrap max-[720px]:gap-y-[3px]">
-      <div className="flex w-[130px] shrink-0 items-center gap-1.5 text-gray-500 max-[720px]:w-full max-[720px]:text-[11.5px]">
+    <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-[3px] border-t border-gray-50 px-3.5 py-[9px] first:border-t-0 @[460px]:flex-nowrap">
+      <div className="flex w-full shrink-0 items-center gap-1.5 text-[11.5px] text-gray-500 @[460px]:w-[130px] @[460px]:text-[13px]">
         {label}
       </div>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
@@ -71,7 +71,24 @@ export function Dot({ tone }: { tone: 'green' | 'amber' }) {
 
 const SECRET = '••••••••••••';
 
-function statusRow(status: CredentialDetail['status']): React.ReactNode {
+// Putting a sign-in back is a reconnect; anything else is a key replaced or an edit, so its state is named, not its remedy.
+function unreadableLabel(how: CredentialDetail['how']): string {
+  switch (how) {
+    case 'sign-in':
+      return 'Needs reconnecting';
+    case 'key':
+    case 'made-by-listen-fire':
+    case 'shared-bot':
+    case 'built-in':
+      return "Can't be read";
+    default: {
+      const unreachable: never = how;
+      return unreachable;
+    }
+  }
+}
+
+function statusRow({ status, how }: Pick<CredentialDetail, 'status' | 'how'>): React.ReactNode {
   switch (status) {
     case null:
       return null;
@@ -84,7 +101,7 @@ function statusRow(status: CredentialDetail['status']): React.ReactNode {
     case 'needs-reconnect':
       return (
         <Row key="status" label="Status">
-          <Dot tone="amber" /> Needs reconnecting
+          <Dot tone="amber" /> {unreadableLabel(how)}
         </Row>
       );
     default: {
@@ -148,7 +165,7 @@ function kindRows(detail: CredentialDetail): React.ReactNode[] {
 
 /** What the credential holds, by how it connects; `extra` carries the sections that read the server themselves. */
 export function HoldsSection({ detail, extra }: { detail: CredentialDetail; extra?: React.ReactNode }) {
-  const rows = [statusRow(detail.status), ...kindRows(detail), ...fieldRows(detail.fields)].filter(Boolean);
+  const rows = [statusRow(detail), ...kindRows(detail), ...fieldRows(detail.fields)].filter(Boolean);
   return (
     <>
       {rows.length > 0 && <Card>{rows}</Card>}
@@ -255,7 +272,7 @@ export function ProgramSection({ lines }: { lines: string[] }) {
 }
 
 const CHIP =
-  'inline-flex min-w-0 items-center gap-[5px] rounded-md border border-gray-100 bg-white px-2 py-[3px] text-[12px] text-gray-700 hover:border-gray-300';
+  'inline-flex min-w-0 max-w-full items-center gap-[5px] rounded-md border border-gray-100 bg-white px-2 py-[3px] text-[12px] text-gray-700 hover:border-gray-300';
 
 /** What uses it; `events` is the recent-events row, which reads the server itself. */
 export function UsedBySection({ usedBy, events }: { usedBy: CredentialDetail['usedBy']; events?: React.ReactNode }) {

@@ -15,12 +15,16 @@ import { Button, PageHeader } from '@/components/ui';
 import { IntegrationModal } from '@/components/integrations/integration-modal';
 
 import { CredentialList } from './credential-list';
-import { BuiltInPane, CredentialPane } from './credential-pane';
+import { BuiltInPane, CredentialPane, PaneMessage } from './credential-pane';
 import { SkeletonPane } from './detail-sections';
 import { listItems, type ListItem } from './list-filter';
 import type { BuiltInDetail } from './credential-detail';
 
-export type Chosen = { kind: 'credential'; id: string } | { kind: 'built-in'; channel: BuiltInDetail['channel'] };
+/** The item an address names; `not-found` for an address that names none. */
+export type Chosen =
+  | { kind: 'credential'; id: string }
+  | { kind: 'built-in'; channel: BuiltInDetail['channel'] }
+  | { kind: 'not-found' };
 
 function hrefFor(item: ListItem): string {
   return item.kind === 'credential' ? `/credentials/${item.facts.id}` : `/credentials/builtin/${item.facts.channel}`;
@@ -30,8 +34,19 @@ function chosenOf(item: ListItem): Chosen {
   return item.kind === 'credential' ? { kind: 'credential', id: item.facts.id } : { kind: 'built-in', channel: item.facts.channel };
 }
 
-function chosenId(chosen: Chosen): string {
-  return chosen.kind === 'credential' ? chosen.id : chosen.channel;
+function chosenId(chosen: Chosen): string | null {
+  switch (chosen.kind) {
+    case 'credential':
+      return chosen.id;
+    case 'built-in':
+      return chosen.channel;
+    case 'not-found':
+      return null;
+    default: {
+      const unreachable: never = chosen;
+      return unreachable;
+    }
+  }
 }
 
 function Pane({ chosen }: { chosen: Chosen }) {
@@ -40,6 +55,8 @@ function Pane({ chosen }: { chosen: Chosen }) {
       return <CredentialPane key={chosen.id} id={chosen.id} />;
     case 'built-in':
       return <BuiltInPane key={chosen.channel} channel={chosen.channel} />;
+    case 'not-found':
+      return <PaneMessage text="Not found" />;
     default: {
       const unreachable: never = chosen;
       return unreachable;
