@@ -19,7 +19,7 @@ import { LANGUAGE_VERSION } from 'movement-lang';
 import { movementCatalogForTeam } from '../catalog';
 import { addressesOf, projectDiagram, servedDiagram } from '../diagram';
 import { getMovementRow, type MovementRow } from '../store';
-import { DIAGRAM_SNAPSHOT, DIAGRAM_SOURCE } from './__fixtures__/diagram/program';
+import { DIAGRAM_IMPORTING_SOURCE, DIAGRAM_LIBRARY_SOURCE, DIAGRAM_SNAPSHOT, DIAGRAM_SNAPSHOT_WITH_LIBRARY, DIAGRAM_SOURCE } from './__fixtures__/diagram/program';
 
 const TEAM = 'team-d';
 
@@ -56,11 +56,27 @@ describe('projectDiagram', () => {
     const result = await projectDiagram(row());
     if (!result.ok) throw new Error(JSON.stringify(result.problems));
     expect(result.view.xml).toContain('<bpmn:definitions');
-    expect(result.view.rendererVersion).toBe('0.16.2');
+    expect(result.view.rendererVersion).toBe('0.16.3');
     expect(result.view.movement).toEqual({ id: 'movement-1', name: 'intake', validity: 'valid' });
     const write = result.view.steps.find((step) => step.kind === 'write' && step.sets?.[0]?.field === 'Title');
     expect(write?.sets?.[0]).toEqual({ field: 'Title', value: 'n.`text`', mode: 'replace' });
     expect(result.view.xml).toMatch(/name="Front Desk"[^>]*lf:icon="data:image\/svg\+xml,/);
+  });
+
+  it('draws a movement imported from another saved file as its own process, the call pointing at it', async () => {
+    const runSnapshot = jest.fn(() => DIAGRAM_SNAPSHOT_WITH_LIBRARY);
+    jest.mocked(movementCatalogForTeam).mockResolvedValue({ runSnapshot } as never);
+    const result = await projectDiagram(row({ source: DIAGRAM_IMPORTING_SOURCE }));
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    const library = [...result.view.xml.matchAll(/<bpmn:process id="([^"]+)" name="File Org"/g)].map(([, id]) => id);
+    expect(library).toHaveLength(1);
+    expect(result.view.xml).toMatch(new RegExp(`<bpmn:callActivity id="[^"]+" name="File Org" calledElement="${library[0]}"`));
+    const write = result.view.steps.find((step) => step.kind === 'write');
+    const line = DIAGRAM_LIBRARY_SOURCE.split('\n').findIndex((text) => text.includes('write books-[:Orgs]->')) + 1;
+    expect(write).toMatchObject({ file: 'lib/books', lines: { start: line, end: line } });
+    // One snapshot, read once: the check and the drawing see the same files.
+    expect(runSnapshot).toHaveBeenCalledTimes(1);
+    expect(renderProgram).toHaveBeenCalledWith(DIAGRAM_IMPORTING_SOURCE, expect.objectContaining({ snapshot: DIAGRAM_SNAPSHOT_WITH_LIBRARY }));
   });
 
   it('carries the stored ruling', async () => {

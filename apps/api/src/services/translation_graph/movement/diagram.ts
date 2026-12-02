@@ -97,9 +97,12 @@ async function installedDiagram(row: DiagramRow, movement: { id: string; name: s
   }
 
   // The check's own walk: the verdict and the picture come from one answer.
+  // The drawing reads imported files from the same snapshot the check
+  // resolved them against, so a library is drawn as it was checked.
+  const snapshot = runSnapshotOf(teamCatalog);
   let analysis: StoryAnalysis;
   try {
-    analysis = storyAnalysisInRust(row.source, runSnapshotOf(teamCatalog), { languageVersion: pin });
+    analysis = storyAnalysisInRust(row.source, snapshot, { languageVersion: pin });
   } catch (error) {
     if (!(error instanceof RustCheckRefused)) throw error;
     return unreadable(movement, [problemOf(parseRefusalDiagnostic(error))]);
@@ -110,6 +113,7 @@ async function installedDiagram(row: DiagramRow, movement: { id: string; name: s
     analysis,
     languageVersion: pin,
     vocabulary: vocabularyFromManifests(manifestsOf(analysis), { addresses }),
+    snapshot,
   });
   if (!rendering.ok) return unreadable(movement, rendering.diagnostics.map(problemOf));
   return {

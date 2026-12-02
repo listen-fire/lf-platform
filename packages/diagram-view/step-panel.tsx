@@ -79,6 +79,21 @@ function StepSheetView({ facts, onSelect }: { facts: StepFacts; onSelect(id: str
         </dl>
       )}
       {sheet.source === undefined ? null : <pre className="lf-diagram__source">{sheet.source}</pre>}
+      {sheet.builtFrom === undefined ? null : (
+        <>
+          <div className="lf-diagram__rows-title">Built from</div>
+          <dl className="lf-diagram__kv">
+            {sheet.builtFrom.map((use) => (
+              <div key={use.name} className="lf-diagram__kv-row">
+                <dt>{use.name}</dt>
+                <dd>
+                  <pre className="lf-diagram__source">{use.source}</pre>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
     </div>
   );
 }

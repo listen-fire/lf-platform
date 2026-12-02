@@ -29,6 +29,23 @@ describe('StepPanel', () => {
     expect(html).toContain('All steps');
   });
 
+  it('lists what the selected step was built from, each name with its statement', () => {
+    const built = { ...write('Task_1', 'lines'), uses: [{ name: 'lines', source: 'lines = map(items, (i) => i.name)' }] };
+    const html = markup('Task_1', [built]);
+    expect(html).toContain('Built from');
+    expect(html).toMatch(/<dt>lines<\/dt>/);
+    expect(html).toContain('<pre class="lf-diagram__source">lines = map(items, (i) =&gt; i.name)</pre>');
+  });
+
+  it('says nothing of what a step was built from when it names nothing', () => {
+    expect(markup('Task_1')).not.toContain('Built from');
+  });
+
+  it('names the file the selected step was written in beside its line', () => {
+    expect(markup('Task_1', [{ ...write('Task_1', 'x'), file: 'lib/deals' }])).toContain('line 11 in lib/deals');
+    expect(markup('Task_1')).not.toContain(' in lib/');
+  });
+
   it('prints program text as text', () => {
     const html = markup('Task_1', [write('Task_1', '</script><img src=x onerror=alert(1)>')]);
     expect(html).toContain('&lt;/script&gt;&lt;img src=x onerror=alert(1)&gt;');

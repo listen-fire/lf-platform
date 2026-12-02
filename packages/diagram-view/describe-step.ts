@@ -24,6 +24,9 @@ export interface StepSheet {
   rows: StepRow[];
   /** The statement as written, for a step with no rows to show. */
   source?: string;
+  /** The values the step reads whose own statements are not drawn, each with
+   *  the statement that built it. */
+  builtFrom?: Array<{ name: string; source: string }>;
 }
 
 export function badgeOf(kind: StepFacts['kind']): StepBadge {
@@ -47,12 +50,14 @@ export function badgeOf(kind: StepFacts['kind']): StepBadge {
 
 export function describeStep(facts: StepFacts): StepSheet {
   const { start, end } = facts.lines;
+  const lines = start === end ? `line ${start}` : `lines ${start}–${end}`;
   const base = {
     badge: badgeOf(facts.kind),
     heading: facts.title,
     ...(facts.result === undefined ? {} : { result: facts.result }),
-    where: start === end ? `line ${start}` : `lines ${start}–${end}`,
+    where: facts.file === undefined ? lines : `${lines} in ${facts.file}`,
     ...(facts.system === undefined ? {} : { system: facts.system }),
+    ...(facts.uses === undefined || facts.uses.length === 0 ? {} : { builtFrom: facts.uses }),
   };
   if (facts.sets !== undefined && facts.sets.length > 0) {
     return {

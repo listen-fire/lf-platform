@@ -88,3 +88,30 @@ function intake(n: <desk-[:note]->>) {
 
 listen to desk-[n:note WHERE n.box == "inbound"]-> fire intake
 `;
+
+/** A saved library whose movement files an org, and a saved movement that
+ *  imports it: the run snapshot carries the library among its files. */
+export const DIAGRAM_LIBRARY_SOURCE = `import { ledger_sys } from adapters
+import { ledger_creds } from credentials
+
+books = connect ledger_sys using ledger_creds
+
+export function \`File Org\`(title: <text>) {
+  write books-[:Orgs]-> { unique by (\`Title\`) Title: title }
+}
+`;
+
+export const DIAGRAM_IMPORTING_SOURCE = `import { \`File Org\` } from "lib/books"
+import { desk_sys } from adapters
+import { desk_creds } from credentials
+
+desk = connect desk_sys using desk_creds
+
+function intake(n: <desk-[:note]->>) {
+  \`File Org\`(n.\`text\`)
+}
+
+listen to desk-[n:note WHERE n.box == "inbound"]-> fire intake
+`;
+
+export const DIAGRAM_SNAPSHOT_WITH_LIBRARY = { ...DIAGRAM_SNAPSHOT, files: { 'lib/books': { source: DIAGRAM_LIBRARY_SOURCE } } };

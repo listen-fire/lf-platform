@@ -32,6 +32,20 @@ describe('describeStep', () => {
     expect(describeStep({ ...base, lines: { start: 12, end: 18 } }).where).toBe('lines 12–18');
   });
 
+  it('names the file a step was written in beside its lines', () => {
+    expect(describeStep({ ...base, file: 'lib/deals' }).where).toBe('line 12 in lib/deals');
+    expect(describeStep({ ...base, file: 'lib/deals', lines: { start: 12, end: 18 } }).where).toBe('lines 12–18 in lib/deals');
+  });
+
+  it('lists what a step was built from, each name with its statement', () => {
+    const uses = [{ name: 'lines', source: 'lines = map(items, (i) => "${i.name}")' }];
+    const sheet = describeStep({ ...base, sets: [{ field: 'Body', value: 'lines', mode: 'replace' }], uses });
+    expect(sheet.builtFrom).toEqual(uses);
+    expect(sheet.rowsTitle).toBe('Sets');
+    expect(describeStep(base).builtFrom).toBeUndefined();
+    expect(describeStep({ ...base, uses: [] }).builtFrom).toBeUndefined();
+  });
+
   it('lists what an extraction asks the AI for', () => {
     const sheet = describeStep({ ...base, kind: 'ai', extracts: [{ field: 'name', type: 'text' }] });
     expect(sheet).toMatchObject({ badge: 'AI', rowsTitle: 'Asks the AI for', rows: [{ label: 'name', value: 'text' }] });
