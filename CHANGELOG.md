@@ -17,6 +17,14 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+## [0.16.6] - 2026-12-02
+
+The diagram drops two more kinds of noise. No migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
+
+- **A call to a function that only reshapes data is not drawn.** Calling a local or imported function whose body reads no system, writes nothing, calls no model and never waits leaves the diagram, as such a loop already does; the step that uses its result lists it under "Built from".
+- **A `map` over a one-item list is one step, not a loop.** The `map([x], …, { onError: 'warn' })` way of saying "do this, and don't fail on it" draws as that step with "(failure only warns)" (or "(failure ignored)"), or as a box with no loop marker when it holds several steps.
+- `@listen-fire/bpmn` 0.16.4.
+
 ## [0.16.5] - 2026-12-02
 
 Focus mode for the diagram. No migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
@@ -2386,7 +2394,8 @@ Releases before v0.11 are kept one file per minor line, newest first:
 - [v0.2.x](docs/changelog/v0.2.md) (v0.2.0)
 - [v0.1.x](docs/changelog/v0.1.md) (v0.1.0 to v0.1.2)
 
-[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.5...HEAD
+[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.6...HEAD
+[0.16.6]: https://github.com/listen-fire/lf-platform/compare/v0.16.5...v0.16.6
 [0.16.5]: https://github.com/listen-fire/lf-platform/compare/v0.16.4...v0.16.5
 [0.16.4]: https://github.com/listen-fire/lf-platform/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/listen-fire/lf-platform/compare/v0.16.2...v0.16.3
