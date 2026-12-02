@@ -35,6 +35,7 @@ import { oauthRedirectBaseUrl } from '../../lib/api_base_url';
 import { getRemoteAdapter, parseStoredManifest, type RemoteAdapterRow } from '../translation_graph/adapters/remote/store';
 import { loadRemoteInstallPayload } from '../translation_graph/adapters/resolve';
 import { mintRemoteModuleCredential, rewriteRemoteModuleCredential } from './remote_credential';
+import { isImportableName, notImportableMessage } from './credential_name';
 
 /** Why a request was refused, in the member's terms; `code` is how the caller
  *  reports it. */
@@ -48,18 +49,8 @@ export class RemoteModuleCredentialRefused extends Error {
   }
 }
 
-// A movement imports a credential by name (`import { alice_hubspot } from
-// credentials`), so the name is held to the module's own declared-name rule:
-// it imports bare, never needing backticks.
-const CREDENTIAL_NAME = /^[a-z][a-z0-9_]*$/;
-
 function refuseInvalidName(name: string): void {
-  if (!CREDENTIAL_NAME.test(name)) {
-    throw new RemoteModuleCredentialRefused(
-      'BAD_REQUEST',
-      `"${name}" is not a credential name a movement can import: use ASCII lower case, a letter, then letters, digits or underscores (e.g. alice_hubspot).`,
-    );
-  }
+  if (!isImportableName(name)) throw new RemoteModuleCredentialRefused('BAD_REQUEST', notImportableMessage(name));
 }
 
 // Asked before a sign-in is sent to the provider, so a taken name is refused

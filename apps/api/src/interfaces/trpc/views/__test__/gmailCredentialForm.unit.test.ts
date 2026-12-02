@@ -64,7 +64,7 @@ describe('create — Gmail runs the live check before storing', () => {
     await expect(
       caller().create({
         service: GMAIL,
-        name: 'Deals mailbox',
+        name: 'deals_mailbox',
         use: [{ kind: 'team' }],
         entry: { kind: 'fields', values: { mailbox: 'someone@example.com' } },
       }),
@@ -84,7 +84,7 @@ describe('create — Gmail runs the live check before storing', () => {
 
     await caller().create({
       service: GMAIL,
-      name: 'Deals mailbox',
+      name: 'deals_mailbox',
       use: [{ kind: 'team' }],
       entry: { kind: 'fields', values: { mailbox: 'deals@example.com' } },
     });

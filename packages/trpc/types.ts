@@ -1881,6 +1881,9 @@ export interface ServiceDescription {
     ref: ServiceRef;
     /** The service's name as a person says it: "Gmail", "Acme CRM". */
     system: string;
+    /** What the form names a new credential until a person types another: one a
+     *  program can import, as google_drive. */
+    defaultName: string;
     icon: {
         serviceType: string;
     } | {
@@ -1964,7 +1967,8 @@ export interface UsedBy {
 export interface CredentialDetail extends CredentialRowFacts {
     /** Empty when locked. */
     fields: ShownField[];
-    /** needs-reconnect only for a row that cannot be read (a shell among them). */
+    /** needs-reconnect for a row that cannot be read (a shell among them), or
+     *  one that came through a way nothing reads any more. */
     status: 'signed-in' | 'needs-reconnect' | null;
     /** Gmail's granted scopes, as words. */
     permissions: string[] | null;

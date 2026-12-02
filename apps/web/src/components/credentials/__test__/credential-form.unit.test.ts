@@ -6,16 +6,24 @@ import { createElement } from 'react';
 import { ExternalServiceType } from '#trpc';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { fieldsToSend, ServiceFormView, ServicePicker, type ServiceDescription, type ServiceFormViewProps } from '../credential-form';
+import {
+  fieldsToSend,
+  ServiceFormView,
+  ServicePicker,
+  startingName,
+  type ServiceDescription,
+  type ServiceFormViewProps,
+} from '../credential-form';
 
 const affinity: ServiceDescription = {
   ref: { kind: 'type', type: ExternalServiceType.AFFINITY },
   system: 'Affinity',
+  defaultName: 'affinity',
   icon: { serviceType: 'AFFINITY' },
   how: 'key',
   fields: [
     { name: 'apiKey', label: 'API key', secret: true, optional: false, kind: 'text' },
-    { name: 'baseUrl', label: 'API base URL (optional)', secret: false, optional: true, kind: 'url', help: 'Leave this blank.' },
+    { name: 'baseUrl', label: 'API base URL', secret: false, optional: true, kind: 'url', help: 'Leave this blank.' },
   ],
   guide: ['Open Settings, then the API section.'],
 };
@@ -23,6 +31,7 @@ const affinity: ServiceDescription = {
 const gmail: ServiceDescription = {
   ref: { kind: 'type', type: ExternalServiceType.GOOGLE_GMAIL },
   system: 'Gmail',
+  defaultName: 'gmail',
   icon: { serviceType: 'GOOGLE_GMAIL' },
   how: 'sign-in',
   fields: [],
@@ -36,6 +45,7 @@ const gmail: ServiceDescription = {
 const moduleKey: ServiceDescription = {
   ref: { kind: 'module', adapterType: 'hubspot', declaredCredential: 'api_key' },
   system: 'Hubspot',
+  defaultName: 'hubspot',
   icon: { letter: 'H' },
   how: 'key',
   fields: [
@@ -48,6 +58,7 @@ const moduleKey: ServiceDescription = {
 const valuations: ServiceDescription = {
   ref: { kind: 'type', type: ExternalServiceType.NATIVE_VALUATIONS },
   system: 'Listen-Fire Valuations',
+  defaultName: 'listen_fire_valuations',
   icon: { serviceType: 'NATIVE_VALUATIONS' },
   how: 'made-by-listen-fire',
   fields: [{ name: 'baseUrl', label: 'Endpoint', secret: false, optional: true, kind: 'url' }],
@@ -75,9 +86,9 @@ function markup(overrides: Partial<ServiceFormViewProps> & { service: ServiceDes
   return renderToStaticMarkup(createElement(ServiceFormView, props));
 }
 
-/** The input a label names, by the label's `for`. */
+/** The input a label names, by the label's `for`; an optional field's label carries its marker after the name. */
 function inputLabelled(html: string, label: string): string {
-  const id = new RegExp(`<label[^>]*for="([^"]+)"[^>]*>${label}</label>`).exec(html)?.[1];
+  const id = new RegExp(`<label[^>]*for="([^"]+)"[^>]*>${label}(?:<span[^>]*> \\(optional\\)</span>)?</label>`).exec(html)?.[1];
   if (id === undefined) throw new Error(`no label ${label}`);
   const input = new RegExp(`<input[^>]*id="${id}"[^>]*>`).exec(html)?.[0];
   if (input === undefined) throw new Error(`no input for ${label}`);
@@ -92,7 +103,9 @@ describe('the credential form', () => {
     expect(inputLabelled(html, 'Name')).toContain('value="affinity"');
     expect(inputLabelled(html, 'API key')).toContain('type="password"');
     expect(passwordInputs(html)).toHaveLength(1);
-    expect(inputLabelled(html, 'API base URL \\(optional\\)')).toContain('type="url"');
+    // Optional is said beside the label, which stays the field's name.
+    expect(inputLabelled(html, 'API base URL<span[^>]*> \\(optional\\)</span>')).toContain('type="url"');
+    expect(html).not.toMatch(/>API key<span/);
     expect(html).toContain('Leave this blank.');
     expect(html).toContain('Open Settings, then the API section.');
     expect(html).toContain('use-choice');
@@ -140,6 +153,15 @@ describe('the credential form', () => {
   });
 });
 
+describe('the name the form starts with', () => {
+  it("a new credential starts with the service's importable default; a changed one keeps its own", () => {
+    expect(startingName({ service: valuations, changing: undefined })).toBe('listen_fire_valuations');
+    expect(startingName({ service: valuations, changing: { id: 'c1', name: 'Old Valuations', service: valuations } })).toBe(
+      'Old Valuations',
+    );
+  });
+});
+
 describe('the service picker', () => {
   it('shows each service as a button with how it connects', () => {
     const html = renderToStaticMarkup(createElement(ServicePicker, { services: [gmail, affinity, valuations], onPick: () => {} }));
@@ -152,7 +174,7 @@ describe('the service picker', () => {
 
 describe('what a save sends', () => {
   const fields = affinity.fields.concat([
-    { name: 'webhookSignatureKey', label: 'Webhook signature key (optional)', secret: true, optional: true, kind: 'text' },
+    { name: 'webhookSignatureKey', label: 'Webhook signature key', secret: true, optional: true, kind: 'text' },
   ]);
 
   it('a change sends only what was typed: a blank secret is kept, an emptied field is cleared, untouched ones are left out', () => {

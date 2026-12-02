@@ -144,6 +144,7 @@ function FieldInput({
     <div>
       <label htmlFor={id} className={LABEL}>
         {field.label}
+        {field.optional && <span className="font-normal text-gray-400"> (optional)</span>}
       </label>
       <input
         id={id}
@@ -157,6 +158,12 @@ function FieldInput({
       {field.help !== undefined && <p className={HELP}>{field.help}</p>}
     </div>
   );
+}
+
+/** The name the form starts with: a changed credential's own, which never
+ *  changes, else the service's default, one a program can import. */
+export function startingName(input: { service: ServiceDescription; changing: CredentialFormProps['changing'] }): string {
+  return input.changing?.name ?? input.service.defaultName;
 }
 
 /**
@@ -321,7 +328,7 @@ function ServiceForm({
   const stored = trpc.views.credentials.detail.useQuery({ id: changing?.id ?? '' }, { enabled: changing !== undefined });
   const { use, field: useField } = useConnectionUseChoice({ enabled: changing === undefined });
 
-  const [name, setName] = useState(changing?.name ?? (service.ref.kind === 'type' ? service.system : service.ref.adapterType));
+  const [name, setName] = useState(startingName({ service, changing }));
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [pasting, setPasting] = useState(false);
   const [busy, setBusy] = useState(false);

@@ -29,6 +29,7 @@ import { movementsImportingCredential } from '../connections/credential_dependen
 import { listRemoteAdapters } from '../translation_graph/adapters/remote/store';
 import { memberLabels } from './connect_link';
 import { describeStoredCredential, type ConnectHow, type ServiceDescription } from './service_description';
+import { arrivedByRetiredWay } from './app_id';
 
 export type Users = { kind: 'team' } | { kind: 'only-you' } | { kind: 'people'; names: string[] } | { kind: 'not-you' };
 
@@ -73,7 +74,8 @@ export interface UsedBy {
 export interface CredentialDetail extends CredentialRowFacts {
   /** Empty when locked. */
   fields: ShownField[];
-  /** needs-reconnect only for a row that cannot be read (a shell among them). */
+  /** needs-reconnect for a row that cannot be read (a shell among them), or
+   *  one that came through a way nothing reads any more. */
   status: 'signed-in' | 'needs-reconnect' | null;
   /** Gmail's granted scopes, as words. */
   permissions: string[] | null;
@@ -153,6 +155,21 @@ function shownUrl(url: string | null): string | null {
   }
 }
 
+/** A stored text as shown: anything that reads as a web address loses what
+ *  could carry a key, whichever field holds it (a module's are all text). */
+function shownText(value: string | null): string | null {
+  return value !== null && isWebAddress(value) ? shownUrl(value) : value;
+}
+
+function isWebAddress(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 function hostOf(url: string | null): string | null {
   if (url === null) return null;
   try {
@@ -167,7 +184,7 @@ function identityOf(read: { row: StoredRow; description: ServiceDescription; ope
   const { payload } = read.opened;
   if (read.description.ref.kind === 'module') {
     for (const field of read.description.fields) {
-      const value = field.secret ? null : storedText(payload, field.name);
+      const value = field.secret ? null : shownText(storedText(payload, field.name));
       if (value !== null) return value;
     }
     return null;
@@ -280,7 +297,7 @@ function shownFields(description: ServiceDescription, open: Opened): ShownField[
     const stored = open.readable ? storedText(open.payload, field.name) : null;
     if (field.optional && stored === null) return [];
     if (field.secret) return [{ name: field.name, label: field.label, secret: true }];
-    return [{ name: field.name, label: field.label, secret: false, value: field.kind === 'url' ? shownUrl(stored) : stored }];
+    return [{ name: field.name, label: field.label, secret: false, value: field.kind === 'url' ? shownUrl(stored) : shownText(stored) }];
   });
 }
 
@@ -434,7 +451,8 @@ export async function credentialDetail(teamId: TeamId, id: string): Promise<Cred
   }
   const program = (await programUsage(teamId)).get(String(read.row.id));
   const usedBy = await usedByOf(teamId, { id: read.row.id, importNames: program?.importNames ?? [] });
-  const status = !read.opened.readable ? 'needs-reconnect' : read.description.how === 'sign-in' ? 'signed-in' : null;
+  const usable = read.opened.readable && !arrivedByRetiredWay({ type: read.row.type, appId: read.row.app_id });
+  const status = !usable ? 'needs-reconnect' : read.description.how === 'sign-in' ? 'signed-in' : null;
   return {
     ...read.facts,
     fields: detailFields(read.description, read.opened),

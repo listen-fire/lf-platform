@@ -17,6 +17,19 @@ describe('moduleSystemName', () => {
   });
 });
 
+describe('the name a new credential is given', () => {
+  it('is one a program can import, made from the service', () => {
+    expect(
+      describeStoredCredential({ type: ExternalServiceType.GOOGLE, appId: null, declaredCredential: null }, []).defaultName,
+    ).toBe('google_drive');
+    expect(describeType(ExternalServiceType.NATIVE_VALUATIONS)?.defaultName).toBe('listen_fire_valuations');
+    expect(describeType(ExternalServiceType.AFFINITY)?.defaultName).toBe('affinity');
+    expect(
+      describeModuleCredential({ install: undefined, adapterType: 'acme_crm', declaredCredential: 'main' }).defaultName,
+    ).toBe('acme_crm');
+  });
+});
+
 describe('describeType', () => {
   it('describes an API key service by its form', () => {
     const description = describeType(ExternalServiceType.AFFINITY);
@@ -99,11 +112,11 @@ describe('describeModuleCredential', () => {
   });
 
   it('reads a static declaration, where an absent secret flag means secret', () => {
-    const description = describeModuleCredential(
-      install([{ name: 'main', kind: 'static', fields: [{ name: 'workspace', secret: false }, { name: 'token' }] }]),
-      'main',
-      'acme_crm',
-    );
+    const description = describeModuleCredential({
+      install: install([{ name: 'main', kind: 'static', fields: [{ name: 'workspace', secret: false }, { name: 'token' }] }]),
+      adapterType: 'acme_crm',
+      declaredCredential: 'main',
+    });
     expect(description.how).toBe('key');
     expect(description.ref).toEqual({ kind: 'module', adapterType: 'acme_crm', declaredCredential: 'main' });
     expect(description.fields).toEqual([
@@ -113,8 +126,8 @@ describe('describeModuleCredential', () => {
   });
 
   it('reads an oauth2 declaration as sign-in', () => {
-    const description = describeModuleCredential(
-      install([
+    const description = describeModuleCredential({
+      install: install([
         {
           name: 'main',
           kind: 'oauth2',
@@ -122,17 +135,17 @@ describe('describeModuleCredential', () => {
           oauth2: { authorizeUrl: 'https://crm.example.test/a', tokenUrl: 'https://crm.example.test/t' },
         },
       ]),
-      'main',
-      'acme_crm',
-    );
+      adapterType: 'acme_crm',
+      declaredCredential: 'main',
+    });
     expect(description.how).toBe('sign-in');
     // The address the provider's app must list, or the sign-in cannot come back.
     expect(description.guide.join(' ')).toMatch(/\/remote-adapters\/callback as a redirect URL/);
   });
 
   it('keeps the fields entered with a sign-in, without the token fields it stores', () => {
-    const description = describeModuleCredential(
-      install([
+    const description = describeModuleCredential({
+      install: install([
         {
           name: 'main',
           kind: 'oauth2',
@@ -140,9 +153,9 @@ describe('describeModuleCredential', () => {
           oauth2: { authorizeUrl: 'https://crm.example.test/a', tokenUrl: 'https://crm.example.test/t' },
         },
       ]),
-      'main',
-      'acme_crm',
-    );
+      adapterType: 'acme_crm',
+      declaredCredential: 'main',
+    });
     expect(description.how).toBe('sign-in');
     expect(description.fields).toEqual([
       { name: 'workspace', label: 'workspace', secret: false, optional: false, kind: 'text' },
@@ -150,17 +163,17 @@ describe('describeModuleCredential', () => {
   });
 
   it('uses the manifest display name for the system name and letter', () => {
-    const description = describeModuleCredential(
-      install([{ name: 'main', kind: 'static', fields: [{ name: 'token' }] }], 'Zed'),
-      'main',
-      'acme_crm',
-    );
+    const description = describeModuleCredential({
+      install: install([{ name: 'main', kind: 'static', fields: [{ name: 'token' }] }], 'Zed'),
+      adapterType: 'acme_crm',
+      declaredCredential: 'main',
+    });
     expect(description.system).toBe('Zed');
     expect(description.icon).toEqual({ letter: 'Z' });
   });
 
   it('still names a service whose install is gone', () => {
-    expect(describeModuleCredential(undefined, 'main', 'acme_crm')).toMatchObject({
+    expect(describeModuleCredential({ install: undefined, adapterType: 'acme_crm', declaredCredential: 'main' })).toMatchObject({
       system: 'Acme CRM',
       fields: [],
       icon: { letter: 'A' },
@@ -188,6 +201,29 @@ describe('describeStoredCredential', () => {
     } finally {
       services.slack = before;
     }
+  });
+
+  describe('a Gmail row of the retired per-user sign-in', () => {
+    afterEach(() => {
+      services.gmail = undefined;
+      delete process.env.GMAIL_CONNECT_METHOD;
+    });
+
+    it('is connected again by signing in where this deployment signs in to a mailbox', () => {
+      services.gmail = {
+        generateInstallUrl: async () => 'https://accounts.example/authorize',
+        handleCallback: async () => {},
+      } as unknown as NonNullable<typeof services.gmail>;
+      expect(describeStoredCredential(stored(ExternalServiceType.GOOGLE_GMAIL, 'gmail-oauth'), [])).toMatchObject({ how: 'sign-in' });
+    });
+
+    it('is connected again by naming the mailbox where this deployment is delegated', () => {
+      process.env.GMAIL_CONNECT_METHOD = 'delegated';
+      expect(describeStoredCredential(stored(ExternalServiceType.GOOGLE_GMAIL, null), [])).toMatchObject({
+        how: 'key',
+        fields: [expect.objectContaining({ name: 'mailbox' })],
+      });
+    });
   });
 
   it('names a module install secret after its module', () => {

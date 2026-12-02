@@ -135,6 +135,26 @@ describe('GET /api/connect/:token (key-entry)', () => {
     // No OAuth was started.
     expect(startConnectOAuth).not.toHaveBeenCalled();
   });
+
+  it('marks an optional field as optional beside its label', async () => {
+    lookupConnectToken.mockResolvedValue({
+      ok: true,
+      row: {
+        id: 'tok-id-3',
+        teamId: 'team-1' as never,
+        userId: 'user-1' as never,
+        adapterSlug: 'evertrace',
+        credentialName: 'evertrace',
+        reusesConnection: false,
+        serviceType: ExternalServiceType.EVERTRACE,
+        connectKind: 'key-entry',
+        use: [{ kind: 'team' }],
+      },
+    });
+    const html = await (await fetch(`${baseUrl}/api/connect/abc`)).text();
+    expect(html).toContain('>API base URL (optional)</label>');
+    expect(html).toContain('>API key</label>');
+  });
 });
 
 describe('POST /api/connect/:token (key-entry submit)', () => {

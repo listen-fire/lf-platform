@@ -262,7 +262,7 @@ const submitHandler: RequestHandler = async (req, res) => {
         credentialsId,
       });
     } else {
-      const appId = appIdForArrival(row.serviceType, 'entered');
+      const appId = appIdForArrival({ type: row.serviceType, arrival: 'entered', credentials });
       await persistCredential({
         teamId: row.teamId,
         userId: row.userId,
@@ -466,7 +466,7 @@ const completeHandler: RequestHandler = async (req, res) => {
 
   try {
     const credentials = await claimPendingCredentials(claimToken, row.userId);
-    const appId = appIdForArrival(row.serviceType, 'signed-in');
+    const appId = appIdForArrival({ type: row.serviceType, arrival: 'signed-in', credentials });
     await persistCredential({
       teamId: row.teamId,
       userId: row.userId,
@@ -838,7 +838,7 @@ function keyEntryPage(
       const placeholder = f.placeholder ? ` placeholder="${escapeHtml(f.placeholder)}"` : '';
       const help = f.help ? `<p class="help">${escapeHtml(f.help)}</p>` : '';
       return (
-        `<label for="${id}">${escapeHtml(f.label)}</label>` +
+        `<label for="${id}">${escapeHtml(f.label)}${f.optional ? ' (optional)' : ''}</label>` +
         `<input id="${id}" name="${escapeHtml(f.name)}" type="${type}"${required}${autocomplete}${placeholder} />` +
         help
       );

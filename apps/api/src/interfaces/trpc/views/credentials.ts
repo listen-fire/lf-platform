@@ -24,6 +24,7 @@ import {
   updateStoredCredential,
 } from '../../../services/credentials/persist_credential';
 import { appIdForArrival } from '../../../services/credentials/app_id';
+import { isImportableName, notImportableMessage } from '../../../services/credentials/credential_name';
 import { deleteCredential, forgetCachedClients } from '../../../services/credentials/delete_credential';
 import { intrinsicProvisionerForType, rebasedIntrinsicCredentials } from '../../../services/credentials/intrinsic_provision';
 import { isOAuthConnectableType, startConnectOAuth } from '../../../services/credentials/connect_link';
@@ -214,11 +215,12 @@ function parsedFields(spec: ConnectFormSpec, values: Record<string, string>): un
  * optional field may be. Anything sent that is not one of the fields is passed
  * on, for the parser to drop or refuse.
  */
-function changedValues(
-  fields: readonly { name: string; label: string; optional: boolean }[],
-  stored: Record<string, string>,
-  entered: Record<string, string>,
-): Record<string, string> {
+function changedValues(input: {
+  fields: readonly { name: string; label: string; optional: boolean }[];
+  stored: Record<string, string>;
+  entered: Record<string, string>;
+}): Record<string, string> {
+  const { fields, stored, entered } = input;
   const cleared = fields.filter((field) => !field.optional && entered[field.name]?.trim() === '');
   if (cleared.length > 0) {
     throw badRequest(`${cleared.map((field) => field.label).join(', ')} cannot be cleared: it is required.`);
@@ -263,7 +265,7 @@ async function enteredCredentials(input: {
   const { type, description, entered, stored } = input;
   const spec = entryFormSpec(type, description);
   if (spec === undefined) throw badRequest(`${description.system} has nothing to enter here.`);
-  const values = stored === undefined ? entered : changedValues(spec.fields, stored, entered);
+  const values = stored === undefined ? entered : changedValues({ fields: spec.fields, stored, entered });
   const parsed = parsedFields(spec, values);
   // Gmail's own check also reaches a test harness team's fake Google.
   if (type === ExternalServiceType.GOOGLE_GMAIL) return checkedGmail(parsed);
@@ -307,7 +309,7 @@ async function typeCredentials(input: {
   switch (entry.kind) {
     case 'fields':
       if (description.how === 'made-by-listen-fire') {
-        return input.made(madeEndpoint(description, entry.values, input.stored));
+        return input.made(madeEndpoint({ description, entered: entry.values, stored: input.stored }));
       }
       return enteredCredentials({ type, description, entered: entry.values, stored: input.stored });
     case 'claim':
@@ -323,12 +325,13 @@ const MadeFields = z.object({ baseUrl: z.string().url().optional() }).strict();
 
 /** Where a made credential is to live, from its form's fields: a change keeps
  *  the stored endpoint unless it was typed, and blank is this deployment. */
-function madeEndpoint(
-  description: ServiceDescription,
-  entered: Record<string, string>,
-  stored: Record<string, string> | undefined,
-): string | undefined {
-  const values = stored === undefined ? entered : changedValues(description.fields, stored, entered);
+function madeEndpoint(input: {
+  description: ServiceDescription;
+  entered: Record<string, string>;
+  stored: Record<string, string> | undefined;
+}): string | undefined {
+  const { description, entered, stored } = input;
+  const values = stored === undefined ? entered : changedValues({ fields: description.fields, stored, entered });
   const filled = Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim() !== ''));
   const parsed = MadeFields.safeParse(filled);
   if (!parsed.success) {
@@ -337,6 +340,17 @@ function madeEndpoint(
     throw badRequest(parsed.error.issues.map((issue) => `${labelOf(issue.path[0])}: ${issue.message}`).join('; '));
   }
   return parsed.data.baseUrl;
+}
+
+/** The key a credential Listen-Fire made holds, which a change moves but never
+ *  replaces: one that cannot be read has nothing to move, and only adding the
+ *  credential again mints a new one. */
+async function madeKey(row: { credentials: Buffer | null }, id: string): Promise<unknown> {
+  try {
+    return JSON.parse(await decryptToken(row.credentials, id));
+  } catch {
+    throw badRequest("This credential's key can't be read, so it can't be changed: delete it and add it again.");
+  }
 }
 
 // A module's sign-in stores its credential itself when the provider sends the
@@ -472,7 +486,11 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
           }
           const { ref } = description;
           if (ref.kind === 'type') return startTypeSignIn(ref.type, ctx.user.id);
-          const fields = changedValues(description.fields, await storedValues(row, input.replaces), input.fields ?? {});
+          const fields = changedValues({
+            fields: description.fields,
+            stored: await storedValues(row, input.replaces),
+            entered: input.fields ?? {},
+          });
           const { url, state } = await reportingRefusals(() =>
             beginRemoteModuleReconnect({
               teamId,
@@ -520,8 +538,9 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
         const ctx = currentContext();
         const teamId = ctx.user.teamId as TeamId;
         const userId = ctx.user.id as UserId;
-        const use = await useForNewConnection({ teamId: ctx.user.teamId, use: input.use });
         const { service, entry, name } = input;
+        if (!isImportableName(name)) throw badRequest(notImportableMessage(name));
+        const use = await useForNewConnection({ teamId: ctx.user.teamId, use: input.use });
         switch (service.kind) {
           case 'module': {
             const fields = moduleFieldsEntry(entry);
@@ -552,7 +571,7 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
                 return (await provisioner.provision({ teamId, userId, credentialName: name, baseUrl })).credentials;
               },
             });
-            const appId = appIdForArrival(service.type, arrivalOf(entry));
+            const appId = appIdForArrival({ type: service.type, arrival: arrivalOf(entry), credentials });
             const id = await reportingRefusals(() =>
               persistCredential({
                 teamId,
@@ -590,7 +609,7 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
                   teamId,
                   adapterType: ref.adapterType,
                   declaredCredential: ref.declaredCredential,
-                  fields: changedValues(description.fields, stored, moduleFieldsEntry(input.entry)),
+                  fields: changedValues({ fields: description.fields, stored, entered: moduleFieldsEntry(input.entry) }),
                 }),
               )
             : await typeCredentials({
@@ -598,8 +617,7 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
                 description,
                 entry: input.entry,
                 stored,
-                made: async (baseUrl) =>
-                  rebasedIntrinsicCredentials(JSON.parse(await decryptToken(row.credentials, input.id)), baseUrl),
+                made: async (baseUrl) => rebasedIntrinsicCredentials(await madeKey(row, input.id), baseUrl),
               });
 
         await updateStoredCredential({
@@ -609,7 +627,7 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
           encrypted: await encryptToken(JSON.stringify(credentials), input.id),
           identifier: credentialIdentifier(row.type, credentials),
           setBy: ctx.user.id as UserId,
-          appId: appIdForArrival(row.type, arrivalOf(input.entry)),
+          appId: appIdForArrival({ type: row.type, arrival: arrivalOf(input.entry), credentials }),
         });
         forgetCachedClients(row.type, input.id);
         return { id: input.id };

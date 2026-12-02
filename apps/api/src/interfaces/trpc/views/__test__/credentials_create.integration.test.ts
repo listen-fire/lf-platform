@@ -43,6 +43,22 @@ jest.mock('movement-engine/public/secrets', () => ({
   exchangeOAuth2Code: (...args: unknown[]) => mockExchange(...args),
 }));
 
+// Gmail's live checks: what Google answers for a refresh token, and for a named mailbox.
+const GMAIL_SIGNED_IN = {
+  mailbox: 'deals@example.com',
+  accessToken: 'gmail-access',
+  refreshToken: 'gmail-refresh',
+  expiresAt: 4102444800000,
+  grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+};
+const mockConnectByRefreshToken = jest.fn(async (_input: unknown) => ({ ok: true as const, credentials: GMAIL_SIGNED_IN }));
+const mockValidateMailbox = jest.fn(async (_input: unknown) => ({ ok: true as const, profile: { emailAddress: 'desk@example.com', historyId: '1' } }));
+jest.mock('../../../../adapters/gmail/apiClient', () => ({
+  ...jest.requireActual('../../../../adapters/gmail/apiClient'),
+  connectGmailByRefreshToken: (input: unknown) => mockConnectByRefreshToken(input),
+  validateGmailMailbox: (input: unknown) => mockValidateMailbox(input),
+}));
+
 import { decryptToken } from '../../../../lib/credentials';
 import { getFlowUserId } from '../../../../lib/oauthFlows';
 import { storePendingCredentials } from '../../../../lib/pendingCredentials';
@@ -141,6 +157,20 @@ describe('credentials.create', () => {
       c.create({ service: AFFINITY, name: 'affinity_missing', use: ONLY_MEMBER(), entry: { kind: 'fields', values: {} } }),
     );
     expect(refusal).toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('API key') });
+  });
+
+  it('refuses a name a program cannot import, with the message modules give, storing nothing', async () => {
+    const refusal = await refusalOf(member, (c) =>
+      c.create({ service: AFFINITY, name: 'Google Drive', use: ONLY_MEMBER(), entry: { kind: 'fields', values: { apiKey: 'k1' } } }),
+    );
+    expect(refusal).toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('not a credential name a movement can import') });
+    const stored = await getAutomationsQb(['external_service_credentials'])
+      .selectFrom('external_service_credentials')
+      .where('team_id', '=', teamId)
+      .where('name', '=', 'Google Drive')
+      .select(['id'])
+      .execute();
+    expect(stored).toEqual([]);
   });
 
   it('refuses a way in the service does not offer', async () => {
@@ -326,9 +356,144 @@ describe('credentials.change', () => {
     expect(refusal).toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('Endpoint') });
   });
 
+  it("a Listen-Fire made credential whose key can't be read is refused, saying to delete it and add it again", async () => {
+    const { id } = await as(member, (c) =>
+      c.create({
+        service: { kind: 'type', type: ExternalServiceType.NATIVE_VALUATIONS },
+        name: 'valuations_unreadable',
+        use: ONLY_MEMBER(),
+        entry: { kind: 'made-by-listen-fire' },
+      }),
+    );
+    await getAutomationsQb(['external_service_credentials'])
+      .updateTable('external_service_credentials')
+      .set({ credentials: null })
+      .where('id', '=', id as ExternalServiceCredentialsId)
+      .execute();
+    const refusal = await refusalOf(member, (c) =>
+      c.change({ id, entry: { kind: 'fields', values: { baseUrl: 'https://three.example.test' } } }),
+    );
+    expect(refusal).toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('delete it and add it again') });
+  });
+
   it('answers a credential that does not exist as not found', async () => {
     const refusal = await refusalOf(member, (c) => c.change({ id: randomUUID(), entry: { kind: 'fields', values: { apiKey: 'k' } } }));
     expect(refusal).toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+describe('Gmail', () => {
+  const GMAIL = { kind: 'type', type: ExternalServiceType.GOOGLE_GMAIL } as const;
+  const before = services.gmail;
+
+  /** A mailbox row of the retired per-user sign-in: marked so, or from before the mark. */
+  async function retiredRow(name: string, appId: 'gmail-oauth' | null): Promise<string> {
+    const id = await persistCredential({
+      teamId,
+      userId: member.userId,
+      name,
+      type: ExternalServiceType.GOOGLE_GMAIL,
+      credentials: { accessToken: 'per-user-access', refreshToken: 'per-user-refresh' },
+      use: ONLY_MEMBER(),
+    });
+    await getAutomationsQb(['external_service_credentials'])
+      .updateTable('external_service_credentials')
+      .set({ app_id: appId })
+      .where('id', '=', id as ExternalServiceCredentialsId)
+      .execute();
+    return id;
+  }
+
+  describe('on a deployment that signs in to a mailbox', () => {
+    beforeAll(() => {
+      services.gmail = { generateInstallUrl: async () => 'https://accounts.example.test/authorize' } as unknown as NonNullable<
+        typeof services.gmail
+      >;
+    });
+    afterAll(() => {
+      services.gmail = before;
+    });
+
+    it('a sign-in creates a mailbox recorded as signed into', async () => {
+      const claimToken = await storePendingCredentials(GMAIL_SIGNED_IN, member.userId);
+      const { id } = await as(member, (c) =>
+        c.create({ service: GMAIL, name: 'gmail_signed_in', use: ONLY_MEMBER(), entry: { kind: 'claim', claimToken } }),
+      );
+      expect(await storedRow(id)).toMatchObject({ app_id: 'gmail-oauth-mailbox' });
+      expect(await as(member, (c) => c.detail({ id }))).toMatchObject({ status: 'signed-in', identity: 'deals@example.com' });
+    });
+
+    it('a pasted refresh token creates a mailbox recorded as signed into', async () => {
+      const { id } = await as(member, (c) =>
+        c.create({ service: GMAIL, name: 'gmail_pasted', use: ONLY_MEMBER(), entry: { kind: 'fields', values: { refreshToken: 'pasted' } } }),
+      );
+      expect(await storedRow(id)).toMatchObject({ app_id: 'gmail-oauth-mailbox' });
+      expect(await storedCredentials(id)).toEqual(GMAIL_SIGNED_IN);
+    });
+
+    it('a row of the retired sign-in needs reconnecting, and a reconnect makes it a working mailbox under its own name', async () => {
+      const id = await retiredRow('gmail_retired_marked', 'gmail-oauth');
+      expect(await as(member, (c) => c.detail({ id }))).toMatchObject({ status: 'needs-reconnect', actions: ['reconnect', 'delete'] });
+      const claimToken = await storePendingCredentials(GMAIL_SIGNED_IN, member.userId);
+      await as(member, (c) => c.change({ id, entry: { kind: 'claim', claimToken } }));
+      expect(await storedRow(id)).toMatchObject({ name: 'gmail_retired_marked', app_id: 'gmail-oauth-mailbox' });
+      expect(await as(member, (c) => c.detail({ id }))).toMatchObject({ status: 'signed-in', identity: 'deals@example.com' });
+    });
+
+    it('a row from before the mark, reconnected by pasting a refresh token, becomes a working mailbox', async () => {
+      const id = await retiredRow('gmail_retired_unmarked', null);
+      await as(member, (c) => c.change({ id, entry: { kind: 'fields', values: { refreshToken: 'pasted-again' } } }));
+      expect(await storedRow(id)).toMatchObject({ app_id: 'gmail-oauth-mailbox' });
+      expect(await storedCredentials(id)).toEqual(GMAIL_SIGNED_IN);
+    });
+  });
+
+  describe('on a deployment delegated to name its mailboxes', () => {
+    beforeAll(() => {
+      services.gmail = undefined;
+      process.env.GMAIL_CONNECT_METHOD = 'delegated';
+    });
+    afterAll(() => {
+      services.gmail = before;
+      delete process.env.GMAIL_CONNECT_METHOD;
+    });
+
+    it('naming a mailbox creates one recorded as delegated', async () => {
+      const { id } = await as(member, (c) =>
+        c.create({ service: GMAIL, name: 'gmail_named', use: ONLY_MEMBER(), entry: { kind: 'fields', values: { mailbox: 'desk@example.com' } } }),
+      );
+      expect(await storedRow(id)).toMatchObject({ app_id: 'gmail-delegated' });
+      expect(await storedCredentials(id)).toEqual({ mailbox: 'desk@example.com' });
+    });
+
+    it('a row of the retired sign-in is connected again by naming its mailbox', async () => {
+      const id = await retiredRow('gmail_retired_named', null);
+      const detail = await as(member, (c) => c.detail({ id }));
+      expect(detail).toMatchObject({ status: 'needs-reconnect', service: { how: 'key' } });
+      await as(member, (c) => c.change({ id, entry: { kind: 'fields', values: { mailbox: 'desk@example.com' } } }));
+      expect(await storedRow(id)).toMatchObject({ app_id: 'gmail-delegated' });
+      expect(await as(member, (c) => c.detail({ id }))).toMatchObject({ status: null, identity: 'desk@example.com' });
+    });
+  });
+});
+
+describe('Slack', () => {
+  it("a row of the legacy app, signed into again, moves to the Listen-Fire app movements run on", async () => {
+    const workspace = `T${randomUUID().slice(0, 8)}`;
+    const id = await persistCredential({
+      teamId,
+      userId: member.userId,
+      name: 'slack_legacy',
+      type: ExternalServiceType.SLACK,
+      credentials: { accessToken: 'xoxb-legacy', teamId: workspace },
+      use: ONLY_MEMBER(),
+      appId: 'legacy',
+    });
+    expect(await as(member, (c) => c.detail({ id }))).toMatchObject({ status: 'needs-reconnect' });
+    const claimToken = await storePendingCredentials({ accessToken: 'xoxb-new', teamId: workspace }, member.userId);
+    await as(member, (c) => c.change({ id, entry: { kind: 'claim', claimToken } }));
+    expect(await storedRow(id)).toMatchObject({ name: 'slack_legacy', app_id: 'listen-fire' });
+    expect(await as(member, (c) => c.detail({ id }))).toMatchObject({ status: 'signed-in' });
   });
 });
 

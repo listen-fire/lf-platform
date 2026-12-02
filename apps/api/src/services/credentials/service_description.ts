@@ -16,6 +16,7 @@ import { connectFormSpecForType, gmailFormSpec, type ConnectFormField } from './
 import { gmailConnectMethod } from '../../adapters/gmail/connect_method';
 import { attioCredentialWay, gmailCredentialShape } from './app_id';
 import { fillableFields, remoteModuleSignInRedirectUri } from './remote_module_connect';
+import { importableNameFrom } from './credential_name';
 
 export type ConnectHow = 'sign-in' | 'key' | 'made-by-listen-fire' | 'built-in' | 'shared-bot';
 
@@ -37,6 +38,9 @@ export interface ServiceDescription {
   ref: ServiceRef;
   /** The service's name as a person says it: "Gmail", "Acme CRM". */
   system: string;
+  /** What the form names a new credential until a person types another: one a
+   *  program can import, as google_drive. */
+  defaultName: string;
   icon: { serviceType: string } | { letter: string };
   how: ConnectHow;
   /** Empty for a sign-in only service; a made-by-listen-fire service's one
@@ -81,6 +85,17 @@ export function typeSystemName(type: ExternalServiceType): string {
 export function moduleSystemName(adapterType: string, manifestDisplayName: string | null): string {
   if (manifestDisplayName !== null && manifestDisplayName !== '') return manifestDisplayName;
   return adapterType.split('_').filter((word) => word !== '').map(capitalised).join(' ');
+}
+
+/** What every description of a built-in type starts from. */
+function typeBase(type: ExternalServiceType) {
+  const system = typeSystemName(type);
+  return {
+    ref: { kind: 'type', type } as const,
+    system,
+    defaultName: importableNameFrom(system),
+    icon: { serviceType: type },
+  };
 }
 
 function describedField(field: ConnectFormField): DescribedField {
@@ -134,11 +149,7 @@ function pastedAlternative(type: ExternalServiceType): Pick<ServiceDescription, 
  *  only be connected from inside an automation (nothing to list). */
 export function describeType(type: ExternalServiceType): ServiceDescription | undefined {
   const method = connectMethodForType(type);
-  const base = {
-    ref: { kind: 'type', type } as const,
-    system: typeSystemName(type),
-    icon: { serviceType: type },
-  };
+  const base = typeBase(type);
   switch (method) {
     case 'app-only':
       return undefined;
@@ -188,11 +199,12 @@ function readInstall(manifest: unknown): {
 /** The description of one credential a module declares. With no install, or a
  *  declaration the install no longer carries, it still names the service and
  *  asks for nothing, so a credential row left behind stays displayable. */
-export function describeModuleCredential(
-  install: { adapterType: string; manifest: unknown } | undefined,
-  declaredCredential: string,
-  adapterType: string,
-): ServiceDescription {
+export function describeModuleCredential(input: {
+  install: { adapterType: string; manifest: unknown } | undefined;
+  adapterType: string;
+  declaredCredential: string;
+}): ServiceDescription {
+  const { install, adapterType, declaredCredential } = input;
   const { displayName, declarations } =
     install === undefined ? { displayName: null, declarations: [] } : readInstall(install.manifest);
   const declaration = declarations.find((declared) => declared.name === declaredCredential);
@@ -200,6 +212,7 @@ export function describeModuleCredential(
   const base = {
     ref: { kind: 'module', adapterType, declaredCredential } as const,
     system,
+    defaultName: importableNameFrom(adapterType),
     icon: { letter: system.charAt(0).toUpperCase() },
     guide: [],
   };
@@ -250,13 +263,14 @@ export function describeStoredCredential(
 ): ServiceDescription {
   const install = installs.find((installed) => installed.adapterType === row.appId);
   if (row.appId !== null && row.declaredCredential !== null) {
-    return describeModuleCredential(install, row.declaredCredential, row.appId);
+    return describeModuleCredential({ install, adapterType: row.appId, declaredCredential: row.declaredCredential });
   }
   if (row.type === ExternalServiceType.REMOTE && row.appId !== null) {
     const system = moduleSystemName(row.appId, install === undefined ? null : readInstall(install.manifest).displayName);
     return {
       ref: { kind: 'type', type: row.type },
       system,
+      defaultName: importableNameFrom(row.appId),
       icon: { letter: system.charAt(0).toUpperCase() },
       how: 'key',
       fields: [],
@@ -270,9 +284,7 @@ export function describeStoredCredential(
   if (live !== undefined) return live;
   const signIn = isOAuthConnectableType(row.type);
   return {
-    ref: { kind: 'type', type: row.type },
-    system: typeSystemName(row.type),
-    icon: { serviceType: row.type },
+    ...typeBase(row.type),
     how: signIn ? 'sign-in' : 'key',
     fields: signIn ? [] : (connectFormSpecForType(row.type)?.fields ?? []).map(describedField),
     guide: [],
@@ -280,13 +292,18 @@ export function describeStoredCredential(
 }
 
 // A Gmail row records its way in its own column: a delegated mailbox was named
-// (a key-like form with the address), anything else was signed into (the
-// retired per-user sign-in included, which a reconnect replaces).
+// (a key-like form with the address), a mailbox was signed into, or it is a
+// row of the retired per-user sign-in, which nothing reads. That last is
+// connected again the way this deployment connects a mailbox now, which writes
+// its way down (appIdForArrival).
 function describeStoredGmail(appId: string | null): ServiceDescription {
-  const base = {
-    ref: { kind: 'type', type: ExternalServiceType.GOOGLE_GMAIL } as const,
-    system: typeSystemName(ExternalServiceType.GOOGLE_GMAIL),
-    icon: { serviceType: ExternalServiceType.GOOGLE_GMAIL },
+  const base = typeBase(ExternalServiceType.GOOGLE_GMAIL);
+  const signIn: ServiceDescription = {
+    ...base,
+    how: 'sign-in',
+    fields: [],
+    guide: signInGuide(ExternalServiceType.GOOGLE_GMAIL),
+    ...pastedAlternative(ExternalServiceType.GOOGLE_GMAIL),
   };
   const shape = gmailCredentialShape(appId);
   switch (shape) {
@@ -295,14 +312,9 @@ function describeStoredGmail(appId: string | null): ServiceDescription {
       return { ...base, how: 'key', fields: (spec?.fields ?? []).map(describedField), guide: spec?.guide ?? [] };
     }
     case 'oauth':
+      return signIn;
     case null:
-      return {
-        ...base,
-        how: 'sign-in',
-        fields: [],
-        guide: signInGuide(ExternalServiceType.GOOGLE_GMAIL),
-        ...pastedAlternative(ExternalServiceType.GOOGLE_GMAIL),
-      };
+      return describeType(ExternalServiceType.GOOGLE_GMAIL) ?? signIn;
     default:
       return neverAsAny(shape);
   }
@@ -311,11 +323,7 @@ function describeStoredGmail(appId: string | null): ServiceDescription {
 // An Attio row records its way in `app_id` when it is written; a row from
 // before has no record, and undefined sends it to the type's description.
 function describeStoredAttio(appId: string | null): ServiceDescription | undefined {
-  const base = {
-    ref: { kind: 'type', type: ExternalServiceType.ATTIO } as const,
-    system: typeSystemName(ExternalServiceType.ATTIO),
-    icon: { serviceType: ExternalServiceType.ATTIO },
-  };
+  const base = typeBase(ExternalServiceType.ATTIO);
   const way = attioCredentialWay(appId);
   switch (way) {
     case 'sign-in':
@@ -345,11 +353,11 @@ export async function connectableServices(teamId: TeamId): Promise<ServiceDescri
   const installs = await listRemoteAdapters({ teamId });
   const modules = installs.flatMap((row) =>
     readInstall(row.manifest).declarations.map((declaration) =>
-      describeModuleCredential(
-        { adapterType: row.adapter_type, manifest: row.manifest },
-        declaration.name,
-        row.adapter_type,
-      ),
+      describeModuleCredential({
+        install: { adapterType: row.adapter_type, manifest: row.manifest },
+        adapterType: row.adapter_type,
+        declaredCredential: declaration.name,
+      }),
     ),
   );
   return [...types, ...modules];

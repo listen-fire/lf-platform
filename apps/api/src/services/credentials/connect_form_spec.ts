@@ -130,7 +130,7 @@ const CONNECT_FORM_SPECS: Partial<Record<ExternalServiceType, ConnectFormSpec>> 
       { name: 'apiKey', label: 'API key', secret: true, optional: false, kind: 'text' },
       {
         name: 'webhookSignatureKey',
-        label: 'Webhook signature key (optional)',
+        label: 'Webhook signature key',
         secret: true,
         optional: true,
         kind: 'text',
@@ -141,7 +141,7 @@ const CONNECT_FORM_SPECS: Partial<Record<ExternalServiceType, ConnectFormSpec>> 
       },
       {
         name: 'baseUrl',
-        label: 'API base URL (optional)',
+        label: 'API base URL',
         secret: false,
         optional: true,
         kind: 'url',
@@ -169,7 +169,7 @@ const CONNECT_FORM_SPECS: Partial<Record<ExternalServiceType, ConnectFormSpec>> 
       { name: 'accessToken', label: 'Access token', secret: true, optional: false, kind: 'text' },
       {
         name: 'baseUrl',
-        label: 'API base URL (optional)',
+        label: 'API base URL',
         secret: false,
         optional: true,
         kind: 'url',
@@ -206,7 +206,7 @@ const CONNECT_FORM_SPECS: Partial<Record<ExternalServiceType, ConnectFormSpec>> 
       { name: 'apiKey', label: 'API key', secret: true, optional: false, kind: 'text' },
       {
         name: 'baseUrl',
-        label: 'API base URL (optional)',
+        label: 'API base URL',
         secret: false,
         optional: true,
         kind: 'url',
@@ -227,7 +227,7 @@ const CONNECT_FORM_SPECS: Partial<Record<ExternalServiceType, ConnectFormSpec>> 
       { name: 'apiKey', label: 'API key', secret: true, optional: false, kind: 'text' },
       {
         name: 'baseUrl',
-        label: 'API base URL (optional)',
+        label: 'API base URL',
         secret: false,
         optional: true,
         kind: 'url',
@@ -257,12 +257,14 @@ const CONNECT_FORM_SPECS: Partial<Record<ExternalServiceType, ConnectFormSpec>> 
         optional: false,
         kind: 'url',
         placeholder: 'https://mcp.example.com/mcp',
-        help: 'The address of the MCP server (streamable HTTP), starting with https://.',
+        help:
+          'The address of the MCP server (streamable HTTP), starting with https://. ' +
+          'If the address carries a key, type it again when you change the address: a saved key is never shown.',
       },
       { name: 'token', label: 'Token', secret: true, optional: false, kind: 'text' },
       {
         name: 'header',
-        label: 'Header name (optional)',
+        label: 'Header name',
         secret: false,
         optional: true,
         kind: 'text',

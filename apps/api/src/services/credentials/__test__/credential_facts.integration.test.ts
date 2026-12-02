@@ -14,7 +14,7 @@ import ExternalServiceType from '../../../generated/kysely/automations/ExternalS
 import { getAutomationsQb, getCoreQb } from '../../../lib/kysely';
 import { encryptToken } from '../../../lib/credentials';
 import { apiBaseUrl } from '../../../lib/api_base_url';
-import { GMAIL_APP_ID } from '../app_id';
+import { GMAIL_APP_ID, SLACK_APP_ID } from '../app_id';
 import { StatementStore } from '../../access/statement';
 import { Context } from '../../context';
 import { userPrincipal } from '../../principal';
@@ -138,6 +138,35 @@ describe('credential facts', () => {
     ]);
     expect(detail?.actions).toEqual(['edit', 'delete']);
     expect(JSON.stringify(detail)).not.toContain('acme-token-secret');
+  });
+
+  it('a module field holding a web address is shown without its query, fragment or sign-in part', async () => {
+    await upsertRemoteAdapter({
+      teamId,
+      manifest: {
+        protocolVersion: 2,
+        adapterType: 'url_crm',
+        baseUrl: 'https://adapter.example.com/rpc',
+        authStrategy: { kind: 'bearer' },
+        supportedTriggers: [],
+        runtimeCapabilities: { traversal: { incoming: false, edgeProperties: false }, resources: false },
+        methods: ['manifest'],
+        credentials: [{ name: 'main', kind: 'static', fields: [{ name: 'endpoint', secret: false }, { name: 'token' }] }],
+      },
+    });
+    const id = await add({
+      name: 'url_crm_main',
+      type: ExternalServiceType.REMOTE,
+      credentials: { endpoint: 'https://me:pw@crm.example.com/api?key=url-key-secret#part', token: 't' },
+      use: [{ kind: 'team' }],
+      appId: 'url_crm',
+      declaredCredential: 'main',
+    });
+    const row = (await as(admin, () => credentialRows(teamId))).find((r) => r.id === id);
+    expect(row?.identity).toBe('https://crm.example.com/api');
+    const detail = await as(admin, () => credentialDetail(teamId, id));
+    expect(detail?.fields[0]).toEqual({ name: 'endpoint', label: 'endpoint', secret: false, value: 'https://crm.example.com/api' });
+    expect(JSON.stringify(detail)).not.toContain('url-key-secret');
   });
 
   it('shell row still lists', async () => {
@@ -297,6 +326,30 @@ describe('credential facts', () => {
     expect(detail?.actions).toEqual(['edit', 'delete']);
     // Edit builds its form from the way this mailbox was connected, whatever this deployment does now.
     expect(detail?.service).toMatchObject({ how: 'key', fields: [expect.objectContaining({ name: 'mailbox' })] });
+  });
+
+  it('a row from a way nothing reads any more needs reconnecting: the retired Gmail sign-in, the legacy Slack app', async () => {
+    const gmail = await add({
+      name: 'gmail_retired',
+      appId: GMAIL_APP_ID.legacySignIn,
+      type: ExternalServiceType.GOOGLE_GMAIL,
+      credentials: { accessToken: 'old', refreshToken: 'old' },
+      use: [{ kind: 'team' }],
+    });
+    const slack = await add({
+      name: 'slack_legacy',
+      appId: SLACK_APP_ID.legacy,
+      type: ExternalServiceType.SLACK,
+      credentials: { accessToken: 'xoxb-old' },
+      use: [{ kind: 'team' }],
+    });
+    for (const id of [gmail, slack]) {
+      expect(await as(admin, () => credentialDetail(teamId, id))).toMatchObject({
+        how: 'sign-in',
+        status: 'needs-reconnect',
+        actions: ['reconnect', 'delete'],
+      });
+    }
   });
 
   it('Gmail shows its mailbox and what the sign-in granted', async () => {

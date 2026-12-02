@@ -4,7 +4,8 @@
 // the same ExternalServiceType can be told apart and filtered without decrypting
 // the credential.
 
-import { gmailConnectMethod } from '../../adapters/gmail/connect_method';
+import { gmailConnectMethod, type GmailConnectMethod } from '../../adapters/gmail/connect_method';
+import { gmailCredsParser, gmailMethodOf } from '../../adapters/gmail/apiClient';
 import { neverAsAny } from 'movement-engine/public/types';
 
 /** The Slack apps we distinguish. */
@@ -81,21 +82,60 @@ export function attioCredentialWay(appId: string | null | undefined): 'sign-in' 
 }
 
 /**
- * The `app_id` that records how a credential arrived, for a type whose ways
- * store the same payload (Attio); undefined for every other type, whose row
- * already shows its way. `signed-in` is a claimed sign-in; `entered` is
- * something a person typed or pasted.
+ * The `app_id` a credential is written with on every add and change, for a type
+ * whose row must record which way it arrived; undefined for every other type,
+ * whose row keeps what it has. Written on a change too, so a row reconnected
+ * from a way nothing reads any more (Gmail's per-user sign-in, Slack's legacy
+ * app) moves to the way it came back by.
+ *   - Attio: a sign-in and a pasted token store the same thing, so `arrival`
+ *     (a claimed sign-in, or something a person typed) says which.
+ *   - Gmail: what is stored says which: a refresh token was signed in for (or
+ *     pasted in place of one), a bare address names a delegated mailbox.
+ *   - Slack: a sign-in is always through the Listen-Fire app.
  */
-export function appIdForArrival(type: string, arrival: 'signed-in' | 'entered'): string | undefined {
-  if (type !== 'ATTIO') return undefined;
-  switch (arrival) {
-    case 'signed-in':
-      return ATTIO_APP_ID.signIn;
-    case 'entered':
-      return ATTIO_APP_ID.pastedToken;
+export function appIdForArrival(input: {
+  type: string;
+  arrival: 'signed-in' | 'entered';
+  credentials: unknown;
+}): string | undefined {
+  const { type, arrival } = input;
+  switch (type) {
+    case 'ATTIO':
+      switch (arrival) {
+        case 'signed-in':
+          return ATTIO_APP_ID.signIn;
+        case 'entered':
+          return ATTIO_APP_ID.pastedToken;
+        default:
+          return neverAsAny(arrival);
+      }
+    case 'GOOGLE_GMAIL': {
+      const stored = gmailCredsParser.safeParse(input.credentials);
+      return stored.success ? gmailAppIdForMethod(gmailMethodOf(stored.data)) : undefined;
+    }
+    case 'SLACK':
+      switch (arrival) {
+        case 'signed-in':
+          return SLACK_APP_ID.movements;
+        case 'entered':
+          return undefined;
+        default:
+          return neverAsAny(arrival);
+      }
     default:
-      return neverAsAny(arrival);
+      return undefined;
   }
+}
+
+/**
+ * Whether a row came through a way nothing reads any more: Gmail's retired
+ * per-user sign-in, or Slack's legacy app, which movements never run on. Such a
+ * row is shown as needing reconnecting; signing in again moves it (appIdForArrival).
+ */
+export function arrivedByRetiredWay(row: { type: string; appId: string | null }): boolean {
+  if (row.type === 'GOOGLE_GMAIL') return gmailCredentialShape(row.appId) === null;
+  if (row.type === 'SLACK') return isLegacyApp(row.appId);
+  return false;
 }
 
 /**
@@ -117,16 +157,17 @@ export function isLegacyApp(appId: string | null | undefined): boolean {
  */
 export function defaultAppIdForType(type: string): string | undefined {
   if (type === 'SLACK') return SLACK_APP_ID.movements;
-  if (type === 'GOOGLE_GMAIL') {
-    const method = gmailConnectMethod();
-    switch (method) {
-      case 'oauth':
-        return GMAIL_APP_ID.oauthMailbox;
-      case 'delegated':
-        return GMAIL_APP_ID.delegatedMailbox;
-      default:
-        return neverAsAny(method);
-    }
-  }
+  if (type === 'GOOGLE_GMAIL') return gmailAppIdForMethod(gmailConnectMethod());
   return undefined;
+}
+
+function gmailAppIdForMethod(method: GmailConnectMethod): GmailAppId {
+  switch (method) {
+    case 'oauth':
+      return GMAIL_APP_ID.oauthMailbox;
+    case 'delegated':
+      return GMAIL_APP_ID.delegatedMailbox;
+    default:
+      return neverAsAny(method);
+  }
 }
