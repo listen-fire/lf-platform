@@ -65,6 +65,12 @@ export type RunPage =
  *  opening, a walk's count of what it recorded, and the values left out. */
 const UNPLACED_KEPT: ReadonlySet<string> = new Set(['recording', 'block', 'values_left_out']);
 
+/** The fired function's own call has no place and an empty frame; it carries
+ *  the arguments the debugger's scope starts from. */
+function isFiredCall(entry: Record<string, unknown>): boolean {
+  return entry.kind === 'call' && entry.frame === '';
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -99,12 +105,12 @@ function valuesStateOf(input: { host: string; level: string | null; segments: Tr
 
 /** A segment's placed entries, each `write` joined to the record it stored:
  *  its index counts within the segment's own writes. */
-function placedEntries(segment: TraceSegment, runDryRun: boolean): unknown[] {
+export function placedEntries(segment: TraceSegment, runDryRun: boolean): unknown[] {
   const out: unknown[] = [];
   for (const entry of segment.entries) {
     if (!isObject(entry)) continue;
     const kind = typeof entry.kind === 'string' ? entry.kind : '';
-    if (entry.place === undefined && !UNPLACED_KEPT.has(kind)) continue;
+    if (entry.place === undefined && !UNPLACED_KEPT.has(kind) && !isFiredCall(entry)) continue;
     if (kind === 'write' && typeof entry.writeIndex === 'number') {
       const plan = segment.writes[entry.writeIndex];
       if (isObject(plan)) {
