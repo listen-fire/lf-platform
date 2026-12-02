@@ -37,6 +37,7 @@ import { getAdapterManifest } from '../../services/translation_graph/adapters/re
 import { bindFlowToUser, extractStateFromUrl } from '../../lib/oauthFlows';
 import { claimPendingCredentials } from '../../lib/pendingCredentials';
 import { persistCredential } from '../../services/credentials/persist_credential';
+import { appIdForArrival } from '../../services/credentials/app_id';
 import { mintRemoteCredential } from '../../services/credentials/remote_credential';
 import {
   getRemoteAdapter,
@@ -261,6 +262,7 @@ const submitHandler: RequestHandler = async (req, res) => {
         credentialsId,
       });
     } else {
+      const appId = appIdForArrival(row.serviceType, 'entered');
       await persistCredential({
         teamId: row.teamId,
         userId: row.userId,
@@ -269,6 +271,7 @@ const submitHandler: RequestHandler = async (req, res) => {
         credentials,
         use: row.use,
         replaceExisting: true,
+        ...(appId !== undefined ? { appId } : {}),
       });
     }
   } catch (e) {
@@ -463,6 +466,7 @@ const completeHandler: RequestHandler = async (req, res) => {
 
   try {
     const credentials = await claimPendingCredentials(claimToken, row.userId);
+    const appId = appIdForArrival(row.serviceType, 'signed-in');
     await persistCredential({
       teamId: row.teamId,
       userId: row.userId,
@@ -471,6 +475,7 @@ const completeHandler: RequestHandler = async (req, res) => {
       credentials,
       use: row.use,
       replaceExisting: true,
+      ...(appId !== undefined ? { appId } : {}),
     });
   } catch (e) {
     logger.error('[CONNECT] failed to persist credential', e);

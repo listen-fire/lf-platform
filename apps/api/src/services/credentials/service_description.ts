@@ -13,7 +13,7 @@ import { neverAsAny } from 'movement-engine/public/types';
 import { listRemoteAdapters } from '../translation_graph/adapters/remote/store';
 import { connectMethodForType, isOAuthConnectableType } from './connect_link';
 import { connectFormSpecForType, gmailFormSpec, type ConnectFormField } from './connect_form_spec';
-import { gmailCredentialShape } from './app_id';
+import { attioCredentialWay, gmailCredentialShape } from './app_id';
 import { fillableFields } from './remote_module_connect';
 
 export type ConnectHow = 'sign-in' | 'key' | 'made-by-listen-fire' | 'built-in' | 'shared-bot';
@@ -203,7 +203,8 @@ export interface InstalledModule {
  * app unconfigured here, its module uninstalled) still lists.
  *   - a module's provider credential: that module's declaration;
  *   - the secret a module was installed with: the module's name, set in Settings;
- *   - a Gmail mailbox: the way its `app_id` records, whatever this deployment uses now;
+ *   - a Gmail mailbox or an Attio workspace: the way its `app_id` records,
+ *     whatever this deployment uses now (an unmarked Attio row falls through);
  *   - any other row: its type's live description, else how the type connects
  *     anywhere (sign-in for a provider with a sign-in app, a key otherwise).
  */
@@ -227,6 +228,8 @@ export function describeStoredCredential(
     };
   }
   if (row.type === ExternalServiceType.GOOGLE_GMAIL) return describeStoredGmail(row.appId);
+  const attio = row.type === ExternalServiceType.ATTIO ? describeStoredAttio(row.appId) : undefined;
+  if (attio !== undefined) return attio;
   const live = describeType(row.type);
   if (live !== undefined) return live;
   const signIn = isOAuthConnectableType(row.type);
@@ -260,6 +263,29 @@ function describeStoredGmail(appId: string | null): ServiceDescription {
       return { ...base, how: 'sign-in', fields: [], guide: [], ...pastedAlternative(ExternalServiceType.GOOGLE_GMAIL) };
     default:
       return neverAsAny(shape);
+  }
+}
+
+// An Attio row records its way in `app_id` when it is written; a row from
+// before has no record, and undefined sends it to the type's description.
+function describeStoredAttio(appId: string | null): ServiceDescription | undefined {
+  const base = {
+    ref: { kind: 'type', type: ExternalServiceType.ATTIO } as const,
+    system: typeSystemName(ExternalServiceType.ATTIO),
+    icon: { serviceType: ExternalServiceType.ATTIO },
+  };
+  const way = attioCredentialWay(appId);
+  switch (way) {
+    case 'sign-in':
+      return { ...base, how: 'sign-in', fields: [], guide: [] };
+    case 'pasted-token': {
+      const spec = connectFormSpecForType(ExternalServiceType.ATTIO);
+      return { ...base, how: 'key', fields: (spec?.fields ?? []).map(describedField), guide: spec?.guide ?? [] };
+    }
+    case null:
+      return undefined;
+    default:
+      return neverAsAny(way);
   }
 }
 

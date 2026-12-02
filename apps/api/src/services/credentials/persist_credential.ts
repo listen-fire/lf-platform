@@ -191,6 +191,8 @@ export async function updateStoredCredential(input: {
   identifier: string | null;
   /** The person (or null: no person) setting the new key. */
   setBy: UserId | null;
+  /** The new key's `app_id`, where it records how the key arrived; omitted, the row keeps its own. */
+  appId?: string;
 }): Promise<void> {
   const now = new Date();
   await inOneTransaction(async () => {
@@ -203,6 +205,7 @@ export async function updateStoredCredential(input: {
         set_by_user_id: input.setBy,
         set_at: now,
         updated_at: now,
+        ...(input.appId !== undefined ? { app_id: input.appId } : {}),
       })
       .where('id', '=', input.id as ExternalServiceCredentialsId)
       .where('team_id', '=', input.teamId)

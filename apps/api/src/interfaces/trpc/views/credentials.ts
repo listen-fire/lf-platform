@@ -32,6 +32,7 @@ import { evertraceCredsParser } from '@listen-fire/evertrace/api_client';
 import { dealroomCredsParser } from '@listen-fire/dealroom/api_client';
 import { mcpCredsParser } from '../../../services/translation_graph/adapters/mcp';
 import { persistCredential, updateStoredCredential } from '../../../services/credentials/persist_credential';
+import { appIdForArrival } from '../../../services/credentials/app_id';
 import { deleteCredential, forgetCachedClients } from '../../../services/credentials/delete_credential';
 import { intrinsicProvisionerForType } from '../../../services/credentials/intrinsic_provision';
 import { connectMethodForType } from '../../../services/credentials/connect_link';
@@ -262,6 +263,7 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
           credentials = await gmailCredentialToStore(credentials);
         }
 
+        const appId = appIdForArrival(input.type, 'claimToken' in input ? 'signed-in' : 'entered');
         await persistCredential({
           teamId: ctx.user.teamId as TeamId,
           userId: ctx.user.id as UserId,
@@ -269,6 +271,7 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
           type: input.type,
           credentials,
           use,
+          ...(appId !== undefined ? { appId } : {}),
         });
       }),
 
@@ -393,6 +396,7 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
           encrypted,
           identifier,
           setBy: ctx.user.id as UserId,
+          appId: appIdForArrival(input.type, 'claimToken' in input ? 'signed-in' : 'entered'),
         });
 
         forgetCachedClients(input.type, input.id);

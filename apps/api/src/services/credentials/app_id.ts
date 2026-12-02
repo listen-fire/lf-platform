@@ -59,6 +59,46 @@ export function isDelegatedGmail(appId: string | null | undefined): boolean {
 }
 
 /**
+ * The two ways an Attio credential arrives. Both store the same thing (one
+ * access token), so the row cannot be read for which it was: it is recorded
+ * here when the row is written. A row from before carries neither and is shown
+ * as the type connects on this deployment.
+ */
+export const ATTIO_APP_ID = {
+  /** Somebody signed in through this installation's Attio app. */
+  signIn: 'attio-oauth',
+  /** Somebody pasted an access token from their own workspace. */
+  pastedToken: 'attio-token',
+} as const;
+
+export type AttioAppId = (typeof ATTIO_APP_ID)[keyof typeof ATTIO_APP_ID];
+
+/** Which way an `ATTIO` credential arrived, or null when its row predates the record. */
+export function attioCredentialWay(appId: string | null | undefined): 'sign-in' | 'pasted-token' | null {
+  if (appId === ATTIO_APP_ID.signIn) return 'sign-in';
+  if (appId === ATTIO_APP_ID.pastedToken) return 'pasted-token';
+  return null;
+}
+
+/**
+ * The `app_id` that records how a credential arrived, for a type whose ways
+ * store the same payload (Attio); undefined for every other type, whose row
+ * already shows its way. `signed-in` is a claimed sign-in; `entered` is
+ * something a person typed or pasted.
+ */
+export function appIdForArrival(type: string, arrival: 'signed-in' | 'entered'): string | undefined {
+  if (type !== 'ATTIO') return undefined;
+  switch (arrival) {
+    case 'signed-in':
+      return ATTIO_APP_ID.signIn;
+    case 'entered':
+      return ATTIO_APP_ID.pastedToken;
+    default:
+      return neverAsAny(arrival);
+  }
+}
+
+/**
  * Whether a credential belongs to the LEGACY app — explicitly `legacy`, or
  * pre-discriminator (`null`, from before this column existed). Legacy pipelines
  * filter on this; modern (movements) paths require `app_id === 'listen-fire'`.
