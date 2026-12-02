@@ -5,9 +5,14 @@
 // current line washed, and at each ran line's end what it set. A ran line is
 // clicked to go to its last step so far.
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import type { RecordedValue } from "platform-constants/run_steps";
 
 import { tokenizeDocument } from "@/components/movements/movement-language";
+
+import { hoverValueOf, type ScopeEntries } from "./hover-value";
+import { RecordedValueText } from "./recorded-value";
 
 const TOKEN_TONE: Record<string, string> = {
   keyword: "text-violet-700",
@@ -29,6 +34,8 @@ export interface CodeViewProps {
   lines: Map<number, { step: number; inline: string | null }>;
   current: number | null;
   failed: boolean;
+  /** The names in scope at the current step, for a hovered name to show its value. */
+  scope: ScopeEntries;
   onGoto(step: number): void;
 }
 
@@ -60,6 +67,14 @@ function Withheld(props: CodeViewProps) {
 export function CodeView(props: CodeViewProps) {
   const pane = useRef<HTMLDivElement>(null);
   const tokens = useMemo(() => (props.text === null ? [] : tokenizeDocument(props.text)), [props.text]);
+  const [hover, setHover] = useState<{ name: string; value: RecordedValue | null; left: number; top: number } | null>(null);
+  const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The popover sits against the name, so a short grace lets the pointer cross onto it.
+  const cancelLeave = () => {
+    if (leaving.current !== null) clearTimeout(leaving.current);
+    leaving.current = null;
+  };
+  useEffect(() => cancelLeave, []);
 
   useEffect(() => {
     const el = pane.current;
@@ -101,11 +116,34 @@ export function CodeView(props: CodeViewProps) {
             <span className="whitespace-pre pr-6">
               {lineTokens.length === 0
                 ? " "
-                : lineTokens.map((token, i) => (
-                    <span key={i} className={token.style !== null ? TOKEN_TONE[token.style] ?? "" : ""}>
-                      {token.text}
-                    </span>
-                  ))}
+                : lineTokens.map((token, i) => {
+                    const named = hoverValueOf(props.scope, lineTokens, i);
+                    return (
+                      <span
+                        key={i}
+                        className={token.style !== null ? TOKEN_TONE[token.style] ?? "" : ""}
+                        onMouseEnter={
+                          named === null
+                            ? undefined
+                            : (event) => {
+                                cancelLeave();
+                                const box = event.currentTarget.getBoundingClientRect();
+                                setHover({ ...named, left: box.left, top: box.bottom });
+                              }
+                        }
+                        onMouseLeave={
+                          named === null
+                            ? undefined
+                            : () => {
+                                cancelLeave();
+                                leaving.current = setTimeout(() => setHover(null), 150);
+                              }
+                        }
+                      >
+                        {token.text}
+                      </span>
+                    );
+                  })}
               {ran?.inline != null && (
                 <span
                   className={`ml-3.5 rounded px-1.5 font-mono text-[11.5px] italic ${
@@ -119,6 +157,19 @@ export function CodeView(props: CodeViewProps) {
           </div>
         );
       })}
+      {hover !== null && (
+        <div
+          role="tooltip"
+          style={{ left: hover.left, top: hover.top }}
+          onMouseEnter={cancelLeave}
+          onMouseLeave={() => setHover(null)}
+          onClick={(event) => event.stopPropagation()}
+          className="fixed z-20 max-h-60 w-max max-w-[420px] overflow-auto rounded-md border border-line bg-white px-2.5 py-1.5 font-mono text-[12px] leading-[1.5] text-ink shadow-md"
+        >
+          <span className="mb-0.5 block font-sans text-[11.5px] text-dim">{hover.name}</span>
+          <RecordedValueText value={hover.value} />
+        </div>
+      )}
     </div>
   );
 }

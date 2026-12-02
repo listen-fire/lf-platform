@@ -89,6 +89,7 @@ export function RunDebugger(props: { page: DebuggerPage; now: Date }) {
     }
   };
 
+  const scope = scopeAt(steps, at);
   const writes = writesUpTo(steps, at);
   const stack = stackAt(steps, at, page.firedFunction);
   const frameName = stack[0]?.name ?? page.firedFunction;
@@ -147,6 +148,7 @@ export function RunDebugger(props: { page: DebuggerPage; now: Date }) {
               lines={linesRan(steps, at, shown.file)}
               current={step.place !== null && step.place.file === shown.file ? step.place.line : null}
               failed={step.kind === "failure"}
+              scope={scope}
               onGoto={go}
             />
           )}
@@ -164,7 +166,7 @@ export function RunDebugger(props: { page: DebuggerPage; now: Date }) {
             />
           </Panel>
           <Panel title="Scope">
-            <ScopeList frameName={frameName} scope={scopeAt(steps, at)} />
+            <ScopeList frameName={frameName} scope={scope} />
           </Panel>
           <Panel title="Call stack">
             <CallStack stack={stack} fileName={fileName} onGoto={go} />
