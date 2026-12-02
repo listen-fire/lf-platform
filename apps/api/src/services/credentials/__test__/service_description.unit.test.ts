@@ -27,8 +27,11 @@ describe('describeType', () => {
     expect(description?.guide.length).toBeGreaterThan(0);
   });
 
-  it('describes a credential Listen-Fire makes itself with no fields', () => {
-    expect(describeType(ExternalServiceType.NATIVE_VALUATIONS)).toMatchObject({ how: 'made-by-listen-fire', fields: [] });
+  it('describes a credential Listen-Fire makes itself by where it lives, which may be left blank', () => {
+    expect(describeType(ExternalServiceType.NATIVE_VALUATIONS)).toMatchObject({
+      how: 'made-by-listen-fire',
+      fields: [{ name: 'baseUrl', label: 'Endpoint', secret: false, optional: true, kind: 'url' }],
+    });
   });
 
   it('describes Telegram as the shared bot', () => {
@@ -58,6 +61,11 @@ describe('describeType', () => {
       // Who to sign in as: the mailbox, not the person.
       expect(description?.guide.join(' ')).toContain('mailbox itself');
     });
+  });
+
+  it('offers no Gmail where it signs in but has no OAuth client: the pasted token needs that client', () => {
+    services.gmail = undefined;
+    expect(describeType(ExternalServiceType.GOOGLE_GMAIL)).toBeUndefined();
   });
 
   it('has no alternative for a service with one way in', () => {

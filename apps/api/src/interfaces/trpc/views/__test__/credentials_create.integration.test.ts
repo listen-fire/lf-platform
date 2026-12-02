@@ -297,6 +297,35 @@ describe('credentials.change', () => {
     expect(await storedCredentials(id)).toEqual({ ...(minted as object), baseUrl: 'https://valuations.example.test' });
   });
 
+  it('a Listen-Fire made credential takes its endpoint from the form, and Edit changes only what was typed', async () => {
+    const VALUATIONS = { kind: 'type', type: ExternalServiceType.NATIVE_VALUATIONS } as const;
+    const { id } = await as(member, (c) =>
+      c.create({
+        service: VALUATIONS,
+        name: 'valuations_form',
+        use: ONLY_MEMBER(),
+        entry: { kind: 'fields', values: { baseUrl: 'https://one.example.test' } },
+      }),
+    );
+    const minted = await storedCredentials(id);
+    expect(minted).toMatchObject({ baseUrl: 'https://one.example.test' });
+
+    // Nothing typed: the endpoint and the key both stay.
+    await as(member, (c) => c.change({ id, entry: { kind: 'fields', values: {} } }));
+    expect(await storedCredentials(id)).toEqual(minted);
+
+    await as(member, (c) => c.change({ id, entry: { kind: 'fields', values: { baseUrl: 'https://two.example.test' } } }));
+    expect(await storedCredentials(id)).toEqual({ ...(minted as object), baseUrl: 'https://two.example.test' });
+
+    // Emptied: back to this deployment, the key kept.
+    await as(member, (c) => c.change({ id, entry: { kind: 'fields', values: { baseUrl: '' } } }));
+    const { baseUrl: _dropped, ...kept } = minted as Record<string, unknown>;
+    expect(await storedCredentials(id)).toEqual(kept);
+
+    const refusal = await refusalOf(member, (c) => c.change({ id, entry: { kind: 'fields', values: { baseUrl: 'not a url' } } }));
+    expect(refusal).toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('Endpoint') });
+  });
+
   it('answers a credential that does not exist as not found', async () => {
     const refusal = await refusalOf(member, (c) => c.change({ id: randomUUID(), entry: { kind: 'fields', values: { apiKey: 'k' } } }));
     expect(refusal).toMatchObject({ code: 'NOT_FOUND' });

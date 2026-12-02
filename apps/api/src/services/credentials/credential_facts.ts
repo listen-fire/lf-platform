@@ -306,7 +306,9 @@ function connectActions(description: ServiceDescription): CredentialAction[] {
       const required = description.fields.filter((field) => !field.optional);
       return required.length === 1 && required[0]?.secret === true ? ['replace-key'] : ['edit'];
     }
+    // Its key is never shown or typed; where it lives is edited.
     case 'made-by-listen-fire':
+      return description.fields.length > 0 ? ['edit'] : [];
     case 'built-in':
       return [];
     case 'shared-bot':

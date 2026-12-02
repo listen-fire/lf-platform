@@ -275,6 +275,8 @@ describe('credential facts', () => {
     expect(elsewhere).toMatchObject({ how: 'made-by-listen-fire' });
     expect(elsewhere?.fields).toEqual([{ name: 'baseUrl', label: 'Endpoint', secret: false, value: 'https://lf.example.com' }]);
     expect(here?.fields).toEqual([{ name: 'baseUrl', label: 'Endpoint', secret: false, value: apiBaseUrl() }]);
+    // Where it lives can be edited; its key cannot be typed or replaced.
+    expect(elsewhere?.actions).toEqual(['edit', 'delete']);
     for (const detail of [elsewhere, here]) {
       expect(JSON.stringify(detail)).not.toContain('lf-made-key-secret');
       expect(JSON.stringify(detail)).not.toContain('key-1');

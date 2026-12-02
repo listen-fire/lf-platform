@@ -13,6 +13,7 @@ import { neverAsAny } from 'movement-engine/public/types';
 import { listRemoteAdapters } from '../translation_graph/adapters/remote/store';
 import { connectMethodForType, isOAuthConnectableType } from './connect_link';
 import { connectFormSpecForType, gmailFormSpec, type ConnectFormField } from './connect_form_spec';
+import { gmailConnectMethod } from '../../adapters/gmail/connect_method';
 import { attioCredentialWay, gmailCredentialShape } from './app_id';
 import { fillableFields, remoteModuleSignInRedirectUri } from './remote_module_connect';
 
@@ -38,7 +39,8 @@ export interface ServiceDescription {
   system: string;
   icon: { serviceType: string } | { letter: string };
   how: ConnectHow;
-  /** Empty for sign-in only and made-by-listen-fire services. */
+  /** Empty for a sign-in only service; a made-by-listen-fire service's one
+   *  optional field is where it lives. */
   fields: DescribedField[];
   /** Form-only help, from the spec. */
   guide: string[];
@@ -93,6 +95,15 @@ function describedField(field: ConnectFormField): DescribedField {
   };
 }
 
+/** Where a credential Listen-Fire makes lives: blank is this deployment. */
+export const MADE_ENDPOINT: DescribedField = {
+  name: 'baseUrl',
+  label: 'Endpoint',
+  secret: false,
+  optional: true,
+  kind: 'url',
+};
+
 // What a person needs to know before signing in, where the provider's own page
 // will not tell them.
 const SIGN_IN_GUIDE: Partial<Record<ExternalServiceType, string[]>> = {
@@ -134,10 +145,13 @@ export function describeType(type: ExternalServiceType): ServiceDescription | un
     case 'oauth':
       return { ...base, how: 'sign-in', fields: [], guide: signInGuide(type), ...pastedAlternative(type) };
     case 'intrinsic':
-      return { ...base, how: 'made-by-listen-fire', fields: [], guide: [] };
+      return { ...base, how: 'made-by-listen-fire', fields: [MADE_ENDPOINT], guide: [] };
     case 'handshake':
       return { ...base, how: 'shared-bot', fields: [], guide: [] };
     case 'key-entry': {
+      // Gmail set to sign in, with no OAuth client registered, falls back to
+      // its pasted refresh token, which only that missing client can redeem.
+      if (type === ExternalServiceType.GOOGLE_GMAIL && gmailConnectMethod() === 'oauth') return undefined;
       const spec = connectFormSpecForType(type);
       return {
         ...base,

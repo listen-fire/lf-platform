@@ -12,7 +12,7 @@
 //   -> credentials.create({ service, name, use, entry: claim }) claims and
 //      stores it, with who may use it, asked of the person before the popup opens.
 
-import { awaitSignIn } from '@/components/credentials/sign-in-popup';
+import { openSignInPopup, runSignIn } from '@/components/credentials/sign-in-popup';
 
 import { registerConnectActionHandler, type ConnectActionContext } from './registry';
 
@@ -33,22 +33,34 @@ async function connectCredentialHandler(ctx: ConnectActionContext): Promise<void
   const use = await ctx.chooseUse();
   if (use === null) return;
 
-  const started = await ctx.client.views.credentials.startSignIn.mutate({ service });
-  // No sign-in app is registered for the service here, so there is nothing to
-  // open. Fail rather than resolve: a silent resolve makes the panel announce a
-  // connection that never happened.
-  if (!('url' in started)) {
-    throw new Error(`No sign-in for ${serviceType} on this server.`);
+  // Opened straight after the person's answer, before the server is asked, so the browser lets it open.
+  const popup = openSignInPopup();
+  const result = await runSignIn(popup, () => ctx.client.views.credentials.startSignIn.mutate({ service }));
+  if (result === null) return; // popup closed without completing
+  // Fail rather than resolve on anything but a claim: a silent resolve makes
+  // the panel announce a connection that never happened.
+  switch (result.kind) {
+    case 'claim':
+      break;
+    // No sign-in app is registered for the service here.
+    case 'unavailable':
+      throw new Error(`No sign-in for ${serviceType} on this server.`);
+    case 'refused':
+      throw new Error(result.message);
+    // Only a module's sign-in reports this, and a built-in type has none.
+    case 'connected':
+      throw new Error(`The ${serviceType} sign-in answered as a module's.`);
+    default: {
+      const unreachable: never = result;
+      return unreachable;
+    }
   }
-
-  const outcome = await awaitSignIn(started.url);
-  if (outcome === null || outcome.kind !== 'claim') return; // popup closed without completing
 
   await ctx.client.views.credentials.create.mutate({
     service,
     name: ctx.adapter,
     use,
-    entry: { kind: 'claim', claimToken: outcome.claimToken },
+    entry: { kind: 'claim', claimToken: result.claimToken },
   });
 
   ctx.refreshInstance({

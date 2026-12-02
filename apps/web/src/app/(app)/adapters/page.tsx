@@ -100,8 +100,8 @@ function ConnectCell({
   onConnect,
 }: {
   entry: AdapterEntry;
-  /** Undefined when this deployment offers no way to connect it. */
-  service: ServiceRef | undefined;
+  /** Undefined when this deployment offers no way to connect it; loading while that is not known yet. */
+  service: ServiceRef | undefined | "loading";
   onConnect: (service: ServiceRef) => void;
 }) {
   if (!entry.connectType) {
@@ -111,6 +111,7 @@ function ConnectCell({
       </span>
     );
   }
+  if (service === "loading") return null;
   if (service === undefined) {
     return (
       <span className="shrink-0 text-[11px] text-gray-400">
@@ -143,11 +144,13 @@ export default function AdaptersPage() {
 
   // The built-in service a Connect button opens the form on, when this
   // deployment offers one for the adapter's credential type.
-  const serviceFor = (entry: AdapterEntry): ServiceRef | undefined =>
-    services.data?.find(
+  const serviceFor = (entry: AdapterEntry): ServiceRef | undefined | "loading" => {
+    if (services.isLoading) return "loading";
+    return services.data?.find(
       (service) =>
         service.ref.kind === "type" && service.ref.type === entry.connectType,
     )?.ref;
+  };
 
   return (
     <div className="flex h-full flex-col">

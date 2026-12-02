@@ -1881,7 +1881,8 @@ export interface ServiceDescription {
         letter: string;
     };
     how: ConnectHow;
-    /** Empty for sign-in only and made-by-listen-fire services. */
+    /** Empty for a sign-in only service; a made-by-listen-fire service's one
+     *  optional field is where it lives. */
     fields: DescribedField[];
     /** Form-only help, from the spec. */
     guide: string[];

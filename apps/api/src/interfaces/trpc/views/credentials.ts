@@ -173,6 +173,7 @@ function refuseEntryNotOffered(description: ServiceDescription, entry: Entry): v
   switch (entry.kind) {
     case 'fields':
       if (description.alternative !== undefined) return;
+      if (description.how === 'made-by-listen-fire') return;
       if (description.how !== 'key') throw badRequest(`${refused}, not by entering fields.`);
       if (description.fields.length === 0) throw badRequest(`${description.system} has nothing to enter here.`);
       return;
@@ -305,6 +306,9 @@ async function typeCredentials(input: {
   refuseEntryNotOffered(description, entry);
   switch (entry.kind) {
     case 'fields':
+      if (description.how === 'made-by-listen-fire') {
+        return input.made(madeEndpoint(description, entry.values, input.stored));
+      }
       return enteredCredentials({ type, description, entered: entry.values, stored: input.stored });
     case 'claim':
       return claimedCredentials(type, entry.claimToken);
@@ -313,6 +317,26 @@ async function typeCredentials(input: {
     default:
       return neverAsAny(entry);
   }
+}
+
+const MadeFields = z.object({ baseUrl: z.string().url().optional() }).strict();
+
+/** Where a made credential is to live, from its form's fields: a change keeps
+ *  the stored endpoint unless it was typed, and blank is this deployment. */
+function madeEndpoint(
+  description: ServiceDescription,
+  entered: Record<string, string>,
+  stored: Record<string, string> | undefined,
+): string | undefined {
+  const values = stored === undefined ? entered : changedValues(description.fields, stored, entered);
+  const filled = Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim() !== ''));
+  const parsed = MadeFields.safeParse(filled);
+  if (!parsed.success) {
+    const labelOf = (name: PropertyKey | undefined) =>
+      description.fields.find((field) => field.name === name)?.label ?? String(name);
+    throw badRequest(parsed.error.issues.map((issue) => `${labelOf(issue.path[0])}: ${issue.message}`).join('; '));
+  }
+  return parsed.data.baseUrl;
 }
 
 // A module's sign-in stores its credential itself when the provider sends the

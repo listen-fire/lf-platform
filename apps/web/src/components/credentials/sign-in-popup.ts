@@ -28,37 +28,97 @@ export function signInOutcome(data: unknown): SignInOutcome | null {
   return null;
 }
 
-/** Open the sign-in popup and resolve with what its callback page sends back,
- *  or null if the person abandons the popup or it times out, so nothing waits
- *  forever on a sign-in that will not finish. */
-export function awaitSignIn(url: string): Promise<SignInOutcome | null> {
-  return new Promise((resolve) => {
-    const ch = new BroadcastChannel(SIGN_IN_CHANNEL);
-    let settled = false;
-    let pollId: ReturnType<typeof setInterval> | undefined;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+const BLOCKED: SignInOutcome = {
+  kind: 'refused',
+  message: 'The sign-in window was blocked. Allow pop-ups for this site and try again.',
+};
 
-    const settle = (value: SignInOutcome | null) => {
-      if (settled) return;
-      settled = true;
-      ch.close();
-      if (pollId !== undefined) clearInterval(pollId);
-      if (timeoutId !== undefined) clearTimeout(timeoutId);
-      resolve(value);
-    };
+/** A sign-in window, opened before its address is known. */
+export interface SignInPopup {
+  /** Send the window to the provider and resolve with what its callback page
+   *  sends back; null if the person closes it, it times out, or it is cancelled. */
+  go(url: string): Promise<SignInOutcome | null>;
+  /** Give up on the sign-in: close the window and settle with null. */
+  cancel(): void;
+}
 
-    ch.onmessage = (event: MessageEvent) => {
-      const outcome = signInOutcome(event.data);
-      if (outcome !== null) settle(outcome);
-    };
+/**
+ * Open the sign-in window now, blank. A browser opens a window only in answer
+ * to a click, and the address comes from the server a moment later, by which
+ * time some browsers (Safari) no longer count the click; so the click opens
+ * it and `go` sends it on. A window the browser refused settles at once.
+ */
+export function openSignInPopup(): SignInPopup {
+  const popup = window.open('', '_blank');
+  let finish: ((value: SignInOutcome | null) => void) | undefined;
+  let settled = false;
 
-    const popup = window.open(url, '_blank');
-    // Nothing is broadcast if the popup is closed before the sign-in finishes.
-    if (popup) {
-      pollId = setInterval(() => {
-        if (popup.closed) settle(null);
-      }, 500);
-    }
-    timeoutId = setTimeout(() => settle(null), 5 * 60_000);
-  });
+  const settleWith = (value: SignInOutcome | null) => {
+    if (settled) return;
+    settled = true;
+    finish?.(value);
+  };
+
+  return {
+    go(url) {
+      if (settled) return Promise.resolve(null);
+      if (popup === null) {
+        settled = true;
+        return Promise.resolve(BLOCKED);
+      }
+      return new Promise((resolve) => {
+        const ch = new BroadcastChannel(SIGN_IN_CHANNEL);
+        // Nothing is broadcast if the window is closed before the sign-in finishes.
+        const pollId = setInterval(() => {
+          if (popup.closed) settleWith(null);
+        }, 500);
+        const timeoutId = setTimeout(() => settleWith(null), 5 * 60_000);
+        finish = (value) => {
+          ch.close();
+          clearInterval(pollId);
+          clearTimeout(timeoutId);
+          resolve(value);
+        };
+        ch.onmessage = (event: MessageEvent) => {
+          const outcome = signInOutcome(event.data);
+          if (outcome !== null) settleWith(outcome);
+        };
+        popup.location.href = url;
+      });
+    },
+    cancel() {
+      popup?.close();
+      settleWith(null);
+    },
+  };
+}
+
+export type SignInResult = SignInOutcome | { kind: 'unavailable' };
+
+/**
+ * One sign-in in a window the click already opened: ask the server where to
+ * go (`start`), send the window there, and answer what came back. Null when
+ * nothing is to be done: `start` declined, the person closed the window, or
+ * the sign-in was cancelled, before or after the server answered.
+ */
+export async function runSignIn(
+  popup: SignInPopup,
+  start: () => Promise<{ url: string } | { unavailable: true } | null>,
+): Promise<SignInResult | null> {
+  let started: Awaited<ReturnType<typeof start>>;
+  try {
+    started = await start();
+  } catch (cause) {
+    popup.cancel();
+    throw cause;
+  }
+  if (started === null) {
+    popup.cancel();
+    return null;
+  }
+  if (!('url' in started)) {
+    popup.cancel();
+    return { kind: 'unavailable' };
+  }
+  return popup.go(started.url);
 }

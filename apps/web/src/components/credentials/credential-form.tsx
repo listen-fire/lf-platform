@@ -6,7 +6,7 @@
 // connected, its name locked. Every field, label and line of help comes from
 // the server's description of the service; the form adds none of its own.
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, Loader2, LogIn } from 'lucide-react';
 
 import { trpc, type RouterInputs, type RouterOutputs } from '@/lib/trpc';
@@ -16,7 +16,7 @@ import { useConnectionUseChoice } from '@/components/access/creation';
 import { telegramStepAfter } from '@/components/access/connection-refusal';
 
 import { HowIcon, IconTile } from './credential-row';
-import { awaitSignIn } from './sign-in-popup';
+import { openSignInPopup, runSignIn, type SignInPopup } from './sign-in-popup';
 
 export type ServiceDescription = RouterOutputs['views']['credentials']['services'][number];
 export type ServiceRef = ServiceDescription['ref'];
@@ -159,6 +159,27 @@ function FieldInput({
   );
 }
 
+/**
+ * The field values a save sends. A new credential sends what was filled in.
+ * A change sends only what was typed (R15): a secret left blank keeps its
+ * stored value, so it is not sent; a field that is not secret, emptied, is
+ * sent empty, which clears it.
+ */
+export function fieldsToSend(input: {
+  fields: readonly DescribedField[];
+  edits: Readonly<Record<string, string>>;
+  changing: boolean;
+}): Record<string, string> {
+  return Object.fromEntries(
+    input.fields.flatMap((field) => {
+      const edit = input.edits[field.name]?.trim();
+      if (edit === undefined) return [];
+      if (edit === '' && (!input.changing || field.secret)) return [];
+      return [[field.name, edit]];
+    }),
+  );
+}
+
 export interface ServiceFormViewProps {
   service: ServiceDescription;
   changing: boolean;
@@ -169,8 +190,8 @@ export interface ServiceFormViewProps {
   /** The service's pasted alternative is chosen over signing in. */
   pasting: boolean;
   onPasting: (pasting: boolean) => void;
-  /** Who may use it; null when changing, which never asks. */
-  useField: ReactNode | null;
+  /** Who may use it: asked only of a new credential. */
+  useField: ReactNode;
   busy: boolean;
   error: string | null;
   /** Whether the form's one action (Save, or the sign-in) can go ahead. */
@@ -249,7 +270,7 @@ export function ServiceFormView(props: ServiceFormViewProps) {
           />
         ))}
 
-        {props.useField !== null && <div className="border-t border-gray-100 pt-3">{props.useField}</div>}
+        {!changing && <div className="border-t border-gray-100 pt-3">{props.useField}</div>}
 
         {signingIn && (
           <Button type="button" variant="primary" className="justify-center" disabled={!props.canSave || busy} onClick={props.onSignIn}>
@@ -305,6 +326,16 @@ function ServiceForm({
   const [pasting, setPasting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Closing the form gives up on a sign-in still in its window.
+  const live = useRef(true);
+  const pending = useRef<SignInPopup | null>(null);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      pending.current?.cancel();
+    };
+  }, []);
 
   const storedValues = new Map(
     (stored.data?.fields ?? []).flatMap((field) => (field.secret || field.value === null ? [] : [[field.name, field.value]])),
@@ -312,21 +343,12 @@ function ServiceForm({
   const fieldValue = (fieldName: string) => edits[fieldName] ?? (changing === undefined ? '' : (storedValues.get(fieldName) ?? ''));
   const fields = pasting ? (service.alternative?.fields ?? []) : service.fields;
 
-  // What is sent: a new credential sends what was filled in; a change only
-  // what was typed, a blank secret keeping its stored value and a blank field
-  // that is not secret clearing it.
-  const sent: Record<string, string> = Object.fromEntries(
-    fields.flatMap((field) => {
-      const edit = edits[field.name]?.trim();
-      if (edit === undefined) return [];
-      if (edit === '' && (changing === undefined || field.secret)) return [];
-      return [[field.name, edit]];
-    }),
-  );
+  const sent = fieldsToSend({ fields, edits, changing: changing !== undefined });
   const missing = fields.some((field) => !field.optional && sent[field.name] === undefined);
 
   const ready = (() => {
-    if (changing !== undefined) return pasting || service.how === 'key' ? Object.keys(sent).length > 0 : true;
+    // A reconnect may sign in again with nothing typed; anything else changes only what was typed.
+    if (changing !== undefined) return service.how === 'sign-in' && !pasting ? true : Object.keys(sent).length > 0;
     if (use === null) return false;
     if (service.how !== 'shared-bot' && name.trim() === '') return false;
     return !missing;
@@ -339,6 +361,7 @@ function ServiceForm({
       utils.views.adapters.list.invalidate(),
       changing === undefined ? undefined : utils.views.credentials.detail.invalidate({ id: changing.id }),
     ]);
+    if (!live.current) return;
     if (id !== null) onSaved?.(id);
     onClose();
   };
@@ -395,35 +418,36 @@ function ServiceForm({
   };
 
   const signIn = async () => {
+    // Opened in the click itself, before anything is awaited, or a browser may block it.
+    const popup = openSignInPopup();
+    pending.current = popup;
     const { ref } = service;
     const typed = Object.keys(sent).length > 0 ? { fields: sent } : {};
     // A module's sign-in stores the credential when it completes, so it is
     // named, and who may use it said, before it starts.
-    const begin = async () => {
+    const result = await runSignIn(popup, async () => {
       if (changing !== undefined) return startSignIn.mutateAsync({ replaces: changing.id, ...typed });
       if (ref.kind === 'type') return startSignIn.mutateAsync({ service: ref });
       if (use === null) return null;
       return startSignIn.mutateAsync({ service: ref, name: name.trim(), use, ...typed });
-    };
-    const started = await begin();
-    if (started === null) return;
-    if (!('url' in started)) {
-      setError(`Signing in to ${service.system} is not set up on this server.`);
-      return;
-    }
-    const outcome = await awaitSignIn(started.url);
-    if (outcome === null) return;
-    switch (outcome.kind) {
+    });
+    pending.current = null;
+    // Closed meanwhile: whatever the sign-in obtained is left unclaimed.
+    if (result === null || !live.current) return;
+    switch (result.kind) {
+      case 'unavailable':
+        setError(`Signing in to ${service.system} is not set up on this server.`);
+        return;
       case 'claim':
-        return saveEntry({ kind: 'claim', claimToken: outcome.claimToken });
+        return saveEntry({ kind: 'claim', claimToken: result.claimToken });
       // A module's sign-in stored the credential itself.
       case 'connected':
         return finish(changing?.id ?? null);
       case 'refused':
-        setError(outcome.message);
+        setError(result.message);
         return;
       default: {
-        const unreachable: never = outcome;
+        const unreachable: never = result;
         return unreachable;
       }
     }
@@ -436,7 +460,7 @@ function ServiceForm({
       case 'sign-in':
         return pasting ? saveEntry({ kind: 'fields', values: sent }) : signIn();
       case 'made-by-listen-fire':
-        return saveEntry({ kind: 'made-by-listen-fire' });
+        return saveEntry({ kind: 'fields', values: sent });
       case 'shared-bot':
         return connectTeamBot();
       // Never offered: a built-in channel has no credential to make.
@@ -459,7 +483,7 @@ function ServiceForm({
       onValue={(fieldName, value) => setEdits((was) => ({ ...was, [fieldName]: value }))}
       pasting={pasting}
       onPasting={setPasting}
-      useField={changing === undefined ? useField : null}
+      useField={useField}
       busy={busy}
       error={error}
       canSave={ready}

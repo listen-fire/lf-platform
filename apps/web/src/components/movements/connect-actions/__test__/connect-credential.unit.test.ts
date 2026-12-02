@@ -26,10 +26,16 @@ function popupThatSignsIn() {
   Object.assign(globalThis, {
     BroadcastChannel: FakeChannel,
     window: {
-      open: () => {
-        setTimeout(() => channels[0]?.onmessage?.({ data: { claimToken: 'claim-1' } }), 0);
-        return undefined;
-      },
+      // Opened blank; once sent to the provider, the sign-in finishes.
+      open: () => ({
+        closed: false,
+        close() {},
+        location: {
+          set href(_url: string) {
+            setTimeout(() => channels[0]?.onmessage?.({ data: { claimToken: 'claim-1' } }), 0);
+          },
+        },
+      }),
     },
   });
 }

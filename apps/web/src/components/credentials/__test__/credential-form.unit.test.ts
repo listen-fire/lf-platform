@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { ExternalServiceType } from '#trpc';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { ServiceFormView, ServicePicker, type ServiceDescription, type ServiceFormViewProps } from '../credential-form';
+import { fieldsToSend, ServiceFormView, ServicePicker, type ServiceDescription, type ServiceFormViewProps } from '../credential-form';
 
 const affinity: ServiceDescription = {
   ref: { kind: 'type', type: ExternalServiceType.AFFINITY },
@@ -50,7 +50,7 @@ const valuations: ServiceDescription = {
   system: 'Listen-Fire Valuations',
   icon: { serviceType: 'NATIVE_VALUATIONS' },
   how: 'made-by-listen-fire',
-  fields: [],
+  fields: [{ name: 'baseUrl', label: 'Endpoint', secret: false, optional: true, kind: 'url' }],
   guide: [],
 };
 
@@ -99,7 +99,8 @@ describe('the credential form', () => {
   });
 
   it('changing: the name is locked, nobody is asked who may use it, and a secret shows it is kept', () => {
-    const html = markup({ service: affinity, changing: true, useField: null });
+    // The use choice is handed in as always; changing alone keeps it off the form.
+    const html = markup({ service: affinity, changing: true });
     expect(inputLabelled(html, 'Name')).toContain('disabled=""');
     expect(html).not.toContain('use-choice');
     expect(inputLabelled(html, 'API key')).toContain('placeholder="Unchanged"');
@@ -125,9 +126,10 @@ describe('the credential form', () => {
     expect(inputLabelled(html, 'API token')).toContain('type="password"');
   });
 
-  it('made by Listen-Fire: a name and who may use it, nothing to enter', () => {
+  it('made by Listen-Fire: a name, its endpoint, who may use it, and no key', () => {
     const html = markup({ service: valuations, name: 'valuations' });
-    expect(html).not.toMatch(/<input[^>]*type="(password|url)"/);
+    expect(inputLabelled(html, 'Endpoint')).toContain('type="url"');
+    expect(passwordInputs(html)).toHaveLength(0);
     expect(html).toContain('use-choice');
   });
 
@@ -145,5 +147,26 @@ describe('the service picker', () => {
     expect(html).toContain('Sign in');
     expect(html).toContain('Key');
     expect(html).toContain('Made for you');
+  });
+});
+
+describe('what a save sends', () => {
+  const fields = affinity.fields.concat([
+    { name: 'webhookSignatureKey', label: 'Webhook signature key (optional)', secret: true, optional: true, kind: 'text' },
+  ]);
+
+  it('a change sends only what was typed: a blank secret is kept, an emptied field is cleared, untouched ones are left out', () => {
+    expect(
+      fieldsToSend({ fields, edits: { apiKey: '', baseUrl: '', webhookSignatureKey: ' new-key ' }, changing: true }),
+    ).toEqual({ baseUrl: '', webhookSignatureKey: 'new-key' });
+    expect(fieldsToSend({ fields, edits: {}, changing: true })).toEqual({});
+  });
+
+  it('a new credential sends what was filled in, and nothing blank', () => {
+    expect(fieldsToSend({ fields, edits: { apiKey: 'k', baseUrl: '  ' }, changing: false })).toEqual({ apiKey: 'k' });
+  });
+
+  it('sends only the fields on the form', () => {
+    expect(fieldsToSend({ fields: affinity.fields, edits: { apiKey: 'k', refreshToken: 't' }, changing: false })).toEqual({ apiKey: 'k' });
   });
 });
