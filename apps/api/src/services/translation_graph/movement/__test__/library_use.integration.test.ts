@@ -351,7 +351,7 @@ describe('use on a library (real Postgres)', () => {
       await recomputeLibraryStanding(teamId);
       expect((await standingOf(helpers))?.lostConnectionId).toBeNull();
 
-      await updateStoredCredential({ teamId, id: finance, name: 'finance_chat_2', encrypted: await encryptToken('{"apiKey":"k"}', finance), identifier: null });
+      await updateStoredCredential({ teamId, id: finance, name: 'finance_chat_2', encrypted: await encryptToken('{"apiKey":"k"}', finance), identifier: null, setBy: null });
       expect(await standingOf(helpers)).toMatchObject({ unresolvedName: 'finance_chat' });
     });
   });
