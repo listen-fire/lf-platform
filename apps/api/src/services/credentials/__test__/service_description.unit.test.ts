@@ -2,6 +2,7 @@ import ExternalServiceType from '../../../generated/kysely/automations/ExternalS
 import { services } from '../../../adapters/registry';
 import {
   describeModuleCredential,
+  describeStoredCredential,
   describeType,
   moduleSystemName,
 } from '../service_description';
@@ -152,5 +153,46 @@ describe('describeModuleCredential', () => {
       fields: [],
       icon: { letter: 'A' },
     });
+  });
+});
+
+describe('describeStoredCredential', () => {
+  const stored = (type: ExternalServiceType, appId: string | null = null, declaredCredential: string | null = null) => ({
+    type,
+    appId,
+    declaredCredential,
+  });
+
+  it('describes a stored sign-in this deployment can no longer start as a sign-in', () => {
+    const before = services.slack;
+    services.slack = undefined;
+    try {
+      expect(describeType(ExternalServiceType.SLACK)).toBeUndefined();
+      expect(describeStoredCredential(stored(ExternalServiceType.SLACK), [])).toMatchObject({
+        system: 'Slack',
+        how: 'sign-in',
+        fields: [],
+      });
+    } finally {
+      services.slack = before;
+    }
+  });
+
+  it('names a module install secret after its module', () => {
+    const description = describeStoredCredential(stored(ExternalServiceType.REMOTE, 'acme_crm'), [
+      { adapterType: 'acme_crm', manifest: { adapterType: 'acme_crm', displayName: 'Acme' } },
+    ]);
+    expect(description).toMatchObject({ system: 'Acme', icon: { letter: 'A' }, how: 'key', fields: [] });
+  });
+
+  it('reads a module provider credential from its declaration', () => {
+    const description = describeStoredCredential(stored(ExternalServiceType.REMOTE, 'acme_crm', 'main'), [
+      {
+        adapterType: 'acme_crm',
+        manifest: { adapterType: 'acme_crm', credentials: [{ name: 'main', kind: 'static', fields: [{ name: 'token' }] }] },
+      },
+    ]);
+    expect(description.ref).toEqual({ kind: 'module', adapterType: 'acme_crm', declaredCredential: 'main' });
+    expect(description.fields.map((field) => field.name)).toEqual(['token']);
   });
 });

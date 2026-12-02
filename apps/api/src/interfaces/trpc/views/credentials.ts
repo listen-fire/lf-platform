@@ -50,6 +50,16 @@ import ExternalServiceType from '../../../generated/kysely/automations/ExternalS
 import { EXEMPT, USE_CONNECTION, connectionUnseen, decidesEach, usableAmong } from '../../access_route';
 import { GranteesInput } from '../../../services/access/stated_input';
 import { useForNewConnection } from './connection_creation';
+import {
+  builtInDetail,
+  builtInRows,
+  credentialDetail,
+  credentialRows,
+  type BuiltInDetail,
+  type BuiltInRowFacts,
+  type CredentialDetail,
+  type CredentialRowFacts,
+} from '../../../services/credentials/credential_facts';
 
 /** A connection the caller may not use is answered as one that does not exist. */
 function connectionNotFound(id: string): TRPCError {
@@ -127,6 +137,24 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
         type: c.type,
       }));
     }),
+
+    /** Every credential the caller is shown, and the deployment's built-in channels: the Credentials page's list. */
+    list: userProcedure.query(async (): Promise<{ credentials: CredentialRowFacts[]; builtIns: BuiltInRowFacts[] }> => {
+      const teamId = currentContext().user.teamId as TeamId;
+      return { credentials: await credentialRows(teamId), builtIns: builtInRows() };
+    }),
+
+    /** One credential's detail pane. A locked credential answers with its access facts only. */
+    detail: userProcedure.input(z.object({ id: z.string() })).query(async ({ input }): Promise<CredentialDetail> => {
+      const detail = await credentialDetail(currentContext().user.teamId as TeamId, input.id);
+      if (detail === undefined) throw connectionNotFound(input.id);
+      return detail;
+    }),
+
+    /** One built-in channel's detail pane. */
+    builtInDetail: userProcedure
+      .input(z.object({ channel: z.enum(['email', 'whatsapp']) }))
+      .query(({ input }): Promise<BuiltInDetail> => builtInDetail(currentContext().user.teamId as TeamId, input.channel)),
 
     addCredential: userProcedure
       .input(
@@ -580,6 +608,10 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
 
 decidesEach('credentials', {
   getCredentials: USE_CONNECTION,
+  list: USE_CONNECTION,
+  detail: USE_CONNECTION,
+  // Names a channel, not a thing; the automations it lists are only those the caller may read.
+  builtInDetail: { exempt: "a channel of the deployment itself, no connection or named automation" },
   addCredential: EXEMPT.newConnection,
   updateCredential: USE_CONNECTION,
   deleteCredential: USE_CONNECTION,

@@ -21,7 +21,6 @@
 
 
 import { TRPCError } from '@trpc/server';
-import { currentPrincipal } from 'principal';
 import { z } from 'zod';
 
 import type { UserId } from '../../../generated/kysely/core/User';
@@ -36,22 +35,22 @@ import ExternalServiceType from '../../../generated/kysely/automations/ExternalS
 import { movementsImportingCredential } from '../../../services/connections/credential_dependents';
 import { resolveAdapterSlug } from '../../../services/translation_graph/adapters/registry';
 import { teamAdapterManifests } from '../../../services/translation_graph/adapters/team_manifests';
-import { listRemoteAdapters } from '../../../services/translation_graph/adapters/remote/store';
 import { loadCredentialRows } from '../../../services/translation_graph/movement/catalog';
 import { callerAudience } from '../../../services/translation_graph/movement/audience';
 import { credentialImportNames } from 'movement-engine/public/catalog';
-import { connectWrittenAs } from '../../../services/translation_graph/adapters/builtin_modules';
-import { inboundRoutingAddress } from '@listen-fire/email';
-import { WHATSAPP_MOVEMENTS_NUMBER } from '../../../services/translation_graph/adapters/whatsapp';
 import {
   builtInBotUsername,
   ensureSharedTelegramTeamCredential,
   mintTelegramToken,
   telegramStartUrl,
 } from '../../../services/translation_graph/adapters/telegram/handshake';
-import { USE_CONNECTION, connectionUnseen, decidesEach, readableAmong, seenAmong } from '../../access_route';
-import { seenOnlyBy } from '../../../services/access/decide';
-import { librariesSharingConnections } from '../../../services/access/library_sharing';
+import { USE_CONNECTION, connectionUnseen, decidesEach, readableAmong } from '../../access_route';
+import {
+  builtInChannels,
+  channelOfTrigger,
+  connectionUsage,
+  seenConnections,
+} from '../../../services/connections/connection_usage';
 import { recentDeliveriesOf, type ConnectionDelivery } from '../../../services/inbound/connection_deliveries';
 import { GranteesInput } from '../../../services/access/stated_input';
 import { useForNewConnection } from './connection_creation';
@@ -143,57 +142,6 @@ export type CredentialDependentsPayload = {
   webhookSubscriptionCount: number;
   remoteAdapterCount: number;
 };
-
-/**
- * Built-in source channels. Mirrors the BUILT_IN_SOURCES list on the
- * legacy `/sources` page — kept in lockstep so this view can derive
- * automation counts purely from trigger.kind without joining
- * pipeline_input. Identifiers are the human-readable handles the user
- * hands out (the address the system listens on), not internal slugs.
- *
- * The email and WhatsApp ones are the DEPLOYMENT's own inbound address and
- * number, because that is what a user would be told to write to.
- */
-/** Each `connect` a program writes with one credential: under each name it
- *  is imported by, one per module the language binds that name to (a team
- *  module's provider credential binds its module alone); and, for the server
- *  secret a team module was installed with, that module's own connect, which
- *  names no credential (installed is connected). */
-function connectLinesOf(credential: {
-  imported: readonly { name: string; adapters: readonly string[] }[];
-  secretOf: readonly string[];
-}): string[] {
-  const using = credential.imported.flatMap(({ name, adapters }) =>
-    adapters.flatMap((adapter) => {
-      const module = connectWrittenAs(adapter);
-      return module === undefined ? [] : [`connect ${module} using ${name}`];
-    }),
-  );
-  const installed = credential.secretOf.flatMap((adapter) => {
-    const module = connectWrittenAs(adapter);
-    return module === undefined ? [] : [`connect ${module}`];
-  });
-  return [...using, ...installed];
-}
-
-function builtInChannels(): ConnectionsSourceChannel[] {
-  const address = inboundRoutingAddress();
-  return [
-    {
-      kind: 'INBOUND_EMAIL',
-      name: 'Email',
-      identifier: address === null ? 'no inbound address configured' : `${address.localPart}@${address.domain}`,
-      automationCount: 0,
-    },
-    {
-      kind: 'INBOUND_WHATSAPP',
-      name: 'WhatsApp',
-      identifier: WHATSAPP_MOVEMENTS_NUMBER ?? 'no WhatsApp number configured',
-      automationCount: 0,
-    },
-    { kind: 'WEB', name: 'Web upload', identifier: 'Upload via the UI', automationCount: 0 },
-  ];
-}
 
 const BUILT_IN_CHANNELS: ConnectionsSourceChannel[] = builtInChannels();
 
@@ -295,61 +243,28 @@ const connectionsRouter = (procedure: typeof trpc.procedure) => {
       const teamId = ctx.user.teamId as TeamId;
       const isProd = process.env.NODE_ENV === 'production';
 
-      // Pull the tables in parallel — none depend on each other.
-      const [teamCredentialRows, teamTriggerRows, manifests, catalogCredentialRows, remoteInstalls] =
-        await Promise.all([
-          getAutomationsQb(['external_service_credentials'])
-            .selectFrom('external_service_credentials')
-            .where('team_id', '=', teamId)
-            .select(['id', 'name', 'type'])
-            .orderBy('name', 'asc')
-            .execute(),
-          getAutomationsQb(['trigger'])
-            .selectFrom('trigger')
-            .where('team_id', '=', teamId)
-            .select(['id', 'name', 'kind', 'config', 'credentials_id', 'movement_id'])
-            .execute(),
-          // The catalog's own manifests and credential rows, so the page
-          // shows exactly what the language resolves, the team's own modules
-          // (`#acme_crm`) among them.
-          teamAdapterManifests(teamId, []),
-          // Only names the rows below; the one filter on what the page lists is `seenAmong`, and a
-          // row's import name is its own, so a row left out here is never looked up.
-          loadCredentialRows(teamId, { for: 'run' }),
-          listRemoteAdapters({ teamId }),
-        ]);
+      const [teamCredentialRows, teamTriggerRows] = await Promise.all([
+        getAutomationsQb(['external_service_credentials'])
+          .selectFrom('external_service_credentials')
+          .where('team_id', '=', teamId)
+          .select(['id', 'name', 'type'])
+          .orderBy('name', 'asc')
+          .execute(),
+        getAutomationsQb(['trigger'])
+          .selectFrom('trigger')
+          .where('team_id', '=', teamId)
+          .select(['id', 'name', 'kind', 'config', 'credentials_id', 'movement_id'])
+          .execute(),
+      ]);
       // The page shows the connections the caller may use, and the listens of
       // the automations they may read; an admin also sees every other
       // connection on the team, by name alone.
-      const seenCredentials = (
-        await seenAmong(teamCredentialRows, { thing: 'connection', idOf: (c) => String(c.id), teamId })
-      ).filter(({ item }) => isProd || !DEV_FIXTURE_NAME_RE.test(item.name));
-      const credentialRows = seenCredentials.flatMap(({ item, locked }) => (locked ? [] : [item]));
+      const seenCredentials = await seenConnections(teamCredentialRows, teamId);
       const triggerRows = await readableAmong(teamTriggerRows, { automationOf: (t) => t.movement_id, teamIds: [teamId] });
-      const onlyYours = await seenOnlyBy(currentPrincipal(), {
-        thing: 'connection',
+      const usage = await connectionUsage(
         teamId,
-        ids: credentialRows.map((c) => String(c.id)),
-      });
-
-      // Movement import names for each credential row — the identifier a
-      // program writes in `import { … } from credentials`. Reuses the
-      // movement catalog's exact projection so the page can never disagree
-      // with what the language resolves.
-      const credentialsByImportName = credentialImportNames({ rows: catalogCredentialRows, manifests });
-      const importedByCredentialId = new Map<string, { name: string; adapters: readonly string[] }[]>();
-      for (const [importName, row] of Object.entries(credentialsByImportName)) {
-        const list = importedByCredentialId.get(row.id) ?? [];
-        list.push({ name: importName, adapters: row.adapters });
-        importedByCredentialId.set(row.id, list);
-      }
-      const sharedThrough = await librariesSharingConnections(teamId);
-      const installsBySecretId = new Map<string, string[]>();
-      for (const install of remoteInstalls) {
-        const secretId = install.credentials_id as unknown as string | null;
-        if (secretId === null) continue;
-        installsBySecretId.set(secretId, [...(installsBySecretId.get(secretId) ?? []), install.adapter_type]);
-      }
+        seenCredentials.flatMap(({ item, locked }) => (locked ? [] : [String(item.id)])),
+      );
 
       const integrations = seenCredentials.map(({ item: c, locked }): ConnectionsIntegration | LockedConnection => {
         const credId = c.id as unknown as string;
@@ -362,6 +277,7 @@ const connectionsRouter = (procedure: typeof trpc.procedure) => {
         const boundTriggers = triggerRows
           .filter((t) => (t.credentials_id as unknown as string | null) === credId)
           .map((t) => t.id as unknown as string);
+        const used = usage.get(credId);
         return {
           locked: false,
           id: credId,
@@ -370,13 +286,10 @@ const connectionsRouter = (procedure: typeof trpc.procedure) => {
           reads: boundTriggers.length > 0,
           writes: false,
           automationCount: boundTriggers.length,
-          importNames: (importedByCredentialId.get(credId) ?? []).map(({ name }) => name),
-          connectLines: connectLinesOf({
-            imported: importedByCredentialId.get(credId) ?? [],
-            secretOf: installsBySecretId.get(credId) ?? [],
-          }),
-          onlyYou: onlyYours.has(credId),
-          sharedThrough: sharedThrough.get(credId) ?? [],
+          importNames: used?.importNames ?? [],
+          connectLines: used?.connectLines ?? [],
+          onlyYou: used?.onlyYou ?? false,
+          sharedThrough: used?.sharedThrough ?? [],
         };
       });
 
@@ -388,28 +301,9 @@ const connectionsRouter = (procedure: typeof trpc.procedure) => {
         [...FIRST_CLASS_KINDS].map((k) => resolveAdapterSlug(k)),
       );
 
-      // A trigger of `kind` belongs to which built-in channel? CUSTOM_EMAIL /
-      // MAILGUN both fan into the built-in inbound email door; TWILIO into the
-      // WhatsApp number. Built-in kinds (INBOUND_EMAIL etc.) map to themselves.
-      const KIND_TO_CHANNEL: Record<string, string> = {
-        INBOUND_EMAIL: 'INBOUND_EMAIL',
-        INBOUND_WHATSAPP: 'INBOUND_WHATSAPP',
-        WEB: 'WEB',
-        CUSTOM_EMAIL: 'INBOUND_EMAIL',
-        MAILGUN: 'INBOUND_EMAIL',
-        TWILIO: 'INBOUND_WHATSAPP',
-        // Model A slugs. A bare email adapter defaults to the built-in inbound
-        // email door — which inbox a multi-inbox team uses is an inbound-config
-        // concern, not the adapter identity (see the email-channel note).
-        email: 'INBOUND_EMAIL',
-        web: 'WEB',
-        whatsapp: 'INBOUND_WHATSAPP',
-      };
-
       const channelCounts = new Map<string, number>();
       for (const t of triggerRows) {
-        const channelKind =
-          KIND_TO_CHANNEL[t.kind] ?? KIND_TO_CHANNEL[resolveAdapterSlug(t.kind)];
+        const channelKind = channelOfTrigger(t.kind);
         if (!channelKind) continue;
         const count = channelCounts.get(channelKind) ?? 0;
         channelCounts.set(channelKind, count + 1);

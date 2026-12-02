@@ -37,6 +37,7 @@
 
 import { currentPrincipal } from 'principal';
 import { randomBytes } from 'node:crypto';
+import { z } from 'zod';
 
 import type { PickerActionKind } from './picker_spec';
 import type { ConnectTokenId } from '../../generated/kysely/automations/ConnectToken';
@@ -97,22 +98,36 @@ export function uniquifyCredentialName(baseName: string, takenNames: Set<string>
   }
 }
 
-async function resolveMemberLabel(userId: UserId): Promise<string> {
-  const userRow = await getCoreQb(['user'])
-    .selectFrom('user')
-    .where('id', '=', userId)
-    .select(['username'])
-    .executeTakeFirst();
-  if (userRow?.username) return userRow.username;
+/** By user id, what each person is called: their username, else the local
+ *  part of their primary address. Someone who has left the team keeps theirs. */
+export async function memberLabels(userIds: readonly string[]): Promise<Map<string, string>> {
+  const ids = [...new Set(userIds)].filter(isUserId);
+  if (ids.length === 0) return new Map();
+  const [users, emails] = await Promise.all([
+    getCoreQb(['user']).selectFrom('user').where('id', 'in', ids).select(['id', 'username']).execute(),
+    getCoreQb(['user_email'])
+      .selectFrom('user_email')
+      .where('user_id', 'in', ids)
+      .where('is_primary', '=', true)
+      .select(['user_id', 'email'])
+      .execute(),
+  ]);
+  return new Map(
+    ids.map((id) => {
+      const username = users.find((user) => String(user.id) === String(id))?.username;
+      if (username) return [String(id), username];
+      const email = emails.find((row) => String(row.user_id) === String(id))?.email ?? '';
+      return [String(id), email.split('@')[0] || 'user'];
+    }),
+  );
+}
 
-  const emailRow = await getCoreQb(['user_email'])
-    .selectFrom('user_email')
-    .where('user_id', '=', userId)
-    .where('is_primary', '=', true)
-    .select(['email'])
-    .executeTakeFirst();
-  const email = emailRow?.email ?? '';
-  return email.split('@')[0] || 'user';
+function isUserId(id: string): id is UserId {
+  return z.string().uuid().safeParse(id).success;
+}
+
+async function resolveMemberLabel(userId: UserId): Promise<string> {
+  return (await memberLabels([userId])).get(String(userId)) ?? 'user';
 }
 
 const TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24h — author-time, opened once by the user
@@ -155,7 +170,7 @@ const OAUTH_CONNECTOR_BY_TYPE: Partial<
 
 /** Whether a credential type connects via OAuth — STATIC membership, true even
  *  before the connector singleton is registered (advertising, not minting). */
-function isOAuthConnectableType(type: ExternalServiceType): boolean {
+export function isOAuthConnectableType(type: ExternalServiceType): boolean {
   return type in OAUTH_CONNECTOR_BY_TYPE;
 }
 

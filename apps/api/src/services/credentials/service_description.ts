@@ -11,7 +11,7 @@ import ExternalServiceType from '../../generated/kysely/automations/ExternalServ
 import type { TeamId } from '../../generated/kysely/core/Team';
 import { neverAsAny } from 'movement-engine/public/types';
 import { listRemoteAdapters } from '../translation_graph/adapters/remote/store';
-import { connectMethodForType } from './connect_link';
+import { connectMethodForType, isOAuthConnectableType } from './connect_link';
 import { connectFormSpecForType, type ConnectFormField } from './connect_form_spec';
 import { fillableFields } from './remote_module_connect';
 
@@ -188,6 +188,53 @@ export function describeModuleCredential(
     default:
       return neverAsAny(declaration);
   }
+}
+
+/** One installed module, as a stored credential's description reads it. */
+export interface InstalledModule {
+  adapterType: string;
+  manifest: unknown;
+}
+
+/**
+ * The description a stored credential is shown with. Unlike `describeType` it
+ * always answers: a row this deployment could no longer create (its sign-in
+ * app unconfigured here, its module uninstalled) still lists.
+ *   - a module's provider credential: that module's declaration;
+ *   - the secret a module was installed with: the module's name, set in Settings;
+ *   - any other row: its type's live description, else how the type connects
+ *     anywhere (sign-in for a provider with a sign-in app, a key otherwise).
+ */
+export function describeStoredCredential(
+  row: { type: ExternalServiceType; appId: string | null; declaredCredential: string | null },
+  installs: readonly InstalledModule[],
+): ServiceDescription {
+  const install = installs.find((installed) => installed.adapterType === row.appId);
+  if (row.appId !== null && row.declaredCredential !== null) {
+    return describeModuleCredential(install, row.declaredCredential, row.appId);
+  }
+  if (row.type === ExternalServiceType.REMOTE && row.appId !== null) {
+    const system = moduleSystemName(row.appId, install === undefined ? null : readInstall(install.manifest).displayName);
+    return {
+      ref: { kind: 'type', type: row.type },
+      system,
+      icon: { letter: system.charAt(0).toUpperCase() },
+      how: 'key',
+      fields: [],
+      guide: [],
+    };
+  }
+  const live = describeType(row.type);
+  if (live !== undefined) return live;
+  const signIn = isOAuthConnectableType(row.type);
+  return {
+    ref: { kind: 'type', type: row.type },
+    system: typeSystemName(row.type),
+    icon: { serviceType: row.type },
+    how: signIn ? 'sign-in' : 'key',
+    fields: signIn ? [] : (connectFormSpecForType(row.type)?.fields ?? []).map(describedField),
+    guide: [],
+  };
 }
 
 /** Every service a member can start a connection to: the connectable built-in

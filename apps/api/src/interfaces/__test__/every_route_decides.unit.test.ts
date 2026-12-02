@@ -818,6 +818,8 @@ beforeEach(() => {
       // The module it may serve as an install's secret.
       app_id: 'acme_crm',
       declared_credential: null,
+      set_by_user_id: null,
+      set_at: new Date(1),
       created_at: new Date(1),
       updated_at: new Date(1),
     },
@@ -1132,6 +1134,8 @@ const TRPC_CONNECTION_CALLS: Record<string, ConnectionCall<unknown>> = {
   // One shared Telegram connection per team: a hidden one is refused, and no second is made.
   'views.connections.connectTelegramTeam': { ask: () => undefined, refusal: /"reason":"not_usable"/ },
   'views.credentials.getCredentials': { ask: () => undefined, list: true },
+  'views.credentials.list': { ask: () => undefined, list: true },
+  'views.credentials.detail': { ask: (c) => ({ id: c.connectionId }) },
   'views.credentials.updateCredential': {
     ask: (c) => ({ id: c.connectionId, name: c.connectionName, type: 'ATTIO', credentials: { accessToken: 'rotated' } }),
     effect: 'write:external_service_credentials',
@@ -1565,7 +1569,34 @@ const ADMIN_SEES_LOCKED = new Set([
   'GET /v1/automation/automations',
   'views.connections.getAll',
   'GET /v1/automation/connections',
+  'views.credentials.list',
 ]);
+
+/** One connection's own read, which shows a team admin a locked connection as its entry rather than as a missing one. */
+const ADMIN_READS_LOCKED = new Set(['views.credentials.detail']);
+
+/**
+ * The Credentials page shows a locked credential's row: which service it is, how it connects, who
+ * set it and that the caller may not use it. Its detail adds the parts that would hold its content,
+ * each empty.
+ */
+const CREDENTIAL_ROW_KEYS = ['system', 'icon', 'how', 'identity', 'setBy', 'setAt', 'users'];
+const CREDENTIAL_DETAIL_KEYS = ['fields', 'status', 'permissions', 'programLines', 'usedBy', 'actions'];
+
+/** A locked credential's entry holds nothing: no account, no fields, no program, no use, no action. */
+function expectCredentialHoldsNothing(entry: Record<string, unknown> | undefined, key: string): void {
+  if (!key.startsWith('views.credentials.')) return;
+  expect(entry).toMatchObject({ identity: null, users: { kind: 'not-you' } });
+  if (key !== 'views.credentials.detail') return;
+  expect(entry).toMatchObject({
+    fields: [],
+    status: null,
+    permissions: null,
+    programLines: [],
+    usedBy: { automations: [], movements: [] },
+    actions: [],
+  });
+}
 
 /** The locked entry a list shows for this id, if any: an object carrying `locked: true`, wherever it sits in the answer. */
 function lockedEntry(body: unknown, id: string): Record<string, unknown> | undefined {
@@ -1595,6 +1626,7 @@ const LOCKED_KEYS = ['locked', 'id', 'name', 'teamId', 'teamName'];
  * read it first to add themselves); the web's access panel serves that purpose there.
  */
 function lockedKeysFor(key: string): string[] {
+  if (key.startsWith('views.credentials.')) return [...LOCKED_KEYS, ...CREDENTIAL_ROW_KEYS, ...CREDENTIAL_DETAIL_KEYS];
   return key.startsWith('GET ') ? [...LOCKED_KEYS, 'access'] : LOCKED_KEYS;
 }
 
@@ -1690,9 +1722,9 @@ describe('as a team admin whom no list names', () => {
       return;
     }
     expect(effectsReached()).toEqual([]);
-    if (how.list) {
+    if (how.list || ADMIN_READS_LOCKED.has(key)) {
       expect(seen.status).toBe(200);
-      if (!ADMIN_SEES_LOCKED.has(key)) {
+      if (!ADMIN_SEES_LOCKED.has(key) && !ADMIN_READS_LOCKED.has(key)) {
         expect(mentionsConnection(seen)).toBe(false);
         return;
       }
@@ -1700,6 +1732,7 @@ describe('as a team admin whom no list names', () => {
       expect(entry).toMatchObject({ locked: true, id: CONNECTION.connectionId, name: CONNECTION.connectionName });
       expect(Object.keys(entry ?? {}).filter((field) => !lockedKeysFor(key).includes(field))).toEqual([]);
       expectListsOnly(entry, key, ['use']);
+      expectCredentialHoldsNothing(entry, key);
       return;
     }
     if (how.refusal !== undefined) {
