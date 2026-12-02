@@ -17,6 +17,16 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+## [0.16.4] - 2026-12-02
+
+The diagram draws what a process reader needs, and the editor's catalog respects read lists. No migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
+
+- **The editor catalog sends a person only the automations they may read.** It sent every saved automation's source to any signed-in member, whatever that automation's read list said, so a library with a narrower read list was readable through the editor.
+- **An imported movement is drawn as its own process.** A call to a movement imported from another saved automation points at that movement's process, as a call to one in the same file does, and its systems get their own pools with their own names. It is drawn only when everyone who can read the importing automation can also read the imported one; otherwise the call stays a closed step.
+- **Loops that only reshape data are not drawn.** A `map` or traversal whose body reads no system, writes nothing, calls no model and never waits leaves the diagram; the read it consumed carries its result.
+- **A step's panel says what it was built from.** Each value a step uses that is no longer drawn is listed under "Built from", with the system reads it came from ("lines, from Evertrace Signals"), and a step in an imported automation names its file.
+- `@listen-fire/bpmn` 0.16.3.
+
 ## [0.16.3] - 2026-12-01
 
 The run views, rebuilt: a run opens as a debugger over the code that ran, and a finished run can be run again. Four additive migrations and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
@@ -2370,7 +2380,8 @@ Releases before v0.11 are kept one file per minor line, newest first:
 - [v0.2.x](docs/changelog/v0.2.md) (v0.2.0)
 - [v0.1.x](docs/changelog/v0.1.md) (v0.1.0 to v0.1.2)
 
-[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.3...HEAD
+[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.4...HEAD
+[0.16.4]: https://github.com/listen-fire/lf-platform/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/listen-fire/lf-platform/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/listen-fire/lf-platform/compare/v0.16.1...v0.16.2
 [0.16.1]: https://github.com/listen-fire/lf-platform/compare/v0.16.0...v0.16.1
