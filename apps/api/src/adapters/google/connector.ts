@@ -9,6 +9,32 @@ import { resolveOAuthCallbackRedirect } from '../../lib/oauthCallbackRedirect';
 import { GoogleAuthClient, googleCredsParser } from './authClient';
 import { GoogleSheetsApiClient, TableInfo } from '../googleSheets/apiClient';
 
+const driveAboutSchema = z.object({ user: z.object({ emailAddress: z.string().min(1) }) });
+
+/** Whose Google account just signed in, asked of Drive with the fresh token:
+ *  `about.get` is open to the `drive.file` scope the connect already holds, so
+ *  no wider consent is needed. A failure only costs the label, never the connect. */
+async function signedInAccountEmail(accessToken: string): Promise<string | undefined> {
+  try {
+    const response = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!response.ok) {
+      logger.warn(`[GOOGLE] Could not read the signed-in account: Drive answered ${response.status}`);
+      return undefined;
+    }
+    const about = driveAboutSchema.safeParse(await response.json());
+    if (!about.success) {
+      logger.warn('[GOOGLE] Could not read the signed-in account: unexpected Drive answer');
+      return undefined;
+    }
+    return about.data.user.emailAddress;
+  } catch (error) {
+    logger.warn(`[GOOGLE] Could not read the signed-in account: ${error instanceof Error ? error.message : 'request failed'}`);
+    return undefined;
+  }
+}
+
 class GoogleAppAdapter implements GoogleConnector {
   authClient: GoogleAuthClient;
 
@@ -38,7 +64,11 @@ class GoogleAppAdapter implements GoogleConnector {
         return;
       }
       const tokenResult = await this.authClient.codeToToken({ state, code });
-      const claimToken = await storePendingCredentials(tokenResult, userId);
+      const accountEmail = await signedInAccountEmail(tokenResult.accessToken);
+      const claimToken = await storePendingCredentials(
+        accountEmail === undefined ? tokenResult : { ...tokenResult, accountEmail },
+        userId,
+      );
 
       res.redirect(
         resolveOAuthCallbackRedirect({ state, claimToken, callbackUrl: this.authClient.callbackUrl }),

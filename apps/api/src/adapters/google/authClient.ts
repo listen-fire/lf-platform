@@ -45,6 +45,8 @@ const googleCredsParser = z.object({
   accessToken: z.string(),
   refreshToken: z.string(),
   expiresAt: z.number(),
+  // Absent on rows connected before the account was recorded.
+  accountEmail: z.string().optional(),
 });
 
 class GoogleAuthClient {
