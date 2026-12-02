@@ -504,7 +504,13 @@ async function membersAdmitted(
   teamId: string,
   lists: readonly { verb: Verb; grantees: readonly Grantee[] }[],
 ): Promise<Set<string>> {
-  const members = await StatementStore.membersOf(teamId);
+  return admittedAmong(await StatementStore.membersOf(teamId), lists);
+}
+
+function admittedAmong(
+  members: ReadonlyMap<string, Access>,
+  lists: readonly { verb: Verb; grantees: readonly Grantee[] }[],
+): Set<string> {
   const admitted = new Set<string>();
   for (const list of lists) {
     for (const [userId, access] of members) {
@@ -513,6 +519,64 @@ async function membersAdmitted(
     }
   }
   return admitted;
+}
+
+/**
+ * Who may read an automation, as its lists say. `team` is the least team
+ * access a team grant on them asks for, when there is one: such a grant also
+ * admits whoever joins the team next, and a principal with no user.
+ */
+type Readers = { team: Access | undefined; people: Set<string> };
+
+function readersOf(stated: readonly { verb: Verb; grantee: Grantee }[], members: ReadonlyMap<string, Access>): Readers {
+  const lists = grantedBy('read').map((verb) => ({
+    verb,
+    grantees: stated.filter((entry) => entry.verb === verb).map((entry) => entry.grantee),
+  }));
+  let team: Access | undefined;
+  for (const { verb, grantees } of lists) {
+    const needs = holderNeeds(verb);
+    const teamGranted = grantees.some((grantee) => {
+      switch (grantee.kind) {
+        case 'team':
+          return true;
+        case 'user':
+          return false;
+        default:
+          return neverAsAny(grantee);
+      }
+    });
+    if (teamGranted && (team === undefined || meets(team, needs))) team = needs;
+  }
+  return { team, people: admittedAmong(members, lists) };
+}
+
+function covers(file: Readers, reader: Readers): boolean {
+  const teamCovered = reader.team === undefined || (file.team !== undefined && meets(reader.team, file.team));
+  return teamCovered && [...reader.people].every((userId) => file.people.has(userId));
+}
+
+/**
+ * Of these automations of one team, the ones everyone who may read `of` may
+ * read too: whatever is shown to `of`'s readers may show them these. Ruled on
+ * the lists, never on one person, so every reader, and a link with no person,
+ * gets the same answer. The people the lists name are compared as the team
+ * stands now; a team grant is matched only by a team grant that reaches at
+ * least as far, since it also admits whoever joins next. An `of` with nothing
+ * stated about it has readers nobody can name, so nothing is read by all of
+ * them.
+ */
+async function readByEveryReaderOf(of: { teamId: string; id: string }, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const { teamId } = of;
+  const [stated, members] = await Promise.all([
+    StatementStore.grantsAmong({ thing: 'automation', teamId, ids: [of.id, ...ids], verbs: grantedBy('read') }),
+    StatementStore.membersOf(teamId),
+  ]);
+  const ofStated = stated.get(of.id);
+  if (ofStated === undefined) return new Set();
+  const readers = readersOf(ofStated, members);
+  return new Set(ids.filter((id) => covers(readersOf(stated.get(id) ?? [], members), readers)));
 }
 
 /**
@@ -657,6 +721,7 @@ export {
   checkConnectionCreation,
   stateAtCreation,
   membersAdmitted,
+  readByEveryReaderOf,
   checkedList,
   passOnWhatTheyHeld,
   recomputeLibraryStanding,

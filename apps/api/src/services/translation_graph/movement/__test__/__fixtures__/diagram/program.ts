@@ -115,3 +115,34 @@ listen to desk-[n:note WHERE n.box == "inbound"]-> fire intake
 `;
 
 export const DIAGRAM_SNAPSHOT_WITH_LIBRARY = { ...DIAGRAM_SNAPSHOT, files: { 'lib/books': { source: DIAGRAM_LIBRARY_SOURCE } } };
+
+/** A library only its own readers may see the text of: it files a ledger
+ *  entry under an org nobody else should read the name of. */
+export const DIAGRAM_ENTRIES_LIBRARY_SOURCE = `import { ledger_sys } from adapters
+import { ledger_creds } from credentials
+
+books = connect ledger_sys using ledger_creds
+
+export function \`Note Entry\`(amount: <number>) {
+  org = write books-[:Orgs]-> { unique by (\`Title\`) Title: "held for the partners" }
+  write org-[:Entries]-> { Amount: amount }
+}
+`;
+
+/** The same "lib/books" library, now calling a movement it imports itself. */
+export const DIAGRAM_NESTING_LIBRARY_SOURCE = `import { \`Note Entry\` } from "lib/entries"
+import { ledger_sys } from adapters
+import { ledger_creds } from credentials
+
+books = connect ledger_sys using ledger_creds
+
+export function \`File Org\`(title: <text>) {
+  write books-[:Orgs]-> { unique by (\`Title\`) Title: title }
+  \`Note Entry\`(12)
+}
+`;
+
+export const DIAGRAM_SNAPSHOT_WITH_NESTED_LIBRARIES = {
+  ...DIAGRAM_SNAPSHOT,
+  files: { 'lib/books': { source: DIAGRAM_NESTING_LIBRARY_SOURCE }, 'lib/entries': { source: DIAGRAM_ENTRIES_LIBRARY_SOURCE } },
+};

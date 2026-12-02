@@ -114,6 +114,7 @@ import {
   maySeeStatement,
   membersAdmitted,
   passOnWhatTheyHeld,
+  readByEveryReaderOf,
   recomputeLibraryStanding,
   seenOnlyBy,
   readableIds,
@@ -437,6 +438,52 @@ describe('membersAdmitted', () => {
     expect(await membersAdmitted(TEAM, [{ verb: 'read', grantees: [team] }])).toEqual(new Set([ALICE, BOB]));
     expect(await membersAdmitted(TEAM, [{ verb: 'write', grantees: [team] }])).toEqual(new Set([ALICE]));
     expect(await membersAdmitted(TEAM, [{ verb: 'use', grantees: [user(BOB), user(CAROL)] }])).toEqual(new Set([BOB]));
+  });
+});
+
+describe('readByEveryReaderOf', () => {
+  const coveredOf = async (ids: string[]) => readByEveryReaderOf({ teamId: TEAM, id: DEALS.id }, ids);
+
+  beforeEach(() => {
+    member(TEAM, ALICE, 'write');
+    member(TEAM, BOB, 'read');
+  });
+
+  it('covers a file the whole team may read, for an automation the whole team may read', async () => {
+    stated(DEALS, 'read', [team]);
+    stated(NOTES, 'read', [team]);
+    expect(await coveredOf([NOTES.id])).toEqual(new Set([NOTES.id]));
+  });
+
+  it('does not cover a file only some of the automation’s readers may read', async () => {
+    stated(DEALS, 'read', [team]);
+    stated(NOTES, 'read', [user(ALICE)]);
+    expect(await coveredOf([NOTES.id])).toEqual(new Set());
+  });
+
+  it('does not take a list naming every member today for a team grant, which admits whoever joins next', async () => {
+    stated(DEALS, 'read', [team]);
+    stated(NOTES, 'read', [user(ALICE), user(BOB)]);
+    expect(await coveredOf([NOTES.id])).toEqual(new Set());
+  });
+
+  it('covers an automation only its writers read with a file the whole team may read or write', async () => {
+    stated(DEALS, 'write', [team]);
+    stated(NOTES, 'write', [team]);
+    stated(LEDGER, 'read', [user(ALICE)]);
+    expect(await coveredOf([NOTES.id, LEDGER.id])).toEqual(new Set([NOTES.id]));
+  });
+
+  it('covers named readers with a file that names them too, or the team', async () => {
+    stated(DEALS, 'read', [user(BOB)]);
+    stated(NOTES, 'read', [user(BOB)]);
+    stated(LEDGER, 'write', [user(ALICE)]);
+    expect(await coveredOf([NOTES.id, LEDGER.id])).toEqual(new Set([NOTES.id]));
+  });
+
+  it('covers nothing for an automation with nothing stated, whose readers nobody can name', async () => {
+    stated(NOTES, 'read', [team]);
+    expect(await coveredOf([NOTES.id])).toEqual(new Set());
   });
 });
 

@@ -15,6 +15,7 @@ import {
   RustCheckRefused,
   diagnosticSeverity,
   storyAnalysisInRust,
+  type CatalogSnapshot,
   type Diagnostic,
   type LanguageVersion,
   type StoryAnalysis,
@@ -24,12 +25,13 @@ import { LRUCache } from 'lru-cache';
 
 import type { DiagramProblem, DiagramResult, DiagramValidity } from 'diagram-view/view';
 import type { TeamId } from '../../../generated/kysely/core/Team';
+import { readByEveryReaderOf } from '../../access/decide';
 import { getAdapterManifest } from '../adapters/registry';
 import type { CatalogAudience } from './audience';
 import { movementCatalogForTeam, type TeamMovementCatalog } from './catalog';
 import { parseRefusalDiagnostic, routeOf } from './language_route';
 import { inboundAddressOf } from './provision';
-import { getMovementRow, listDerivedTriggerRows, type MovementValidityStatus } from './store';
+import { getMovementRow, listDerivedTriggerRows, movementIdsByNames, type MovementValidityStatus } from './store';
 import { movementSourceHash } from './version_store';
 
 export type { DiagramProblem, DiagramResult, DiagramValidity, DiagramView } from 'diagram-view/view';
@@ -38,7 +40,8 @@ export type { DiagramProblem, DiagramResult, DiagramValidity, DiagramView } from
  * A diagram is a saved automation's own picture, drawn against every
  * connection it runs on, so every reader (and the public link, which has no
  * person) sees the same one. Who may see it is the automation's read; it
- * describes no connection a reader could not already name from the text.
+ * describes no connection a reader could not already name from the text, nor
+ * any imported file a reader could not read (`drawableSnapshot`).
  */
 const DIAGRAM_AUDIENCE: CatalogAudience = { for: 'run' };
 
@@ -98,7 +101,8 @@ async function installedDiagram(row: DiagramRow, movement: { id: string; name: s
 
   // The check's own walk: the verdict and the picture come from one answer.
   // The drawing reads imported files from the same snapshot the check
-  // resolved them against, so a library is drawn as it was checked.
+  // resolved them against, so a library is drawn as it was checked, unless
+  // one of the automation's readers may not read it.
   const snapshot = runSnapshotOf(teamCatalog);
   let analysis: StoryAnalysis;
   try {
@@ -113,7 +117,7 @@ async function installedDiagram(row: DiagramRow, movement: { id: string; name: s
     analysis,
     languageVersion: pin,
     vocabulary: vocabularyFromManifests(manifestsOf(Object.keys(snapshot.adapters)), { addresses }),
-    snapshot,
+    snapshot: await drawableSnapshot(snapshot, row),
   });
   if (!rendering.ok) return unreadable(movement, rendering.diagnostics.map(problemOf));
   return {
@@ -125,6 +129,27 @@ async function installedDiagram(row: DiagramRow, movement: { id: string; name: s
       rendererVersion: RENDERER_VERSION,
     },
   };
+}
+
+/**
+ * The run snapshot with only the imported files every reader of the
+ * automation may read. A library has its own read list, and a drawn library
+ * shows its statements, its values and its connections; the story link shows
+ * the drawing to whoever holds it. A file left out is drawn as an opaque call,
+ * as it would be with no snapshot. Every file the import closure reaches is
+ * ruled against the automation's own readers, so a library a library imports
+ * answers to them too.
+ */
+async function drawableSnapshot(snapshot: CatalogSnapshot, row: DiagramRow): Promise<CatalogSnapshot> {
+  const files = Object.entries(snapshot.files ?? {});
+  if (files.length === 0) return snapshot;
+  const ids = await movementIdsByNames({ teamId: row.teamId, names: files.map(([name]) => name) });
+  const readable = await readByEveryReaderOf({ teamId: row.teamId, id: row.id }, [...ids.values()]);
+  const drawable = files.filter(([name]) => {
+    const id = ids.get(name);
+    return id !== undefined && readable.has(id);
+  });
+  return { ...snapshot, files: Object.fromEntries(drawable) };
 }
 
 /** What each adapter in the run snapshot declares about itself. Every one,
@@ -219,8 +244,9 @@ function unhandled(value: never): never {
  * prefetched would otherwise re-run the checker on every hit. So the key is
  * everything about the ROW the diagram is drawn from: any save invalidates by
  * construction. The words side reads adapter manifests and the provisioned
- * addresses, which drift without the movement changing; the short TTL bounds
- * that.
+ * addresses, and which imported files are drawn reads their read lists: all
+ * drift without the movement changing, and the short TTL bounds that, a
+ * narrowed list included.
  */
 const servedDiagrams = new LRUCache<string, DiagramResult>({ max: 200, ttl: 60_000 });
 

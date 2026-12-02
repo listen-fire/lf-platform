@@ -657,6 +657,18 @@ export async function listenersFiringMovementNames(input: {
   });
 }
 
+/** The ids of a team's movement rows, by name: the import path a file is known by. */
+export async function movementIdsByNames(input: { teamId: string; names: readonly string[] }): Promise<Map<string, string>> {
+  if (input.names.length === 0) return new Map();
+  const rows = await getAutomationsQb(['movement'])
+    .selectFrom('movement')
+    .where('team_id', '=', input.teamId)
+    .where('name', 'in', [...input.names])
+    .select(['id', 'name'])
+    .execute();
+  return new Map(rows.map((row) => [row.name, String(row.id)]));
+}
+
 /** Display names for movement rows, by primary key. */
 export async function movementNamesByIds(ids: string[]): Promise<Map<string, string>> {
   if (ids.length === 0) return new Map();
