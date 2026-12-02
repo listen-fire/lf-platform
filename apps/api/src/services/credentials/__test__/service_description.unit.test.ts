@@ -38,6 +38,29 @@ describe('describeType', () => {
     expect(describeType(ExternalServiceType.SLACK_QUERY)).toBeUndefined();
   });
 
+  describe('Gmail under its sign-in method', () => {
+    afterEach(() => {
+      services.gmail = undefined;
+    });
+
+    it('signs in and offers a pasted refresh token as the alternative', () => {
+      services.gmail = {
+        generateInstallUrl: async () => 'https://accounts.example/authorize',
+        handleCallback: async () => {},
+      } as unknown as NonNullable<typeof services.gmail>;
+      const description = describeType(ExternalServiceType.GOOGLE_GMAIL);
+      expect(description).toMatchObject({ how: 'sign-in', fields: [] });
+      expect(description?.alternative?.fields).toEqual([
+        expect.objectContaining({ name: 'refreshToken', secret: true, optional: false }),
+      ]);
+      expect(description?.alternative?.guide.length).toBeGreaterThan(0);
+    });
+  });
+
+  it('has no alternative for a service with one way in', () => {
+    expect(describeType(ExternalServiceType.AFFINITY)?.alternative).toBeUndefined();
+  });
+
   describe('Attio follows this server’s OAuth wiring', () => {
     afterEach(() => {
       services.attio = undefined;
@@ -91,7 +114,26 @@ describe('describeModuleCredential', () => {
       'main',
       'acme_crm',
     );
-    expect(description).toMatchObject({ how: 'sign-in', fields: [] });
+    expect(description.how).toBe('sign-in');
+  });
+
+  it('keeps the fields entered with a sign-in, without the token fields it stores', () => {
+    const description = describeModuleCredential(
+      install([
+        {
+          name: 'main',
+          kind: 'oauth2',
+          fields: [{ name: 'workspace', secret: false }, { name: 'access_token' }],
+          oauth2: { authorizeUrl: 'https://crm.example.test/a', tokenUrl: 'https://crm.example.test/t' },
+        },
+      ]),
+      'main',
+      'acme_crm',
+    );
+    expect(description.how).toBe('sign-in');
+    expect(description.fields).toEqual([
+      { name: 'workspace', label: 'workspace', secret: false, optional: false, kind: 'text' },
+    ]);
   });
 
   it('uses the manifest display name for the system name and letter', () => {

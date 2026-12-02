@@ -137,7 +137,7 @@ async function oauthClientOf(input: { teamId: TeamId; install: Install; declared
 const OAUTH2_TOKEN_FIELDS: ReadonlySet<string> = new Set(['access_token', 'refresh_token', 'expires_at']);
 
 /** The fields a member fills for a declaration. */
-function fillableFields(declaration: WireCredentialDeclarationShape) {
+export function fillableFields(declaration: WireCredentialDeclarationShape) {
   return declaration.kind === 'oauth2'
     ? declaration.fields.filter((field) => !OAUTH2_TOKEN_FIELDS.has(field.name))
     : declaration.fields;

@@ -13,6 +13,7 @@ import { neverAsAny } from 'movement-engine/public/types';
 import { listRemoteAdapters } from '../translation_graph/adapters/remote/store';
 import { connectMethodForType } from './connect_link';
 import { connectFormSpecForType, type ConnectFormField } from './connect_form_spec';
+import { fillableFields } from './remote_module_connect';
 
 export type ConnectHow = 'sign-in' | 'key' | 'made-by-listen-fire' | 'built-in' | 'shared-bot';
 
@@ -40,6 +41,9 @@ export interface ServiceDescription {
   fields: DescribedField[];
   /** Form-only help, from the spec. */
   guide: string[];
+  /** A second way in beside signing in: the same service connected by pasting
+   *  something the sign-in would otherwise obtain. */
+  alternative?: { fields: DescribedField[]; guide: string[] };
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -88,6 +92,16 @@ function describedField(field: ConnectFormField): DescribedField {
   };
 }
 
+// Only Gmail pairs a sign-in with a pasted entry. Elsewhere a form spec under
+// the oauth method is not offered at all (Attio's is the fallback for a
+// deployment with no OAuth app), so the spec's presence alone says nothing.
+function pastedAlternative(type: ExternalServiceType): Pick<ServiceDescription, 'alternative'> {
+  if (type !== ExternalServiceType.GOOGLE_GMAIL) return {};
+  const spec = connectFormSpecForType(type);
+  if (spec === undefined) return {};
+  return { alternative: { fields: spec.fields.map(describedField), guide: spec.guide ?? [] } };
+}
+
 /** The description of a built-in service type, or undefined when the type can
  *  only be connected from inside an automation (nothing to list). */
 export function describeType(type: ExternalServiceType): ServiceDescription | undefined {
@@ -101,7 +115,7 @@ export function describeType(type: ExternalServiceType): ServiceDescription | un
     case 'app-only':
       return undefined;
     case 'oauth':
-      return { ...base, how: 'sign-in', fields: [], guide: [] };
+      return { ...base, how: 'sign-in', fields: [], guide: [], ...pastedAlternative(type) };
     case 'intrinsic':
       return { ...base, how: 'made-by-listen-fire', fields: [], guide: [] };
     case 'handshake':
@@ -125,19 +139,19 @@ const InstallManifest = z.object({
   credentials: z.array(z.unknown()).optional(),
 });
 
-function declarationIn(manifest: unknown, declaredCredential: string): {
+/** What an install's manifest declares, with its display name; a manifest or
+ *  declaration this platform cannot read is left out. */
+function readInstall(manifest: unknown): {
   displayName: string | null;
-  declaration: WireCredentialDeclarationShape | undefined;
+  declarations: WireCredentialDeclarationShape[];
 } {
   const parsed = InstallManifest.safeParse(manifest);
-  if (!parsed.success) return { displayName: null, declaration: undefined };
-  for (const declared of parsed.data.credentials ?? []) {
+  if (!parsed.success) return { displayName: null, declarations: [] };
+  const declarations = (parsed.data.credentials ?? []).flatMap((declared) => {
     const declaration = WireCredentialDeclaration.safeParse(declared);
-    if (declaration.success && declaration.data.name === declaredCredential) {
-      return { displayName: parsed.data.displayName ?? null, declaration: declaration.data };
-    }
-  }
-  return { displayName: parsed.data.displayName ?? null, declaration: undefined };
+    return declaration.success ? [declaration.data] : [];
+  });
+  return { displayName: parsed.data.displayName ?? null, declarations };
 }
 
 /** The description of one credential a module declares. With no install, or a
@@ -148,8 +162,9 @@ export function describeModuleCredential(
   declaredCredential: string,
   adapterType: string,
 ): ServiceDescription {
-  const { displayName, declaration } =
-    install === undefined ? { displayName: null, declaration: undefined } : declarationIn(install.manifest, declaredCredential);
+  const { displayName, declarations } =
+    install === undefined ? { displayName: null, declarations: [] } : readInstall(install.manifest);
+  const declaration = declarations.find((declared) => declared.name === declaredCredential);
   const system = moduleSystemName(adapterType, displayName);
   const base = {
     ref: { kind: 'module', adapterType, declaredCredential } as const,
@@ -158,21 +173,18 @@ export function describeModuleCredential(
     guide: [],
   };
   if (declaration === undefined) return { ...base, how: 'key', fields: [] };
+  const fields = fillableFields(declaration).map((field): DescribedField => ({
+    name: field.name,
+    label: field.label ?? field.name,
+    secret: field.secret ?? true,
+    optional: field.optional ?? false,
+    kind: 'text',
+  }));
   switch (declaration.kind) {
     case 'oauth2':
-      return { ...base, how: 'sign-in', fields: [] };
+      return { ...base, how: 'sign-in', fields };
     case 'static':
-      return {
-        ...base,
-        how: 'key',
-        fields: declaration.fields.map((field) => ({
-          name: field.name,
-          label: field.label ?? field.name,
-          secret: field.secret ?? true,
-          optional: field.optional ?? false,
-          kind: 'text',
-        })),
-      };
+      return { ...base, how: 'key', fields };
     default:
       return neverAsAny(declaration);
   }
@@ -186,18 +198,14 @@ export async function connectableServices(teamId: TeamId): Promise<ServiceDescri
     .filter((type) => type !== ExternalServiceType.REMOTE)
     .flatMap((type) => describeType(type) ?? []);
   const installs = await listRemoteAdapters({ teamId });
-  const modules = installs.flatMap((row) => {
-    const parsed = InstallManifest.safeParse(row.manifest);
-    if (!parsed.success) return [];
-    return (parsed.data.credentials ?? []).flatMap((declared) => {
-      const declaration = WireCredentialDeclaration.safeParse(declared);
-      if (!declaration.success) return [];
-      return [describeModuleCredential(
+  const modules = installs.flatMap((row) =>
+    readInstall(row.manifest).declarations.map((declaration) =>
+      describeModuleCredential(
         { adapterType: row.adapter_type, manifest: row.manifest },
-        declaration.data.name,
+        declaration.name,
         row.adapter_type,
-      )];
-    });
-  });
+      ),
+    ),
+  );
   return [...types, ...modules];
 }
