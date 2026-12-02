@@ -1627,11 +1627,18 @@ export async function movementCatalogSnapshotForTeam(
   // sources keeps the editor full-fidelity offline: imports resolve,
   // library exports complete, imported movements typecheck at call sites.
   // Only the files the program may import: a file on another version is
-  // never offered.
+  // never offered. A person is sent only the files they may read: this is
+  // text, and a release pin is checked on the server against the program's
+  // import closure, so withholding a library here costs its check nothing.
   const pin = options.languageVersion ?? LANGUAGE_VERSION;
+  const readable =
+    options.audience.for === 'run'
+      ? undefined
+      : await readableIds(options.audience.for, { thing: 'automation', teamIds: [teamId] });
   const files: Record<string, { source: string }> = {};
   for (const row of await listMovementRows(teamId as unknown as string)) {
     if (onOtherVersions(pin, row.languageVersion)) continue;
+    if (readable !== undefined && !readable.has(row.id)) continue;
     files[row.name] = { source: row.source };
   }
 
