@@ -19,9 +19,9 @@ import {
 } from '..';
 
 describe('the language versions this build carries', () => {
-  it('the current version is release 0.16.2, on key 0.16', () => {
-    expect(LANGUAGE_VERSION).toBe('0.16.2');
-    expect(currentVersion()).toMatchObject({ key: '0.16', release: '0.16.2' });
+  it('the current version is release 0.16.3, on key 0.16', () => {
+    expect(LANGUAGE_VERSION).toBe('0.16.3');
+    expect(currentVersion()).toMatchObject({ key: '0.16', release: '0.16.3' });
   });
 
   it('the current release pin belongs to the current entry, which checks and runs', () => {
