@@ -37,6 +37,11 @@ describe('StepPanel', () => {
     expect(html).toContain('<pre class="lf-diagram__source">lines = map(items, (i) =&gt; i.name)</pre>');
   });
 
+  it('names the system a value was read from after its name', () => {
+    const built = { ...write('Task_1', 'lines'), uses: [{ name: 'lines', source: 'lines = map(signals, (s) => s.title)', from: ['Evertrace Signals'] }] };
+    expect(markup('Task_1', [built])).toMatch(/<dt>lines, from Evertrace Signals<\/dt>/);
+  });
+
   it('says nothing of what a step was built from when it names nothing', () => {
     expect(markup('Task_1')).not.toContain('Built from');
   });

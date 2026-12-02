@@ -40,10 +40,21 @@ describe('describeStep', () => {
   it('lists what a step was built from, each name with its statement', () => {
     const uses = [{ name: 'lines', source: 'lines = map(items, (i) => "${i.name}")' }];
     const sheet = describeStep({ ...base, sets: [{ field: 'Body', value: 'lines', mode: 'replace' }], uses });
-    expect(sheet.builtFrom).toEqual(uses);
+    expect(sheet.builtFrom).toEqual([{ label: 'lines', source: uses[0]?.source }]);
     expect(sheet.rowsTitle).toBe('Sets');
     expect(describeStep(base).builtFrom).toBeUndefined();
     expect(describeStep({ ...base, uses: [] }).builtFrom).toBeUndefined();
+  });
+
+  it('names the systems a value was read from after its name', () => {
+    const source = 'lines = map(signals, (s) => s.title)';
+    const labels = (from?: string[]) =>
+      describeStep({ ...base, uses: [{ name: 'lines', source, ...(from === undefined ? {} : { from }) }] }).builtFrom?.map((use) => use.label);
+    expect(labels(['Evertrace Signals'])).toEqual(['lines, from Evertrace Signals']);
+    expect(labels(['Evertrace Signals', 'Attio People'])).toEqual(['lines, from Evertrace Signals and Attio People']);
+    expect(labels(['Evertrace Signals', 'Attio People', 'Gmail'])).toEqual(['lines, from Evertrace Signals, Attio People and Gmail']);
+    expect(labels([])).toEqual(['lines']);
+    expect(labels()).toEqual(['lines']);
   });
 
   it('lists what an extraction asks the AI for', () => {

@@ -24,9 +24,21 @@ export interface StepSheet {
   rows: StepRow[];
   /** The statement as written, for a step with no rows to show. */
   source?: string;
-  /** The values the step reads whose own statements are not drawn, each with
-   *  the statement that built it. */
-  builtFrom?: Array<{ name: string; source: string }>;
+  /** The values the step reads whose own statements are not drawn, each
+   *  named with the systems it was read from and the statement that built it. */
+  builtFrom?: Array<{ label: string; source: string }>;
+}
+
+type Use = NonNullable<StepFacts['uses']>[number];
+
+function builtFromRow(use: Use): { label: string; source: string } {
+  const from = use.from ?? [];
+  return { label: from.length === 0 ? use.name : `${use.name}, from ${spokenList(from)}`, source: use.source };
+}
+
+function spokenList(items: readonly string[]): string {
+  const last = items.at(-1);
+  return items.length < 2 || last === undefined ? items.join('') : `${items.slice(0, -1).join(', ')} and ${last}`;
 }
 
 export function badgeOf(kind: StepFacts['kind']): StepBadge {
@@ -57,7 +69,7 @@ export function describeStep(facts: StepFacts): StepSheet {
     ...(facts.result === undefined ? {} : { result: facts.result }),
     where: facts.file === undefined ? lines : `${lines} in ${facts.file}`,
     ...(facts.system === undefined ? {} : { system: facts.system }),
-    ...(facts.uses === undefined || facts.uses.length === 0 ? {} : { builtFrom: facts.uses }),
+    ...(facts.uses === undefined || facts.uses.length === 0 ? {} : { builtFrom: facts.uses.map(builtFromRow) }),
   };
   if (facts.sets !== undefined && facts.sets.length > 0) {
     return {

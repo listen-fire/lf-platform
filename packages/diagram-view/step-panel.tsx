@@ -84,8 +84,8 @@ function StepSheetView({ facts, onSelect }: { facts: StepFacts; onSelect(id: str
           <div className="lf-diagram__rows-title">Built from</div>
           <dl className="lf-diagram__kv">
             {sheet.builtFrom.map((use) => (
-              <div key={use.name} className="lf-diagram__kv-row">
-                <dt>{use.name}</dt>
+              <div key={use.label} className="lf-diagram__kv-row">
+                <dt>{use.label}</dt>
                 <dd>
                   <pre className="lf-diagram__source">{use.source}</pre>
                 </dd>
