@@ -34,7 +34,7 @@ describe("RecordedValueText", () => {
 describe("a long value's preview", () => {
   it("leaves a short value whole", () => {
     expect(previewOf('"Acme"')).toEqual({ preview: '"Acme"', cut: false });
-    expect(previewOf("[\n 1\n]")).toMatchObject({ cut: false });
+    expect(previewOf("[1,\n 2]")).toMatchObject({ cut: false });
   });
 
   it("keeps the first two lines of a tall value", () => {
