@@ -17,6 +17,12 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+## [0.16.5] - 2026-12-02
+
+Focus mode for the diagram. No migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
+
+- **Focus mode.** An expand button beside −, + and Fit lays the diagram over the whole browser window; the same button or Esc brings the normal layout back, keeping the selection and the reader's pan and zoom. The selected step's details float as a card in a corner of the diagram, along the bottom edge on a narrow screen. The editor, the public story link and the chat preview all have it; in a chat app that offers a fullscreen view, the preview asks for it.
+
 ## [0.16.4] - 2026-12-02
 
 The diagram draws what a process reader needs, and the editor's catalog respects read lists. No migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
@@ -2380,7 +2386,8 @@ Releases before v0.11 are kept one file per minor line, newest first:
 - [v0.2.x](docs/changelog/v0.2.md) (v0.2.0)
 - [v0.1.x](docs/changelog/v0.1.md) (v0.1.0 to v0.1.2)
 
-[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.4...HEAD
+[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.5...HEAD
+[0.16.5]: https://github.com/listen-fire/lf-platform/compare/v0.16.4...v0.16.5
 [0.16.4]: https://github.com/listen-fire/lf-platform/compare/v0.16.3...v0.16.4
 [0.16.3]: https://github.com/listen-fire/lf-platform/compare/v0.16.2...v0.16.3
 [0.16.2]: https://github.com/listen-fire/lf-platform/compare/v0.16.1...v0.16.2
