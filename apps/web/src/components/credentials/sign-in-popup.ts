@@ -50,6 +50,9 @@ export interface SignInPopup {
  */
 export function openSignInPopup(): SignInPopup {
   const popup = window.open('', '_blank');
+  // Cut while the blank window is still this origin's: the provider's page it
+  // goes on to must not be able to steer this tab.
+  if (popup !== null) popup.opener = null;
   let finish: ((value: SignInOutcome | null) => void) | undefined;
   let settled = false;
 

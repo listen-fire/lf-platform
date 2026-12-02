@@ -16,6 +16,7 @@ function browser(options: { blocked?: boolean } = {}) {
   }
   const popup = {
     closed: false,
+    opener: globalThis as unknown,
     location: { href: '' },
     close() {
       this.closed = true;
@@ -36,6 +37,8 @@ describe('the sign-in popup', () => {
     const { popup, post } = browser();
     const signIn = openSignInPopup();
     expect(popup.location.href).toBe('');
+    // The provider's page cannot reach back to this tab.
+    expect(popup.opener).toBeNull();
     const outcome = signIn.go('https://provider.test/authorize');
     expect(popup.location.href).toBe('https://provider.test/authorize');
     post({ claimToken: 'claim-1' });
