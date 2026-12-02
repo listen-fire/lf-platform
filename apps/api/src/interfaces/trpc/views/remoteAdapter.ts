@@ -18,14 +18,12 @@ import {
 } from '../../../services/translation_graph/adapters/remote/store';
 import { installRemoteAdapterFromManifest } from '../../../services/translation_graph/adapters/remote/install';
 import { GranteesInput } from '../../../services/access/stated_input';
-import { useForNewConnection } from './connection_creation';
+import { reportingRefusals, useForNewConnection } from './connection_creation';
 import { bindFlowToUser } from '../../../lib/oauthFlows';
-import { CredentialNameTakenError } from '../../../services/credentials/persist_credential';
 import {
   beginRemoteModuleSignIn,
   createStaticRemoteModuleCredential,
   listRemoteModuleCredentials,
-  RemoteModuleCredentialRefused,
 } from '../../../services/credentials/remote_module_connect';
 import { EXEMPT, USE_CONNECTION, connectionUnseen, decidesEach, usableAmong } from '../../access_route';
 import { getAutomationsQb } from '../../../lib/kysely';
@@ -73,17 +71,6 @@ export function toListEntry(row: RemoteAdapterRow) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
-}
-
-/** A refusal from the credential service, as the caller reads it. */
-async function reportingRefusals<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof RemoteModuleCredentialRefused) throw new TRPCError({ code: error.code, message: error.message });
-    if (error instanceof CredentialNameTakenError) throw new TRPCError({ code: 'CONFLICT', message: error.message });
-    throw error;
-  }
 }
 
 const ModuleCredentialTarget = z.object({

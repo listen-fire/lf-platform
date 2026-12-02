@@ -127,6 +127,38 @@ const CONNECTION_CREATIONS: [string, (use: Grantee[] | undefined) => Promise<unk
     (use) => caller(credentialsRouter(trpc.procedure)).addCredential({ name: 'Attio', type: ExternalServiceType.ATTIO, claimToken: 'claim', ...(use ? { use } : {}) }),
     'persist',
   ],
+  [
+    'views.credentials.create, a key',
+    (use) =>
+      caller(credentialsRouter(trpc.procedure)).create({
+        service: { kind: 'type', type: ExternalServiceType.AFFINITY },
+        name: 'affinity',
+        entry: { kind: 'fields', values: { apiKey: 'k' } },
+        ...(use ? { use } : {}),
+      }),
+    'persist',
+  ],
+  [
+    "views.credentials.create, a module's fields",
+    (use) =>
+      caller(credentialsRouter(trpc.procedure)).create({
+        service: { kind: 'module', adapterType: 'hubspot', declaredCredential: 'api_key' },
+        name: 'team_key',
+        entry: { kind: 'fields', values: {} },
+        ...(use ? { use } : {}),
+      }),
+    'staticCredential',
+  ],
+  [
+    "views.credentials.startSignIn, a module's",
+    (use) =>
+      caller(credentialsRouter(trpc.procedure)).startSignIn({
+        service: { kind: 'module', adapterType: 'hubspot', declaredCredential: 'oauth' },
+        name: 'alice_hubspot',
+        ...(use ? { use } : {}),
+      }),
+    'signIn',
+  ],
   ['views.connections.connectTelegramTeam', (use) => caller(connectionsRouter(trpc.procedure)).connectTelegramTeam(use ? { use } : undefined), 'ensureTelegram'],
   [
     'views.remoteAdapter.upsertFromManifest, with a secret',

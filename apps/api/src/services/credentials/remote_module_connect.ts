@@ -230,10 +230,14 @@ export interface RemoteModuleCredentialTarget {
   use: readonly Grantee[];
 }
 
-export async function createStaticRemoteModuleCredential(
-  input: RemoteModuleCredentialTarget & { fields: Record<string, string> },
-): Promise<{ credentialsId: string }> {
-  refuseInvalidName(input.name);
+/** The fields a `static` declaration's credential holds, as entered, checked
+ *  against the declaration: for a credential created, or one whose fields change. */
+export async function staticRemoteModuleFields(input: {
+  teamId: TeamId;
+  adapterType: string;
+  declaredCredential: string;
+  fields: Record<string, string>;
+}): Promise<Record<string, string>> {
   const install = await loadInstall(input);
   const declaration = declarationOf(install, input.declaredCredential);
   if (declaration.kind !== 'static') {
@@ -242,14 +246,22 @@ export async function createStaticRemoteModuleCredential(
       `"${declaration.name}" is connected by signing in at the provider, not by entering its fields.`,
     );
   }
+  return validatedFields(declaration, input.fields);
+}
+
+export async function createStaticRemoteModuleCredential(
+  input: RemoteModuleCredentialTarget & { fields: Record<string, string> },
+): Promise<{ credentialsId: string }> {
+  refuseInvalidName(input.name);
+  const fields = await staticRemoteModuleFields(input);
   return mintRemoteModuleCredential({
     teamId: input.teamId,
     userId: input.userId,
-    adapterType: install.row.adapter_type,
-    declaredCredential: declaration.name,
+    adapterType: input.adapterType,
+    declaredCredential: input.declaredCredential,
     name: input.name,
     use: input.use,
-    fields: validatedFields(declaration, input.fields),
+    fields,
   });
 }
 

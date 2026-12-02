@@ -1140,6 +1140,10 @@ const TRPC_CONNECTION_CALLS: Record<string, ConnectionCall<unknown>> = {
     ask: (c) => ({ id: c.connectionId, name: c.connectionName, type: 'ATTIO', credentials: { accessToken: 'rotated' } }),
     effect: 'write:external_service_credentials',
   },
+  'views.credentials.change': {
+    ask: (c) => ({ id: c.connectionId, entry: { kind: 'fields', values: { accessToken: 'rotated' } } }),
+    effect: 'write:external_service_credentials',
+  },
   'views.credentials.deleteCredential': { ask: (c) => ({ id: c.connectionId }), effect: 'deleteCredential' },
   'views.credentials.attioListObjects': { ask: (c) => ({ credentialsId: c.connectionId }) },
   'views.credentials.listEntryPoints': { ask: (c) => ({ ref: attioRef, credentialsId: c.connectionId }) },

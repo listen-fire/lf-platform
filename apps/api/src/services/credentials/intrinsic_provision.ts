@@ -13,6 +13,8 @@
 // landing route (connect.ts) calls `intrinsicProvisionerForType` on submit;
 // `addCredential` calls the same provisioner for its own intrinsic branch.
 
+import { z } from 'zod';
+
 import type { TeamId } from '../../generated/kysely/core/Team';
 import type { UserId } from '../../generated/kysely/core/User';
 
@@ -79,6 +81,22 @@ function platformOwnedProvisioner(input: {
       };
     },
   };
+}
+
+const PlatformOwnedCredentials = z.object({ apiKey: z.string(), apiKeyId: z.string().optional() });
+
+/**
+ * A Listen-Fire made credential pointed at another address, or back at this
+ * instance's own with none. Its minted key is kept: a new key is a delete and
+ * an add, so nothing holding the old one is cut off by an edit.
+ */
+export function rebasedIntrinsicCredentials(
+  prior: unknown,
+  baseUrl?: string,
+): { apiKey: string; apiKeyId?: string; baseUrl?: string } {
+  const { apiKey, apiKeyId } = PlatformOwnedCredentials.parse(prior);
+  const host = hostOnlyBaseUrl(baseUrl);
+  return { apiKey, ...(apiKeyId !== undefined ? { apiKeyId } : {}), ...(host ? { baseUrl: host } : {}) };
 }
 
 const nativeValuationsProvisioner = platformOwnedProvisioner({ scope: 'valuations' });

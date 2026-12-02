@@ -27,15 +27,39 @@ import {
 import { gmailConnectMethod } from '../../../adapters/gmail/connect_method';
 import { dropboxCredsParser } from '../../../adapters/dropbox/authClient';
 import { nativeValuationsCredsParser } from '../../../services/translation_graph/adapters/native_valuations';
-import { granolaCredsParser } from '../../../services/credentials/connect_form_spec';
+import {
+  connectFormSpecForType,
+  gmailFormSpec,
+  granolaCredsParser,
+  type ConnectFormSpec,
+} from '../../../services/credentials/connect_form_spec';
 import { evertraceCredsParser } from '@listen-fire/evertrace/api_client';
 import { dealroomCredsParser } from '@listen-fire/dealroom/api_client';
 import { mcpCredsParser } from '../../../services/translation_graph/adapters/mcp';
-import { persistCredential, updateStoredCredential } from '../../../services/credentials/persist_credential';
+import {
+  credentialIdentifier,
+  persistCredential,
+  updateStoredCredential,
+} from '../../../services/credentials/persist_credential';
 import { appIdForArrival } from '../../../services/credentials/app_id';
 import { deleteCredential, forgetCachedClients } from '../../../services/credentials/delete_credential';
-import { intrinsicProvisionerForType } from '../../../services/credentials/intrinsic_provision';
-import { connectMethodForType } from '../../../services/credentials/connect_link';
+import { intrinsicProvisionerForType, rebasedIntrinsicCredentials } from '../../../services/credentials/intrinsic_provision';
+import { connectMethodForType, isOAuthConnectableType, startConnectOAuth } from '../../../services/credentials/connect_link';
+import {
+  connectableServices,
+  describeConnectableType,
+  describeStoredCredential,
+  typeSystemName,
+  type ConnectHow,
+  type ServiceDescription,
+} from '../../../services/credentials/service_description';
+import {
+  beginRemoteModuleSignIn,
+  createStaticRemoteModuleCredential,
+  staticRemoteModuleFields,
+} from '../../../services/credentials/remote_module_connect';
+import { listRemoteAdapters } from '../../../services/translation_graph/adapters/remote/store';
+import { neverAsAny } from 'movement-engine/public/types';
 import { isTestHarnessTeam, injectFakeBaseUrl } from '../../../lib/recording';
 import { resolveAdapter } from '../../../services/translation_graph/adapters/resolve';
 import { hasAdapter } from '../../../services/translation_graph/adapters/registry';
@@ -50,7 +74,7 @@ import { ExternalServiceCredentialsId } from '../../../generated/kysely/automati
 import ExternalServiceType from '../../../generated/kysely/automations/ExternalServiceType';
 import { EXEMPT, USE_CONNECTION, connectionUnseen, decidesEach, usableAmong } from '../../access_route';
 import { GranteesInput } from '../../../services/access/stated_input';
-import { useForNewConnection } from './connection_creation';
+import { reportingRefusals, useForNewConnection } from './connection_creation';
 import {
   builtInDetail,
   builtInRows,
@@ -108,6 +132,139 @@ async function gmailCredentialToStore(credentials: unknown): Promise<unknown> {
   return credentials;
 }
 
+const TypeRefInput = z.object({ kind: z.literal('type'), type: z.nativeEnum(ExternalServiceType) });
+const ModuleRefInput = z.object({ kind: z.literal('module'), adapterType: z.string(), declaredCredential: z.string() });
+
+/** What the credential form sends: the fields typed, a finished sign-in to
+ *  claim, or, for a credential Listen-Fire makes, at most where it lives. */
+const EntryInput = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('fields'), values: z.record(z.string(), z.string()) }),
+  z.object({ kind: z.literal('claim'), claimToken: z.string() }),
+  z.object({ kind: z.literal('made-by-listen-fire'), baseUrl: z.string().url().optional() }),
+]);
+type Entry = z.infer<typeof EntryInput>;
+
+function badRequest(message: string): TRPCError {
+  return new TRPCError({ code: 'BAD_REQUEST', message });
+}
+
+function connectedBy(how: ConnectHow): string {
+  switch (how) {
+    case 'sign-in':
+      return 'is connected by signing in';
+    case 'key':
+      return 'is connected by entering its key';
+    case 'made-by-listen-fire':
+      return 'is made by Listen-Fire';
+    case 'built-in':
+      return 'is built in';
+    case 'shared-bot':
+      return 'is connected through the team bot';
+    default:
+      return neverAsAny(how);
+  }
+}
+
+/** Refuses an entry the service's description does not offer: what the form
+ *  showed is the only way in, whatever the request says. */
+function refuseEntryNotOffered(description: ServiceDescription, entry: Entry): void {
+  const refused = `${description.system} ${connectedBy(description.how)}`;
+  switch (entry.kind) {
+    case 'fields':
+      if (description.alternative !== undefined) return;
+      if (description.how !== 'key') throw badRequest(`${refused}, not by entering fields.`);
+      if (description.fields.length === 0) throw badRequest(`${description.system} has nothing to enter here.`);
+      return;
+    case 'claim':
+      if (description.how !== 'sign-in') throw badRequest(`${refused}, not by signing in.`);
+      return;
+    case 'made-by-listen-fire':
+      if (description.how !== 'made-by-listen-fire') throw badRequest(`${refused}, not made by Listen-Fire.`);
+      return;
+    default:
+      neverAsAny(entry);
+  }
+}
+
+// Gmail's two forms ask for different things (a mailbox address, a refresh
+// token), and a stored mailbox keeps the form of the way it was connected.
+function entryFormSpec(type: ExternalServiceType, description: ServiceDescription): ConnectFormSpec | undefined {
+  if (type === ExternalServiceType.GOOGLE_GMAIL) return gmailFormSpec(description.how === 'key' ? 'delegated' : 'oauth');
+  return connectFormSpecForType(type);
+}
+
+/** The typed values as the form's parser reads them; a refusal names each field by its label. */
+function parsedFields(spec: ConnectFormSpec, values: Record<string, string>): unknown {
+  try {
+    return spec.parse(values);
+  } catch (error) {
+    if (!(error instanceof z.ZodError)) throw error;
+    const labelOf = (path: readonly PropertyKey[]) =>
+      spec.fields.find((field) => field.name === path[0])?.label ?? path.map(String).join('.');
+    throw badRequest(error.issues.map((issue) => `${labelOf(issue.path)}: ${issue.message}`).join('; '));
+  }
+}
+
+/** What typed fields store, checked as the connect link's key form checks them. */
+async function enteredCredentials(
+  type: ExternalServiceType,
+  description: ServiceDescription,
+  values: Record<string, string>,
+): Promise<unknown> {
+  const spec = entryFormSpec(type, description);
+  if (spec === undefined) throw badRequest(`${description.system} has nothing to enter here.`);
+  const parsed = parsedFields(spec, values);
+  // Gmail's own check also reaches a test harness team's fake Google.
+  if (type === ExternalServiceType.GOOGLE_GMAIL) return gmailCredentialToStore(parsed);
+  if (spec.validate === undefined) return parsed;
+  const verdict = await spec.validate(parsed);
+  if (!verdict.ok) throw badRequest(verdict.message);
+  return verdict.credentials ?? parsed;
+}
+
+/** What a finished sign-in stores, claimed by the person who signed in. */
+async function claimedCredentials(type: ExternalServiceType, claimToken: string): Promise<unknown> {
+  const claimed = await claimPendingCredentials(claimToken, currentContext().user.id);
+  return type === ExternalServiceType.GOOGLE_GMAIL ? gmailCredentialToStore(claimed) : claimed;
+}
+
+/** What a built-in service stores for an entry it offers. A Listen-Fire made
+ *  credential is minted on create and only moved on change, so the caller says
+ *  which. */
+async function typeCredentials(input: {
+  type: ExternalServiceType;
+  description: ServiceDescription;
+  entry: Entry;
+  made(baseUrl: string | undefined): Promise<unknown>;
+}): Promise<unknown> {
+  const { type, description, entry } = input;
+  refuseEntryNotOffered(description, entry);
+  switch (entry.kind) {
+    case 'fields':
+      return enteredCredentials(type, description, entry.values);
+    case 'claim':
+      return claimedCredentials(type, entry.claimToken);
+    case 'made-by-listen-fire':
+      return input.made(entry.baseUrl);
+    default:
+      return neverAsAny(entry);
+  }
+}
+
+// A module's sign-in stores its credential itself when the provider sends the
+// member back, so there is never a sign-in to claim or anything to make.
+function moduleFieldsEntry(entry: Entry): Record<string, string> {
+  if (entry.kind !== 'fields') {
+    throw badRequest("A module's credential is entered as its fields; one it signs in to is created by its sign-in.");
+  }
+  return entry.values;
+}
+
+/** How a stored credential arrived, as its `app_id` records it where the payload cannot tell. */
+function arrivalOf(entry: Entry): 'signed-in' | 'entered' {
+  return entry.kind === 'claim' ? 'signed-in' : 'entered';
+}
+
 /**
  * The credential + connected-system surface (M-24): everything the live
  * automations UI needs from the retired `pipelineConfiguration` grab-bag —
@@ -156,6 +313,180 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
     builtInDetail: userProcedure
       .input(z.object({ channel: z.enum(['email', 'whatsapp']) }))
       .query(({ input }): Promise<BuiltInDetail> => builtInDetail(currentContext().user.teamId as TeamId, input.channel)),
+
+    /** Every service the credential form can connect, each with the description the form is built from. */
+    services: userProcedure.query(
+      (): Promise<ServiceDescription[]> => connectableServices(currentContext().user.teamId as TeamId),
+    ),
+
+    /**
+     * Start a sign-in at the service's provider, bound to the caller; the
+     * sign-in comes back as a claim for `create` or `change`. A module's
+     * sign-in stores its credential itself when it completes, so it is named,
+     * and its use list decided, now.
+     */
+    startSignIn: userProcedure
+      .input(
+        z.union([
+          z.object({ service: TypeRefInput }),
+          z.object({
+            service: ModuleRefInput,
+            name: z.string().trim(),
+            use: GranteesInput.optional(),
+            fields: z.record(z.string(), z.string()).optional(),
+          }),
+        ]),
+      )
+      .mutation(async ({ input }): Promise<{ url: string } | { unavailable: true }> => {
+        const ctx = currentContext();
+        if ('name' in input) {
+          // Decided now: the provider's callback that stores the credential has no caller.
+          const use = await useForNewConnection({ teamId: ctx.user.teamId, use: input.use });
+          const { url, state } = await reportingRefusals(() =>
+            beginRemoteModuleSignIn({
+              teamId: ctx.user.teamId as TeamId,
+              userId: ctx.user.id as UserId,
+              adapterType: input.service.adapterType,
+              declaredCredential: input.service.declaredCredential,
+              name: input.name,
+              use,
+              ...(input.fields !== undefined ? { fields: input.fields } : {}),
+            }),
+          );
+          bindFlowToUser(state, ctx.user.id);
+          return { url };
+        }
+        const { type } = input.service;
+        if (!isOAuthConnectableType(type)) throw badRequest(`${typeSystemName(type)} is not connected by signing in.`);
+        const url = await startConnectOAuth(type);
+        if (url === undefined) return { unavailable: true };
+        const state = extractStateFromUrl(url);
+        if (state === undefined) throw new Error(`The ${type} sign-in address carries no state to come back by.`);
+        bindFlowToUser(state, ctx.user.id);
+        return { url };
+      }),
+
+    /** Create a credential from what the form entered, signed into or asked Listen-Fire to make. */
+    create: userProcedure
+      .input(
+        z.object({
+          service: z.discriminatedUnion('kind', [TypeRefInput, ModuleRefInput]),
+          name: z.string().trim().min(1),
+          use: GranteesInput.optional(),
+          entry: EntryInput,
+        }),
+      )
+      .mutation(async ({ input }): Promise<{ id: string }> => {
+        const ctx = currentContext();
+        const teamId = ctx.user.teamId as TeamId;
+        const userId = ctx.user.id as UserId;
+        const use = await useForNewConnection({ teamId: ctx.user.teamId, use: input.use });
+        const { service, entry, name } = input;
+        switch (service.kind) {
+          case 'module': {
+            const fields = moduleFieldsEntry(entry);
+            const { credentialsId } = await reportingRefusals(() =>
+              createStaticRemoteModuleCredential({
+                teamId,
+                userId,
+                adapterType: service.adapterType,
+                declaredCredential: service.declaredCredential,
+                name,
+                use,
+                fields,
+              }),
+            );
+            return { id: credentialsId };
+          }
+          case 'type': {
+            const description = describeConnectableType(service.type);
+            if (description === undefined) throw badRequest(`${typeSystemName(service.type)} cannot be connected here.`);
+            const credentials = await typeCredentials({
+              type: service.type,
+              description,
+              entry,
+              made: async (baseUrl) => {
+                const provisioner = intrinsicProvisionerForType(service.type);
+                if (provisioner === undefined) throw new Error(`No intrinsic provisioner is registered for ${service.type}`);
+                return (await provisioner.provision({ teamId, userId, credentialName: name, baseUrl })).credentials;
+              },
+            });
+            const appId = appIdForArrival(service.type, arrivalOf(entry));
+            const id = await reportingRefusals(() =>
+              persistCredential({
+                teamId,
+                userId,
+                name,
+                type: service.type,
+                credentials,
+                use,
+                ...(appId !== undefined ? { appId } : {}),
+              }),
+            );
+            return { id };
+          }
+          default:
+            return neverAsAny(service);
+        }
+      }),
+
+    /**
+     * Change a credential in place: reconnect it, replace its key, or edit its
+     * fields. It keeps its id and its name, which is what programs connect with.
+     */
+    change: userProcedure
+      .input(z.object({ id: z.string(), entry: EntryInput }))
+      .mutation(async ({ input }): Promise<{ id: string }> => {
+        const ctx = currentContext();
+        const teamId = ctx.user.teamId as TeamId;
+        if (await connectionUnseen(input.id)) throw connectionNotFound(input.id);
+        const row = await getAutomationsQb(['external_service_credentials'])
+          .selectFrom('external_service_credentials')
+          .where('id', '=', input.id as ExternalServiceCredentialsId)
+          .where('team_id', '=', teamId)
+          .select(['type', 'name', 'credentials', 'app_id', 'declared_credential'])
+          .executeTakeFirst();
+        if (row === undefined) throw connectionNotFound(input.id);
+
+        const installs = (await listRemoteAdapters({ teamId })).map((install) => ({
+          adapterType: install.adapter_type,
+          manifest: install.manifest,
+        }));
+        const description = describeStoredCredential(
+          { type: row.type, appId: row.app_id, declaredCredential: row.declared_credential },
+          installs,
+        );
+        const { ref } = description;
+        const credentials =
+          ref.kind === 'module'
+            ? await reportingRefusals(() =>
+                staticRemoteModuleFields({
+                  teamId,
+                  adapterType: ref.adapterType,
+                  declaredCredential: ref.declaredCredential,
+                  fields: moduleFieldsEntry(input.entry),
+                }),
+              )
+            : await typeCredentials({
+                type: row.type,
+                description,
+                entry: input.entry,
+                made: async (baseUrl) =>
+                  rebasedIntrinsicCredentials(JSON.parse(await decryptToken(row.credentials, input.id)), baseUrl),
+              });
+
+        await updateStoredCredential({
+          teamId,
+          id: input.id,
+          name: row.name,
+          encrypted: await encryptToken(JSON.stringify(credentials), input.id),
+          identifier: credentialIdentifier(row.type, credentials),
+          setBy: ctx.user.id as UserId,
+          appId: appIdForArrival(row.type, arrivalOf(input.entry)),
+        });
+        forgetCachedClients(row.type, input.id);
+        return { id: input.id };
+      }),
 
     addCredential: userProcedure
       .input(
@@ -379,22 +710,13 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
         }
 
         const encrypted = await encryptToken(JSON.stringify(credentials), input.id);
-        let identifier: string | null = null;
-        if (input.type === ExternalServiceType.SLACK) {
-          const creds = credentials as { teamId?: string; enterpriseId?: string };
-          if (creds.teamId) {
-            identifier = `teamId:${creds.teamId}`;
-          } else if (creds.enterpriseId) {
-            identifier = `enterpriseId:${creds.enterpriseId}`;
-          }
-        }
 
         await updateStoredCredential({
           teamId: ctx.user.teamId as TeamId,
           id: input.id,
           name: input.name,
           encrypted,
-          identifier,
+          identifier: credentialIdentifier(input.type, credentials),
           setBy: ctx.user.id as UserId,
           appId: appIdForArrival(input.type, 'claimToken' in input ? 'signed-in' : 'entered'),
         });
@@ -616,6 +938,10 @@ decidesEach('credentials', {
   detail: USE_CONNECTION,
   // Names a channel, not a thing; the automations it lists are only those the caller may read.
   builtInDetail: { exempt: "a channel of the deployment itself, no connection or named automation" },
+  services: EXEMPT.deploymentConnects,
+  startSignIn: EXEMPT.newConnection,
+  create: EXEMPT.newConnection,
+  change: USE_CONNECTION,
   addCredential: EXEMPT.newConnection,
   updateCredential: USE_CONNECTION,
   deleteCredential: USE_CONNECTION,

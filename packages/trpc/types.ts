@@ -4310,6 +4310,216 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
             }, BuiltInDetail>;
+            services: _trpc_server.BuildProcedure<"query", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: typeof _trpc_server.unsetMarker;
+                _input_out: typeof _trpc_server.unsetMarker;
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, ServiceDescription[]>;
+            startSignIn: _trpc_server.BuildProcedure<"mutation", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    service: {
+                        kind: "type";
+                        type: ExternalServiceType;
+                    };
+                } | {
+                    service: {
+                        kind: "module";
+                        adapterType: string;
+                        declaredCredential: string;
+                    };
+                    name: string;
+                    use?: ({
+                        kind: "team";
+                    } | {
+                        kind: "user";
+                        userId: string;
+                    })[] | undefined;
+                    fields?: Record<string, string> | undefined;
+                };
+                _input_out: {
+                    service: {
+                        kind: "type";
+                        type: ExternalServiceType;
+                    };
+                } | {
+                    service: {
+                        kind: "module";
+                        adapterType: string;
+                        declaredCredential: string;
+                    };
+                    name: string;
+                    use?: ({
+                        kind: "team";
+                    } | {
+                        kind: "user";
+                        userId: string;
+                    })[] | undefined;
+                    fields?: Record<string, string> | undefined;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, {
+                url: string;
+            } | {
+                unavailable: true;
+            }>;
+            create: _trpc_server.BuildProcedure<"mutation", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    service: {
+                        kind: "type";
+                        type: ExternalServiceType;
+                    } | {
+                        kind: "module";
+                        adapterType: string;
+                        declaredCredential: string;
+                    };
+                    name: string;
+                    entry: {
+                        kind: "fields";
+                        values: Record<string, string>;
+                    } | {
+                        kind: "claim";
+                        claimToken: string;
+                    } | {
+                        kind: "made-by-listen-fire";
+                        baseUrl?: string | undefined;
+                    };
+                    use?: ({
+                        kind: "team";
+                    } | {
+                        kind: "user";
+                        userId: string;
+                    })[] | undefined;
+                };
+                _input_out: {
+                    service: {
+                        kind: "type";
+                        type: ExternalServiceType;
+                    } | {
+                        kind: "module";
+                        adapterType: string;
+                        declaredCredential: string;
+                    };
+                    name: string;
+                    entry: {
+                        kind: "fields";
+                        values: Record<string, string>;
+                    } | {
+                        kind: "claim";
+                        claimToken: string;
+                    } | {
+                        kind: "made-by-listen-fire";
+                        baseUrl?: string | undefined;
+                    };
+                    use?: ({
+                        kind: "team";
+                    } | {
+                        kind: "user";
+                        userId: string;
+                    })[] | undefined;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, {
+                id: string;
+            }>;
+            change: _trpc_server.BuildProcedure<"mutation", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    id: string;
+                    entry: {
+                        kind: "fields";
+                        values: Record<string, string>;
+                    } | {
+                        kind: "claim";
+                        claimToken: string;
+                    } | {
+                        kind: "made-by-listen-fire";
+                        baseUrl?: string | undefined;
+                    };
+                };
+                _input_out: {
+                    id: string;
+                    entry: {
+                        kind: "fields";
+                        values: Record<string, string>;
+                    } | {
+                        kind: "claim";
+                        claimToken: string;
+                    } | {
+                        kind: "made-by-listen-fire";
+                        baseUrl?: string | undefined;
+                    };
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, {
+                id: string;
+            }>;
             addCredential: _trpc_server.BuildProcedure<"mutation", {
                 _config: _trpc_server.RootConfig<{
                     ctx: {
@@ -4372,6 +4582,7 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                         accessToken: string;
                         refreshToken: string;
                         expiresAt: number;
+                        accountEmail?: string | undefined;
                     };
                 } | {
                     type: ExternalServiceType.GOOGLE_GMAIL;
@@ -4465,6 +4676,7 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                         accessToken: string;
                         refreshToken: string;
                         expiresAt: number;
+                        accountEmail?: string | undefined;
                     };
                 } | {
                     type: ExternalServiceType.GOOGLE_GMAIL;
@@ -4573,6 +4785,7 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                         accessToken: string;
                         refreshToken: string;
                         expiresAt: number;
+                        accountEmail?: string | undefined;
                     };
                 } | {
                     type: ExternalServiceType.GOOGLE_GMAIL;
@@ -4661,6 +4874,7 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                         accessToken: string;
                         refreshToken: string;
                         expiresAt: number;
+                        accountEmail?: string | undefined;
                     };
                 } | {
                     type: ExternalServiceType.GOOGLE_GMAIL;

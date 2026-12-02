@@ -70,7 +70,7 @@ function capitalised(word: string): string {
   return ACRONYMS.has(word) ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1);
 }
 
-function typeSystemName(type: ExternalServiceType): string {
+export function typeSystemName(type: ExternalServiceType): string {
   return TYPE_LABELS[type] ?? type.split('_').map((word) => capitalised(word.toLowerCase())).join(' ');
 }
 
@@ -289,13 +289,17 @@ function describeStoredAttio(appId: string | null): ServiceDescription | undefin
   }
 }
 
+/** The description of a built-in type a member can start a connection to, or
+ *  undefined. An installed module's secret is not one: it is made with its
+ *  install, and the module's own credentials are offered by declaration. */
+export function describeConnectableType(type: ExternalServiceType): ServiceDescription | undefined {
+  return type === ExternalServiceType.REMOTE ? undefined : describeType(type);
+}
+
 /** Every service a member can start a connection to: the connectable built-in
  *  types, then each credential the team's installed modules declare. */
 export async function connectableServices(teamId: TeamId): Promise<ServiceDescription[]> {
-  const types = Object.values(ExternalServiceType)
-    // An installed module's secret is made through its own entry below.
-    .filter((type) => type !== ExternalServiceType.REMOTE)
-    .flatMap((type) => describeType(type) ?? []);
+  const types = Object.values(ExternalServiceType).flatMap((type) => describeConnectableType(type) ?? []);
   const installs = await listRemoteAdapters({ teamId });
   const modules = installs.flatMap((row) =>
     readInstall(row.manifest).declarations.map((declaration) =>

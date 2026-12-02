@@ -10,6 +10,8 @@
 
 import { randomUUID } from 'node:crypto';
 
+import { z } from 'zod';
+
 import type { TeamId } from '../../generated/kysely/core/Team';
 import type { UserId } from '../../generated/kysely/core/User';
 
@@ -34,6 +36,19 @@ export class CredentialNameTakenError extends Error {
 
 function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: string }).code === '23505';
+}
+
+const SlackWorkspace = z.object({ teamId: z.string().optional(), enterpriseId: z.string().optional() });
+
+/** The `identifier` a stored credential is found by: a Slack credential's
+ *  workspace (or enterprise); null for every other type. */
+export function credentialIdentifier(type: ExternalServiceType, credentials: unknown): string | null {
+  if (type !== ExternalServiceType.SLACK) return null;
+  const workspace = SlackWorkspace.safeParse(credentials);
+  if (!workspace.success) return null;
+  if (workspace.data.teamId) return `teamId:${workspace.data.teamId}`;
+  if (workspace.data.enterpriseId) return `enterpriseId:${workspace.data.enterpriseId}`;
+  return null;
 }
 
 interface PersistCredentialInput {
@@ -100,15 +115,7 @@ export async function persistCredential(input: PersistCredentialInput): Promise<
   const id = randomUUID();
   const encrypted = await encryptToken(JSON.stringify(credentials), id);
 
-  let identifier: string | null = null;
-  if (input.type === ExternalServiceType.SLACK) {
-    const creds = credentials as { teamId?: string; enterpriseId?: string };
-    if (creds.teamId) {
-      identifier = `teamId:${creds.teamId}`;
-    } else if (creds.enterpriseId) {
-      identifier = `enterpriseId:${creds.enterpriseId}`;
-    }
-  }
+  const identifier = credentialIdentifier(input.type, credentials);
 
   // The row and who may use it commit together: a connection stored with no
   // statement would admit nobody.
