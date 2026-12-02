@@ -107,6 +107,7 @@ class SlackWebApiConnector implements SlackConnector {
     return storePendingCredentials({
       accessToken: data.access_token,
       teamId: data.team?.id,
+      teamName: data.team?.name,
       enterpriseId: data.enterprise?.id,
     }, userId);
   }
