@@ -2785,9 +2785,11 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 };
                 _input_in: {
                     slug: string;
+                    credentialId?: string | undefined;
                 };
                 _input_out: {
                     slug: string;
+                    credentialId?: string | undefined;
                 };
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;

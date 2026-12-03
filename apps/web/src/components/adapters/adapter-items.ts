@@ -64,3 +64,32 @@ export function mcpRemainingNote(count: number): string {
 export function credentialPrefill(detail: Pick<AdapterDetail, 'kind' | 'mcp'>): Record<string, string> | undefined {
   return detail.kind === 'mcp' && detail.mcp !== null ? { url: detail.mcp.address } : undefined;
 }
+
+export type AdapterDescription = NonNullable<RouterOutputs['views']['adapters']['describe']>;
+
+/** The live read beside the fixed detail. Null: not asked (the entry cannot be read). */
+export type DescriptionState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; value: AdapterDescription }
+  | null;
+
+/** The credential the live sections read through: the one picked if the reader may still use it, else the oldest. */
+export function pickedCredential(credentials: AdapterDetail['credentials'], pickedId: string | null): { id: string; name: string } | null {
+  if (credentials === null || credentials.length === 0) return null;
+  return credentials.find((credential) => credential.id === pickedId) ?? credentials[0] ?? null;
+}
+
+/**
+ * The connect line as the reader would write it with the picked credential.
+ * The server writes it with the oldest credential, so a different pick swaps
+ * that name for the picked one.
+ */
+export function connectLineFor(detail: Pick<AdapterDetail, 'use' | 'credentials'>, picked: { name: string } | null): string | null {
+  if (detail.use.kind !== 'connect') return null;
+  const { line, placeholder } = detail.use;
+  const oldest = detail.credentials?.[0];
+  if (placeholder || picked === null || oldest === undefined) return line;
+  const suffix = ` using ${oldest.name}`;
+  return line.endsWith(suffix) ? `${line.slice(0, line.length - suffix.length)} using ${picked.name}` : line;
+}

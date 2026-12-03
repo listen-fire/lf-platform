@@ -146,4 +146,71 @@ describe('adapters.describe', () => {
       else process.env.LISTEN_FIRE_PRODUCTS = was;
     }
   });
+
+  describe('a picked credential', () => {
+    let ownName: string;
+    let ownId: string;
+    let othersPrivateId: string;
+    let otherAdapterId: string;
+
+    beforeAll(async () => {
+      const addOwn = async (name: string) =>
+        persistCredential({
+          teamId,
+          userId: member.userId,
+          name,
+          type: ExternalServiceType.AFFINITY,
+          credentials: { apiKey: 'k' },
+          use: [{ kind: 'user', userId: member.userId }],
+        });
+      await addOwn('aff_member_first');
+      ownName = 'aff_member_pick';
+      await addOwn(ownName);
+      const mine = await as(member, (c) => c.get({ slug: 'affinity' }));
+      const own = mine?.credentials?.find((credential) => credential.name === ownName);
+      if (own === undefined) throw new Error('the member cannot use their own credential');
+      ownId = own.id;
+      // 'aff_admin_only' (made above, private to the admin) is not in the member's list.
+      const adminDetail = await as(admin, (c) => c.get({ slug: 'affinity' }));
+      const theirs = adminDetail?.credentials?.find((credential) => credential.name === 'aff_admin_only');
+      if (theirs === undefined) throw new Error('the admin cannot use their own credential');
+      othersPrivateId = theirs.id;
+      const mcpDetail = await as(member, (c) => c.get({ slug: `mcp:${issuesServerId}` }));
+      const linear = mcpDetail?.credentials?.find((credential) => credential.name === 'linear');
+      if (linear === undefined) throw new Error('the member cannot use the linear credential');
+      otherAdapterId = linear.id;
+    });
+
+    it('reads through a usable credential picked by id, not the oldest one', async () => {
+      const d = await as(member, (c) => c.describe({ slug: 'affinity', credentialId: ownId }));
+      expect(d).toMatchObject({ state: 'catalog', through: { id: ownId, name: ownName } });
+      const byDefault = await as(member, (c) => c.describe({ slug: 'affinity' }));
+      expect(byDefault).toMatchObject({ state: 'catalog', through: { name: 'aff_member_first' } });
+    });
+
+    it("refuses another member's private credential with no description", async () => {
+      expect(await as(member, (c) => c.describe({ slug: 'affinity', credentialId: othersPrivateId }))).toBeNull();
+    });
+
+    it("refuses a credential of another adapter with no description", async () => {
+      expect(await as(member, (c) => c.describe({ slug: 'affinity', credentialId: otherAdapterId }))).toBeNull();
+    });
+
+    it('refuses a nonexistent credential with no description', async () => {
+      expect(await as(member, (c) => c.describe({ slug: 'affinity', credentialId: randomUUID() }))).toBeNull();
+    });
+
+    it('gives all three refusals the identical answer', async () => {
+      const answers = await Promise.all(
+        [othersPrivateId, otherAdapterId, randomUUID()].map((credentialId) =>
+          as(member, (c) => c.describe({ slug: 'affinity', credentialId })).then(
+            (value) => ({ value }),
+            (error: unknown) => ({ error: String(error) }),
+          ),
+        ),
+      );
+      expect(answers[1]).toEqual(answers[0]);
+      expect(answers[2]).toEqual(answers[0]);
+    });
+  });
 });

@@ -19,7 +19,16 @@ import { Card, Code, CopyButton, Row, SkeletonPane } from '@/components/credenti
 import { MoreMenu } from '@/components/list-detail/more-menu';
 import { ManageModule } from '@/components/modules/manage-module';
 
-import { addedLine, credentialPrefill, mcpRemainingNote, type AdapterDetail } from './adapter-items';
+import {
+  addedLine,
+  connectLineFor,
+  credentialPrefill,
+  mcpRemainingNote,
+  pickedCredential,
+  type AdapterDetail,
+  type DescriptionState,
+} from './adapter-items';
+import { OfferSections } from './adapter-offer-sections';
 import { adapterIconType } from './adapter-list';
 import { RemoveMcpServerDialog } from './remove-mcp-server-dialog';
 
@@ -29,16 +38,61 @@ function lastReadDate(iso: string): string {
 
 const CHIP = 'rounded-md bg-gray-50 px-2 py-0.5 text-[12px] text-gray-700 hover:bg-gray-100';
 
+/** "What [credential] can see": a menu among several credentials, the one's name when there is only one. */
+function CredentialHeading({
+  credentials,
+  pickedId,
+  onPick,
+}: {
+  credentials: { id: string; name: string }[];
+  pickedId: string;
+  onPick?: (id: string) => void;
+}) {
+  const single = credentials.length === 1 ? credentials[0] : undefined;
+  return (
+    <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-0.5 text-[13px] text-gray-500">
+      <span>What</span>
+      {single !== undefined ? (
+        <span className="min-w-0 max-w-full truncate font-mono text-gray-800">{single.name}</span>
+      ) : (
+        <select
+          aria-label="Credential"
+          value={pickedId}
+          onChange={(event) => onPick?.(event.target.value)}
+          className="min-w-0 max-w-[min(100%,16rem)] truncate rounded-md border border-gray-200 bg-white py-0.5 pl-1.5 pr-1 font-mono text-[12px] text-gray-800"
+        >
+          {credentials.map((credential) => (
+            <option key={credential.id} value={credential.id}>
+              {credential.name}
+            </option>
+          ))}
+        </select>
+      )}
+      <span>can see</span>
+    </div>
+  );
+}
+
 export function AdapterDetailView({
   detail,
+  description,
+  pickedCredentialId = null,
+  onPickCredential,
   menu,
   onAddCredential,
 }: {
   detail: AdapterDetail;
+  description: DescriptionState;
+  pickedCredentialId?: string | null;
+  onPickCredential?: (id: string) => void;
   menu?: ReactNode;
   onAddCredential?: () => void;
 }) {
   const canAdd = detail.connectRef !== null && onAddCredential !== undefined;
+  const picked = pickedCredential(detail.credentials, pickedCredentialId);
+  const connectLine = connectLineFor(detail, picked);
+  const listenExample =
+    detail.use.kind === 'listen' && description?.status === 'ready' && description.value.state === 'catalog' ? description.value.listenExample : null;
   return (
     <PaneBody>
       <div className="mb-[18px] flex items-start gap-3.5">
@@ -60,10 +114,18 @@ export function AdapterDetailView({
         {menu !== undefined && <div className="shrink-0">{menu}</div>}
       </div>
 
-      {detail.use.kind === 'connect' && (
+      {connectLine !== null && (
         <Card>
-          <Row label="Use it in an automation" end={<CopyButton text={detail.use.line} />}>
-            <Code>{detail.use.line}</Code>
+          <Row label="Use it in an automation" end={<CopyButton text={connectLine} />}>
+            <Code>{connectLine}</Code>
+          </Row>
+        </Card>
+      )}
+
+      {listenExample !== null && (
+        <Card>
+          <Row label="Use it in an automation" end={<CopyButton text={listenExample} />}>
+            <Code>{listenExample}</Code>
           </Row>
         </Card>
       )}
@@ -91,6 +153,13 @@ export function AdapterDetailView({
             )}
           </Row>
         </Card>
+      )}
+
+      {description !== null && (
+        <>
+          {picked !== null && <CredentialHeading credentials={detail.credentials ?? []} pickedId={picked.id} onPick={onPickCredential} />}
+          <OfferSections detail={detail} description={description} />
+        </>
       )}
 
       {detail.usedBy.length > 0 && (
@@ -150,12 +219,25 @@ export function AdapterPane({ slug }: { slug: string }) {
   const { data: listed } = trpc.views.adapters.list.useQuery();
   const utils = trpc.useUtils();
   const [adding, setAdding] = useState(false);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const picked = pickedCredential(data?.credentials ?? null, pickedId);
+  // Each credential has its own description; the picked one is asked for by id.
+  const live = trpc.views.adapters.describe.useQuery(
+    { slug, ...(picked !== null ? { credentialId: picked.id } : {}) },
+    { enabled: data?.state === 'ready', retry: false, refetchOnWindowFocus: false },
+  );
 
   if (slug === '') return <PaneMessage text="Not found" />;
   if (error) return <PaneMessage text="Couldn't load this adapter" />;
   if (data === undefined) return <SkeletonPane />;
   if (data === null) return <PaneMessage text="Not found" />;
 
+  const description: DescriptionState = (() => {
+    if (data.state !== 'ready') return null;
+    if (live.isError || live.data === null) return { status: 'error' };
+    if (live.data === undefined) return { status: 'loading' };
+    return { status: 'ready', value: live.data };
+  })();
   const mayManage = listed?.mayManage === true;
   const menu = (() => {
     if (!mayManage) return undefined;
@@ -168,7 +250,14 @@ export function AdapterPane({ slug }: { slug: string }) {
 
   return (
     <>
-      <AdapterDetailView detail={data} menu={menu} onAddCredential={() => setAdding(true)} />
+      <AdapterDetailView
+        detail={data}
+        description={description}
+        pickedCredentialId={pickedId}
+        onPickCredential={setPickedId}
+        menu={menu}
+        onAddCredential={() => setAdding(true)}
+      />
       {data.connectRef !== null && (
         <CredentialForm
           open={adding}

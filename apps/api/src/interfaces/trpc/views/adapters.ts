@@ -319,23 +319,29 @@ const adaptersRouter = (procedure: typeof trpc.procedure) => {
     }),
 
     /**
-     * What one adapter offers, read live through the first credential the
-     * caller may use: null for an entry that is unknown, hidden, or whose
-     * manifest cannot be read.
+     * What one adapter offers, read live through a credential the caller may
+     * use: the one picked, else the oldest. Null for an entry that is unknown,
+     * hidden, or whose manifest cannot be read, and for a picked credential
+     * outside the caller's usable list (another member's, another adapter's,
+     * or none at all), all three the same answer.
      */
-    describe: userProcedure.input(z.object({ slug: z.string() })).query(async ({ input }): Promise<AdapterDescription | null> => {
-      const teamId = teamOfCall();
-      const listed = await listedOfSlug(teamId, input.slug);
-      if (listed === null || listed.manifest === undefined) return null;
-      const [first] = await usableCredentialsOf(listed, teamId);
-      return describeAdapter({
-        teamId,
-        audience: callerAudience(),
-        manifest: listed.manifest,
-        credentialName: first?.name ?? null,
-        as: listed.origin === 'mcp' ? 'tools' : 'catalog',
-      });
-    }),
+    describe: userProcedure
+      .input(z.object({ slug: z.string(), credentialId: z.string().optional() }))
+      .query(async ({ input }): Promise<AdapterDescription | null> => {
+        const teamId = teamOfCall();
+        const listed = await listedOfSlug(teamId, input.slug);
+        if (listed === null || listed.manifest === undefined) return null;
+        const usable = await usableCredentialsOf(listed, teamId);
+        const through = input.credentialId === undefined ? usable[0] : usable.find((credential) => credential.id === input.credentialId);
+        if (input.credentialId !== undefined && through === undefined) return null;
+        return describeAdapter({
+          teamId,
+          audience: callerAudience(),
+          manifest: listed.manifest,
+          credentialName: through?.name ?? null,
+          as: listed.origin === 'mcp' ? 'tools' : 'catalog',
+        });
+      }),
 
     /** Whether an address opens its MCP server with no sign-in, for the add form to say so. */
     probeMcpAddress: userProcedure

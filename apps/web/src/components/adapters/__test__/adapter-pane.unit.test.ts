@@ -7,7 +7,7 @@ import { ExternalServiceType } from '#trpc';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { AdapterDetail } from '../adapter-items';
-import { credentialPrefill } from '../adapter-items';
+import { connectLineFor, credentialPrefill, pickedCredential, type AdapterDescription, type DescriptionState } from '../adapter-items';
 import { AdapterDetailView } from '../adapter-pane';
 
 const SCHEDULE: AdapterDetail = {
@@ -50,9 +50,68 @@ const INVALID_SERVER: AdapterDetail = {
 
 const WITH_USED_BY: AdapterDetail = { ...AFFINITY, usedBy: [{ id: 'm1', name: 'deal_triage' }] };
 
-function render(detail: AdapterDetail, props: { menu?: ReactNode; onAddCredential?: () => void } = {}): string {
-  return renderToStaticMarkup(createElement(AdapterDetailView, { detail, ...props }));
+const NOT_ASKED: DescriptionState = null;
+
+function render(
+  detail: AdapterDetail,
+  props: { description?: DescriptionState; pickedCredentialId?: string | null; menu?: ReactNode; onAddCredential?: () => void } = {},
+): string {
+  return renderToStaticMarkup(createElement(AdapterDetailView, { detail, description: NOT_ASKED, ...props }));
 }
+
+const ready = (value: AdapterDescription): DescriptionState => ({ status: 'ready', value });
+
+const CATALOG: AdapterDescription = {
+  state: 'catalog',
+  through: { id: 'c1', name: 'affinity_main' },
+  listenExample: null,
+  events: [
+    {
+      name: 'Person created',
+      description: 'A person was added.',
+      fields: [{ name: 'Fired at', type: 'datetime', description: 'When it happened' }],
+    },
+  ],
+  records: [
+    {
+      name: 'Person',
+      description: 'Someone in your CRM',
+      read: true,
+      create: true,
+      update: false,
+      delete: false,
+      fields: [{ name: 'email', type: 'text', description: null }],
+      moreFields: 3,
+    },
+  ],
+};
+
+const SCHEDULE_CATALOG: AdapterDescription = {
+  state: 'catalog',
+  through: null,
+  records: [],
+  events: [{ name: 'Ticks', description: null, fields: null }],
+  listenExample: 'listen to cron-[t:Ticks WHERE t.Schedule == "…"]-> fire `My automation`',
+};
+
+const MCP: AdapterDetail = {
+  ...AFFINITY,
+  slug: 'mcp:s1',
+  name: 'mcp.example.com',
+  kind: 'mcp',
+  use: { kind: 'connect', line: 'connect `@lf/mcp` using linear', placeholder: false },
+  credentials: [{ id: 'm1', name: 'linear' }],
+  mcp: { serverId: 's1', credentialCount: 1, address: 'https://mcp.example.com/mcp' },
+};
+
+const TWO_CREDENTIALS: AdapterDetail = {
+  ...AFFINITY,
+  use: { kind: 'connect', line: 'affinity = connect `@lf/affinity` using affinity_main', placeholder: false },
+  credentials: [
+    { id: 'c1', name: 'affinity_main' },
+    { id: 'c2', name: 'affinity_sandbox' },
+  ],
+};
 
 describe('AdapterDetailView', () => {
   it('leaves out what Schedule has none of', () => {
@@ -100,13 +159,140 @@ describe('AdapterDetailView', () => {
 });
 
 describe('credentialPrefill', () => {
-  const MCP: AdapterDetail = { ...AFFINITY, kind: 'mcp', mcp: { serverId: 's1', credentialCount: 1, address: 'https://mcp.example.com/mcp' } };
-
   it('starts an MCP server credential at its stored address', () => {
     expect(credentialPrefill(MCP)).toEqual({ url: 'https://mcp.example.com/mcp' });
   });
 
   it('starts any other adapter empty', () => {
     expect(credentialPrefill(AFFINITY)).toBeUndefined();
+  });
+});
+
+describe('AdapterDetailView live sections', () => {
+  it('keeps the fixed sections when the live read failed', () => {
+    const html = render(AFFINITY, { description: ready({ state: 'failed' }) });
+    expect(html).toContain('Couldn&#x27;t read what Affinity offers just now.');
+    expect(html).toContain('Credentials');
+    expect(html).toContain('Use it in an automation');
+  });
+
+  it('says so while reading', () => {
+    expect(render(SCHEDULE, { description: { status: 'loading' } })).toContain('Reading what Schedule offers…');
+  });
+
+  it('says so when the read itself errored', () => {
+    expect(render(AFFINITY, { description: { status: 'error' } })).toContain('Couldn&#x27;t read what Affinity offers just now.');
+  });
+
+  it('asks for a credential instead of the two sections', () => {
+    const html = render({ ...AFFINITY, credentials: [] }, { description: ready({ state: 'needs-credential' }) });
+    expect(html).toContain('Add a credential to see what Affinity offers.');
+    expect(html).not.toContain('Listen for');
+    expect(html).not.toContain('Read and write');
+    expect(html).not.toContain('can see');
+  });
+
+  it("lists events and record types in the reader's words", () => {
+    const html = render(AFFINITY, { description: ready(CATALOG) });
+    expect(html).toContain('Listen for');
+    expect(html).toContain('Person created');
+    expect(html).toContain('Fired at');
+    expect(html).toContain('Read and write');
+    expect(html).toContain('Create');
+    expect(html).toContain('Read');
+    expect(html).not.toContain('Update');
+    expect(html).not.toContain('Delete');
+    expect(html).toContain('+3 more fields');
+    expect(html).not.toContain('createRecord');
+    expect(html).not.toContain('webhook');
+    expect(html).not.toMatch(/connection/i);
+  });
+
+  it('leaves out Listen for when there are no events', () => {
+    const html = render(AFFINITY, { description: ready({ ...CATALOG, state: 'catalog', events: [] }) });
+    expect(html).not.toContain('Listen for');
+    expect(html).toContain('Read and write');
+  });
+
+  it("shows Schedule's listen example with a copy button", () => {
+    const html = render(SCHEDULE, { description: ready(SCHEDULE_CATALOG) });
+    expect(html).toContain('listen to cron-[t:Ticks WHERE t.Schedule == &quot;…&quot;]-&gt; fire `My automation`');
+    expect(html).toContain('Use it in an automation');
+    expect(html).toContain('aria-label="Copy"');
+  });
+
+  it("leaves Schedule's example out when there is none, and while reading", () => {
+    expect(render(SCHEDULE, { description: ready({ ...SCHEDULE_CATALOG, listenExample: null }) })).not.toContain('Use it in an automation');
+    expect(render(SCHEDULE, { description: { status: 'loading' } })).not.toContain('Use it in an automation');
+  });
+
+  it("shows an MCP server's tools and not the catalog sections", () => {
+    const html = render(MCP, {
+      description: ready({ state: 'tools', through: { id: 'm1', name: 'linear' }, tools: [{ name: 'create_issue', description: 'Open an issue' }] }),
+    });
+    expect(html).toContain('Tools it offers');
+    expect(html).toContain('create_issue');
+    expect(html).toContain('Open an issue');
+    expect(html).not.toContain('Listen for');
+    expect(html).not.toContain('Read and write');
+  });
+
+  it('says an MCP server could not be reached', () => {
+    expect(render(MCP, { description: ready({ state: 'failed' }) })).toContain('Couldn&#x27;t reach this server just now.');
+  });
+
+  it('asks nothing of an adapter whose entry cannot be read', () => {
+    const html = render(INVALID_SERVER);
+    expect(html).not.toContain('offers');
+    expect(html).not.toContain('can see');
+  });
+});
+
+describe('the credential picker', () => {
+  it('heads the live sections with the credential and no menu when there is one', () => {
+    const html = render(AFFINITY, { description: ready(CATALOG) });
+    expect(html).toContain('What');
+    expect(html).toContain('affinity_main');
+    expect(html).toContain('can see');
+    expect(html).not.toContain('<select');
+  });
+
+  it('offers every credential the reader may use when there are several, the oldest picked', () => {
+    const html = render(TWO_CREDENTIALS, { description: ready(CATALOG) });
+    expect(html).toContain('<select');
+    expect(html).toContain('<option value="c1" selected="">affinity_main</option>');
+    expect(html).toContain('<option value="c2">affinity_sandbox</option>');
+    expect(html).toContain('can see');
+  });
+
+  it('shows the picked credential selected', () => {
+    const html = render(TWO_CREDENTIALS, { description: ready(CATALOG), pickedCredentialId: 'c2' });
+    expect(html).toContain('<option value="c2" selected="">affinity_sandbox</option>');
+    expect(html).toContain('<option value="c1">affinity_main</option>');
+  });
+
+  it('heads MCP tools the same way', () => {
+    const html = render(MCP, { description: { status: 'loading' } });
+    expect(html).toContain('linear');
+    expect(html).toContain('can see');
+  });
+
+  it('writes the connect line with the picked credential', () => {
+    const html = render(TWO_CREDENTIALS, { pickedCredentialId: 'c2' });
+    expect(html).toContain('connect `@lf/affinity` using affinity_sandbox');
+    expect(html).not.toContain('using affinity_main');
+  });
+
+  it('keeps the connect line for the oldest by default', () => {
+    expect(render(TWO_CREDENTIALS)).toContain('using affinity_main');
+  });
+
+  it('falls back to the oldest when the picked credential is no longer listed', () => {
+    expect(pickedCredential(TWO_CREDENTIALS.credentials, 'gone')).toEqual({ id: 'c1', name: 'affinity_main' });
+    expect(connectLineFor(TWO_CREDENTIALS, pickedCredential(TWO_CREDENTIALS.credentials, 'gone'))).toContain('using affinity_main');
+  });
+
+  it('leaves a placeholder line as it is', () => {
+    expect(connectLineFor(AFFINITY, null)).toBe('connect `@lf/affinity` using <credential>');
   });
 });
