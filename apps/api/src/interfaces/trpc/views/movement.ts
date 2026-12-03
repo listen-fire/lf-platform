@@ -115,6 +115,7 @@ import {
   diagramForMovement,
   type DiagramResult,
 } from '../../../services/translation_graph/movement/diagram';
+import { grepAutomations } from '../../../services/translation_graph/movement/grep';
 import { getMovementRow, listMovementRows } from '../../../services/translation_graph/movement/store';
 import { reportedFailureReason } from '../../../services/translation_graph/runs/trigger_run';
 import { UserService } from '../../../services/user';
@@ -424,6 +425,17 @@ function editorRequestOf(input: z.infer<typeof editorPositionInput>) {
   };
 }
 
+/** One line of an automation's code that matched the search. */
+export interface CodeSearchMatch {
+  id: string;
+  name: string;
+  line: number;
+  text: string;
+}
+
+// A minified or generated line must not become a screenful of result.
+const CODE_SEARCH_LINE_CHARS = 200;
+
 const movementRouter = (procedure: typeof trpc.procedure) => {
   const userProcedure = sharedUserProcedure(procedure);
 
@@ -730,6 +742,25 @@ const movementRouter = (procedure: typeof trpc.procedure) => {
       );
     }),
 
+    /** The lines of the caller's readable automations that hold a snippet, for the in-app search. */
+    grep: userProcedure
+      .input(z.object({ search: z.string().min(1).max(200), limit: z.number().int().min(1).max(20).default(8) }))
+      .query(async ({ input }): Promise<CodeSearchMatch[]> => {
+        const result = await grepAutomations({
+          pattern: input.search,
+          caseSensitive: false,
+          teamIds: [currentContext().user.teamId],
+          limit: input.limit,
+        });
+        if ('error' in result) throw new TRPCError({ code: 'BAD_REQUEST', message: result.error });
+        return result.matches.map((match) => ({
+          id: match.id,
+          name: match.name,
+          line: match.line,
+          text: match.text.trim().slice(0, CODE_SEARCH_LINE_CHARS),
+        }));
+      }),
+
     delete: userProcedure
       .input(z.object({ id: z.string().uuid() }))
       .mutation(async ({ input }): Promise<{ deleted: boolean }> => {
@@ -868,6 +899,7 @@ decidesEach('movement', {
   get: READS,
   diagram: READS,
   list: READS,
+  grep: READS,
   delete: WRITES,
   runs: READS,
   events: READS,

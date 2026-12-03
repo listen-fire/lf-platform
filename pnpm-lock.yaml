@@ -7,23 +7,23 @@ settings:
 catalogs:
   default:
     '@listen-fire/engine':
-      specifier: 0.16.2
-      version: 0.16.2
+      specifier: 0.16.3
+      version: 0.16.3
     '@listen-fire/engine-contracts':
-      specifier: 0.16.2
-      version: 0.16.2
+      specifier: 0.16.3
+      version: 0.16.3
     '@listen-fire/movement-lang':
-      specifier: 0.16.2
-      version: 0.16.2
+      specifier: 0.16.3
+      version: 0.16.3
     engine-contracts:
-      specifier: npm:@listen-fire/engine-contracts@0.16.2
-      version: 0.16.2
+      specifier: npm:@listen-fire/engine-contracts@0.16.3
+      version: 0.16.3
     movement-engine:
-      specifier: npm:@listen-fire/engine@0.16.2
-      version: 0.16.2
+      specifier: npm:@listen-fire/engine@0.16.3
+      version: 0.16.3
     movement-lang:
-      specifier: npm:@listen-fire/movement-lang@0.16.2
-      version: 0.16.2
+      specifier: npm:@listen-fire/movement-lang@0.16.3
+      version: 0.16.3
 
 overrides:
   '@pinecone-database/pinecone>@sinclair/typebox': 0.32.30
@@ -189,58 +189,58 @@ importers:
         version: link:../../modules/team
       '@listen-fire/affinity':
         specifier: 0.14.2
-        version: 0.14.2(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.14.2(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/airtable':
         specifier: 0.14.0
-        version: 0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/anthropic':
         specifier: 0.12.7
-        version: 0.12.7(@listen-fire/engine@0.16.2)
+        version: 0.12.7(@listen-fire/engine@0.16.3)
       '@listen-fire/ask':
         specifier: workspace:*
         version: link:../../modules/ask
       '@listen-fire/attio':
         specifier: 0.14.0
-        version: 0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/bpmn':
         specifier: 0.16.4
-        version: 0.16.4(@listen-fire/movement-lang@0.16.2)
+        version: 0.16.4(@listen-fire/movement-lang@0.16.3)
       '@listen-fire/dealroom':
         specifier: 0.13.2
-        version: 0.13.2(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.13.2(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/dropbox':
         specifier: 0.12.8
-        version: 0.12.8(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.12.8(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/email':
         specifier: 0.14.0
-        version: 0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/engine':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/engine-contracts':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/evertrace':
         specifier: 0.14.0
-        version: 0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/gmail':
         specifier: 0.13.3
-        version: 0.13.3(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.13.3(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/google-drive':
         specifier: 0.12.10
-        version: 0.12.10(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.12.10(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/google-sheets':
         specifier: 0.13.0
-        version: 0.13.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.13.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/granola':
         specifier: 0.14.0
-        version: 0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/handbook':
         specifier: 0.16.2
-        version: 0.16.2(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)
+        version: 0.16.2(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)
       '@listen-fire/judge-llm':
         specifier: 0.12.9
-        version: 0.12.9(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.12.9(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/kg':
         specifier: workspace:*
         version: link:../../modules/kg
@@ -252,37 +252,37 @@ importers:
         version: link:../../packages/language-versions
       '@listen-fire/mcp':
         specifier: 0.12.14
-        version: 0.12.14(@cfworker/json-schema@4.1.1)(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)(zod@4.6.7)
+        version: 0.12.14(@cfworker/json-schema@4.1.1)(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)(zod@4.6.7)
       '@listen-fire/movement-lang':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/native-valuations':
         specifier: workspace:*
         version: link:../../modules/native-valuations
       '@listen-fire/pdf':
         specifier: 0.12.8
-        version: 0.12.8(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.12.8(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/postgres-limiter':
         specifier: 0.12.7
-        version: 0.12.7(@listen-fire/engine@0.16.2)
+        version: 0.12.7(@listen-fire/engine@0.16.3)
       '@listen-fire/slack':
         specifier: 0.14.0
-        version: 0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/system':
         specifier: workspace:*
         version: link:../../modules/system
       '@listen-fire/telegram':
         specifier: 0.14.0
-        version: 0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/wake-cloud-tasks':
         specifier: 0.12.7
-        version: 0.12.7(@listen-fire/engine-contracts@0.16.2)
+        version: 0.12.7(@listen-fire/engine-contracts@0.16.3)
       '@listen-fire/web':
         specifier: 0.13.0
-        version: 0.13.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.13.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/whatsapp':
         specifier: 0.14.0
-        version: 0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.1
         version: 1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)
@@ -438,7 +438,7 @@ importers:
         version: link:../../packages/embedding-providers
       engine-contracts:
         specifier: 'catalog:'
-        version: '@listen-fire/engine-contracts@0.16.2'
+        version: '@listen-fire/engine-contracts@0.16.3'
       exceljs:
         specifier: ^4.4.0
         version: 4.4.0
@@ -525,19 +525,19 @@ importers:
         version: 4.0.3
       model-providers:
         specifier: npm:@listen-fire/model-providers@0.12.6
-        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
+        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.3)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
       module-kit:
         specifier: npm:@listen-fire/module-kit@0.15.0
-        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)'
+        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)'
       module-runtime:
         specifier: npm:@listen-fire/module-runtime@0.12.8
-        version: '@listen-fire/module-runtime@0.12.8(@listen-fire/engine-contracts@0.16.2)'
+        version: '@listen-fire/module-runtime@0.12.8(@listen-fire/engine-contracts@0.16.3)'
       movement-engine:
         specifier: 'catalog:'
-        version: '@listen-fire/engine@0.16.2'
+        version: '@listen-fire/engine@0.16.3'
       movement-lang:
         specifier: 'catalog:'
-        version: '@listen-fire/movement-lang@0.16.2'
+        version: '@listen-fire/movement-lang@0.16.3'
       mustache:
         specifier: 4.2.0
         version: 4.2.0
@@ -649,10 +649,10 @@ importers:
     optionalDependencies:
       files-s3:
         specifier: npm:@listen-fire/files-s3@0.12.8
-        version: '@listen-fire/files-s3@0.12.8(@listen-fire/engine-contracts@0.16.2)'
+        version: '@listen-fire/files-s3@0.12.8(@listen-fire/engine-contracts@0.16.3)'
       ocr-google:
         specifier: npm:@listen-fire/ocr-google@0.12.6
-        version: '@listen-fire/ocr-google@0.12.6(@listen-fire/engine@0.16.2)(encoding@0.1.13)'
+        version: '@listen-fire/ocr-google@0.12.6(@listen-fire/engine@0.16.3)(encoding@0.1.13)'
     devDependencies:
       '@babel/core':
         specifier: 7.24.5
@@ -671,7 +671,7 @@ importers:
         version: 9.2.0
       '@listen-fire/fake-channels':
         specifier: 0.13.2
-        version: 0.13.2(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)
+        version: 0.13.2(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)
       '@swc-node/register':
         specifier: 1.9.1
         version: 1.9.1(@swc/core@1.3.101(@swc/helpers@0.5.15))(@swc/types@0.1.12)(typescript@5.5.4)
@@ -747,12 +747,15 @@ importers:
       '@codemirror/lint':
         specifier: ^6.9.7
         version: 6.9.7
+      '@codemirror/search':
+        specifier: ^6.7.0
+        version: 6.7.0
       '@codemirror/state':
-        specifier: ^6.6.0
-        version: 6.6.0
+        specifier: ^6.7.0
+        version: 6.7.0
       '@codemirror/view':
-        specifier: ^6.43.1
-        version: 6.43.1
+        specifier: ^6.43.2
+        version: 6.43.2
       '@dagrejs/dagre':
         specifier: 1.1.5
         version: 1.1.5
@@ -770,7 +773,7 @@ importers:
         version: 0.12.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@replit/codemirror-vim':
         specifier: ^6.3.0
-        version: 6.3.0(@codemirror/commands@6.10.3)(@codemirror/language@6.12.3)(@codemirror/search@6.7.0)(@codemirror/state@6.6.0)(@codemirror/view@6.43.1)
+        version: 6.3.0(@codemirror/commands@6.10.3)(@codemirror/language@6.12.3)(@codemirror/search@6.7.0)(@codemirror/state@6.7.0)(@codemirror/view@6.43.2)
       '@sentry/nextjs':
         specifier: 8.55.0
         version: 8.55.0(@opentelemetry/context-async-hooks@1.30.1(@opentelemetry/api@1.9.0))(@opentelemetry/core@1.30.1(@opentelemetry/api@1.9.0))(@opentelemetry/instrumentation@0.57.2(@opentelemetry/api@1.9.0))(@opentelemetry/sdk-trace-base@1.30.1(@opentelemetry/api@1.9.0))(encoding@0.1.13)(next@15.5.28(@babel/core@7.24.5)(@opentelemetry/api@1.9.0)(@types/node@20.12.12)(babel-plugin-macros@3.1.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(sass@1.77.1))(react@18.3.1)(webpack@5.94.0(@swc/core@1.3.101(@swc/helpers@0.5.15)))
@@ -824,7 +827,7 @@ importers:
         version: 0.574.0(react@18.3.1)
       movement-lang:
         specifier: 'catalog:'
-        version: '@listen-fire/movement-lang@0.16.2'
+        version: '@listen-fire/movement-lang@0.16.3'
       next:
         specifier: 15.5.28
         version: 15.5.28(@babel/core@7.24.5)(@opentelemetry/api@1.9.0)(@types/node@20.12.12)(babel-plugin-macros@3.1.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(sass@1.77.1)
@@ -912,16 +915,16 @@ importers:
     dependencies:
       '@listen-fire/engine':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/engine-contracts':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/module-kit':
         specifier: 0.15.0
-        version: 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/movement-lang':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -934,13 +937,13 @@ importers:
         version: 20.16.5
       engine-contracts:
         specifier: 'catalog:'
-        version: '@listen-fire/engine-contracts@0.16.2'
+        version: '@listen-fire/engine-contracts@0.16.3'
       module-kit:
         specifier: npm:@listen-fire/module-kit@0.15.0
-        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)'
+        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)'
       movement-engine:
         specifier: 'catalog:'
-        version: '@listen-fire/engine@0.16.2'
+        version: '@listen-fire/engine@0.16.3'
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -949,16 +952,16 @@ importers:
     dependencies:
       '@listen-fire/engine':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/engine-contracts':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/module-kit':
         specifier: 0.15.0
-        version: 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/movement-lang':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -971,16 +974,16 @@ importers:
         version: 20.16.5
       engine-contracts:
         specifier: 'catalog:'
-        version: '@listen-fire/engine-contracts@0.16.2'
+        version: '@listen-fire/engine-contracts@0.16.3'
       module-kit:
         specifier: npm:@listen-fire/module-kit@0.15.0
-        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)'
+        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)'
       movement-engine:
         specifier: 'catalog:'
-        version: '@listen-fire/engine@0.16.2'
+        version: '@listen-fire/engine@0.16.3'
       movement-lang:
         specifier: 'catalog:'
-        version: '@listen-fire/movement-lang@0.16.2'
+        version: '@listen-fire/movement-lang@0.16.3'
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -989,16 +992,16 @@ importers:
     dependencies:
       '@listen-fire/engine':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/engine-contracts':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/module-kit':
         specifier: 0.15.0
-        version: 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/movement-lang':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1011,16 +1014,16 @@ importers:
         version: 20.16.5
       engine-contracts:
         specifier: 'catalog:'
-        version: '@listen-fire/engine-contracts@0.16.2'
+        version: '@listen-fire/engine-contracts@0.16.3'
       module-kit:
         specifier: npm:@listen-fire/module-kit@0.15.0
-        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)'
+        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)'
       movement-engine:
         specifier: 'catalog:'
-        version: '@listen-fire/engine@0.16.2'
+        version: '@listen-fire/engine@0.16.3'
       movement-lang:
         specifier: 'catalog:'
-        version: '@listen-fire/movement-lang@0.16.2'
+        version: '@listen-fire/movement-lang@0.16.3'
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -1029,16 +1032,16 @@ importers:
     dependencies:
       '@listen-fire/engine':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/engine-contracts':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/module-kit':
         specifier: 0.15.0
-        version: 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/movement-lang':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
     devDependencies:
       '@types/jest':
         specifier: 29.5.14
@@ -1048,10 +1051,10 @@ importers:
         version: 20.16.5
       module-kit:
         specifier: npm:@listen-fire/module-kit@0.15.0
-        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)'
+        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)'
       movement-engine:
         specifier: 'catalog:'
-        version: '@listen-fire/engine@0.16.2'
+        version: '@listen-fire/engine@0.16.3'
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -1060,16 +1063,16 @@ importers:
     dependencies:
       '@listen-fire/engine':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/engine-contracts':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/module-kit':
         specifier: 0.15.0
-        version: 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/movement-lang':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
     devDependencies:
       '@types/jest':
         specifier: 29.5.14
@@ -1079,10 +1082,10 @@ importers:
         version: 20.16.5
       module-kit:
         specifier: npm:@listen-fire/module-kit@0.15.0
-        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)'
+        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)'
       movement-engine:
         specifier: 'catalog:'
-        version: '@listen-fire/engine@0.16.2'
+        version: '@listen-fire/engine@0.16.3'
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -1091,7 +1094,7 @@ importers:
     dependencies:
       '@listen-fire/bpmn':
         specifier: 0.16.4
-        version: 0.16.4(@listen-fire/movement-lang@0.16.2)
+        version: 0.16.4(@listen-fire/movement-lang@0.16.3)
       bpmn-js:
         specifier: 17.11.1
         version: 17.11.1
@@ -1128,10 +1131,10 @@ importers:
     dependencies:
       '@listen-fire/engine':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/model-providers':
         specifier: 0.12.6
-        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))
+        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.3)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1147,10 +1150,10 @@ importers:
         version: 20.16.5
       model-providers:
         specifier: npm:@listen-fire/model-providers@0.12.6
-        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
+        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.3)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
       movement-engine:
         specifier: 'catalog:'
-        version: '@listen-fire/engine@0.16.2'
+        version: '@listen-fire/engine@0.16.3'
       openai:
         specifier: 5.22.0
         version: 5.22.0(ws@8.23.1)(zod@4.6.7)
@@ -1162,10 +1165,10 @@ importers:
     dependencies:
       '@listen-fire/engine':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/model-providers':
         specifier: 0.12.6
-        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))
+        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.3)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1181,10 +1184,10 @@ importers:
         version: 20.16.5
       model-providers:
         specifier: npm:@listen-fire/model-providers@0.12.6
-        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
+        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.3)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
       movement-engine:
         specifier: 'catalog:'
-        version: '@listen-fire/engine@0.16.2'
+        version: '@listen-fire/engine@0.16.3'
       openai:
         specifier: 5.22.0
         version: 5.22.0(ws@8.23.1)(zod@4.6.7)
@@ -1302,10 +1305,10 @@ importers:
     dependencies:
       '@listen-fire/engine':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/engine-contracts':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/kg':
         specifier: workspace:*
         version: link:../../modules/kg
@@ -1314,10 +1317,10 @@ importers:
         version: link:../lang-0.15
       '@listen-fire/movement-lang':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/slack':
         specifier: 0.14.0
-        version: 0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@listen-fire/system':
         specifier: workspace:*
         version: link:../../modules/system
@@ -1326,17 +1329,17 @@ importers:
         version: link:../legacy-lang
       module-kit:
         specifier: npm:@listen-fire/module-kit@0.15.0
-        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)'
+        version: '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)'
       movement-engine:
         specifier: 'catalog:'
-        version: '@listen-fire/engine@0.16.2'
+        version: '@listen-fire/engine@0.16.3'
       movement-lang:
         specifier: 'catalog:'
-        version: '@listen-fire/movement-lang@0.16.2'
+        version: '@listen-fire/movement-lang@0.16.3'
     devDependencies:
       '@listen-fire/affinity':
         specifier: 0.14.2
-        version: 0.14.2(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+        version: 0.14.2(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       '@types/jest':
         specifier: 29.5.14
         version: 29.5.14
@@ -1357,7 +1360,7 @@ importers:
     dependencies:
       movement-lang:
         specifier: 'catalog:'
-        version: '@listen-fire/movement-lang@0.16.2'
+        version: '@listen-fire/movement-lang@0.16.3'
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -1394,10 +1397,10 @@ importers:
     dependencies:
       '@listen-fire/engine':
         specifier: 'catalog:'
-        version: 0.16.2
+        version: 0.16.3
       '@listen-fire/model-providers':
         specifier: 0.12.6
-        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))
+        version: 0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.3)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -1413,10 +1416,10 @@ importers:
         version: 20.16.5
       model-providers:
         specifier: npm:@listen-fire/model-providers@0.12.6
-        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
+        version: '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.3)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))'
       movement-engine:
         specifier: 'catalog:'
-        version: '@listen-fire/engine@0.16.2'
+        version: '@listen-fire/engine@0.16.3'
       openai:
         specifier: 5.22.0
         version: 5.22.0(ws@8.23.1)(zod@4.6.7)
@@ -1431,7 +1434,7 @@ importers:
         version: link:../../modules/ask
       '@listen-fire/bpmn':
         specifier: 0.16.4
-        version: 0.16.4(@listen-fire/movement-lang@0.16.2)
+        version: 0.16.4(@listen-fire/movement-lang@0.16.3)
       '@prisma/client':
         specifier: 5.22.0
         version: 5.22.0(prisma@5.22.0)
@@ -1440,7 +1443,7 @@ importers:
         version: link:../diagram-view
       engine-contracts:
         specifier: 'catalog:'
-        version: '@listen-fire/engine-contracts@0.16.2'
+        version: '@listen-fire/engine-contracts@0.16.3'
       kysely:
         specifier: 0.28.18
         version: 0.28.18
@@ -1449,10 +1452,10 @@ importers:
         version: link:../legacy-lang
       movement-engine:
         specifier: 'catalog:'
-        version: '@listen-fire/engine@0.16.2'
+        version: '@listen-fire/engine@0.16.3'
       movement-lang:
         specifier: 'catalog:'
-        version: '@listen-fire/movement-lang@0.16.2'
+        version: '@listen-fire/movement-lang@0.16.3'
       typescript:
         specifier: 5.5.4
         version: 5.5.4
@@ -2322,14 +2325,8 @@ packages:
   '@codemirror/search@6.7.0':
     resolution: {integrity: sha512-ZvGm99wc/s2cITtMT15LFdn8aH/aS+V+DqyGq/N5ZlV5vWtH+nILvC2nw0zX7ByNoHHDZ2IxxdW38O0tc5nVHg==}
 
-  '@codemirror/state@6.6.0':
-    resolution: {integrity: sha512-4nbvra5R5EtiCzr9BTHiTLc+MLXK2QGiAVYMyi8PkQd3SR+6ixar/Q/01Fa21TBIDOZXgeWV4WppsQolSreAPQ==}
-
   '@codemirror/state@6.7.0':
     resolution: {integrity: sha512-Zbl9NyscLMZkfXPQnNAIIAFftidrA1UbcJEIMp24C0Bukc2I5T8wJS0wsXYsnDOqCFJUeJ1BITGNs5CqPDSmSg==}
-
-  '@codemirror/view@6.43.1':
-    resolution: {integrity: sha512-+BIjw/AG3tDQ4pJgTLPYdAW25eDE66YsvM4LKyVPgGzVgZ4a9Wj1SRX8kPVKgBDdPt8oHtZ15F0qx7p0oOHdHw==}
 
   '@codemirror/view@6.43.2':
     resolution: {integrity: sha512-8kU6WNRYBKV9Sw3cxNz+uSvUvx3tt+1qgupGFPubnbLFDHOgh5qQdIGmXcD7bkA/PROK6LDKVhKMpcY7H++Amg==}
@@ -3333,16 +3330,16 @@ packages:
     resolution: {integrity: sha512-BnY0RYQkOJy4vG1Y1qZsSp4wR9f0Yn0C6j+sUwdJ6nFMpAS4bB3LmCUnSUTBzaGoBgFTs8Lfr0wxqe41eODy1w==}
     engines: {node: '>=22.23.4 <23'}
 
-  '@listen-fire/engine-contracts@0.16.2':
-    resolution: {integrity: sha512-CmB+vs4T3apQDEnFmjw/V7F/y+5m2hW+/2LdDg64hXkRiHKhK6jx2cIHTSLN7qZe9ORIXLvP6ZEJ6GCLZ8RLgw==}
+  '@listen-fire/engine-contracts@0.16.3':
+    resolution: {integrity: sha512-FGhJ4DdPwOZ3TrlTCj/Wtfl6h6SeA4Ol2Ey0icnBHtnSjRgzYJ019K93ENLe3bApjFGovHweYd+X4V3CWH0jnQ==}
     engines: {node: '>=22.23.4 <23'}
 
   '@listen-fire/engine@0.15.3':
     resolution: {integrity: sha512-nFF5AEWi3ZlnZZhGVRf1jYc3sZFv7SNj/wwbaVwK/xO8JaLak4E5ZhVDfuEJ6lx7WQlp+ZsKvKo/AWeL8Bj+zQ==}
     engines: {node: '>=22.23.4 <23'}
 
-  '@listen-fire/engine@0.16.2':
-    resolution: {integrity: sha512-UI0RsJAp5z5utT+sc6Yp4gj3zYZntvyBe0zalhMRM8dWZEcCTPSbSsAmNoiZdmRWSTBaRMoIMiqYBvKDLsfeZw==}
+  '@listen-fire/engine@0.16.3':
+    resolution: {integrity: sha512-T4WWbhiFYA0NCu+5fxUKdAO2c5eiztir5Iw0dwWbE64Jq+2fudQiCC8SyU9xdBXwGj71cn4auUUXKI8pTz1LvQ==}
     engines: {node: '>=22.23.4 <23'}
 
   '@listen-fire/evertrace@0.13.2':
@@ -3502,8 +3499,8 @@ packages:
     resolution: {integrity: sha512-o3e1iV6kz5rXNMbSGJWecUYKDCW0l2m6LhNqMZpg5Y/AIOCnuUKLpALBAleUz0NSh5QSVXEbW18NQsLpEo0CJA==}
     engines: {node: '>=22.23.4 <23'}
 
-  '@listen-fire/movement-lang@0.16.2':
-    resolution: {integrity: sha512-XUe1rpVoVUkF/QRUzFpX4VJHFU7dNibBXtNeOfMC1VNiOULmKCxdO05wSWxfgR6sKfbuMdLeSLH082rFSs+sbA==}
+  '@listen-fire/movement-lang@0.16.3':
+    resolution: {integrity: sha512-wwAnKbpjokXR3I+G/Lxs63NMQ/jNL+mWKX2XlGA/yl3+zrU6Xo7IGp14AZcB1BoSLS/gQaPUP+sWEaqTDrKfgw==}
     engines: {node: '>=22.23.4 <23'}
 
   '@listen-fire/ocr-google@0.12.6':
@@ -13075,21 +13072,21 @@ snapshots:
   '@codemirror/autocomplete@6.20.3':
     dependencies:
       '@codemirror/language': 6.12.3
-      '@codemirror/state': 6.6.0
-      '@codemirror/view': 6.43.1
+      '@codemirror/state': 6.7.0
+      '@codemirror/view': 6.43.2
       '@lezer/common': 1.5.2
 
   '@codemirror/commands@6.10.3':
     dependencies:
       '@codemirror/language': 6.12.3
-      '@codemirror/state': 6.6.0
-      '@codemirror/view': 6.43.1
+      '@codemirror/state': 6.7.0
+      '@codemirror/view': 6.43.2
       '@lezer/common': 1.5.2
 
   '@codemirror/language@6.12.3':
     dependencies:
-      '@codemirror/state': 6.6.0
-      '@codemirror/view': 6.43.1
+      '@codemirror/state': 6.7.0
+      '@codemirror/view': 6.43.2
       '@lezer/common': 1.5.2
       '@lezer/highlight': 1.2.3
       '@lezer/lr': 1.4.10
@@ -13097,8 +13094,8 @@ snapshots:
 
   '@codemirror/lint@6.9.7':
     dependencies:
-      '@codemirror/state': 6.6.0
-      '@codemirror/view': 6.43.1
+      '@codemirror/state': 6.7.0
+      '@codemirror/view': 6.43.2
       crelt: 1.0.6
 
   '@codemirror/search@6.7.0':
@@ -13107,20 +13104,9 @@ snapshots:
       '@codemirror/view': 6.43.2
       crelt: 1.0.6
 
-  '@codemirror/state@6.6.0':
-    dependencies:
-      '@marijn/find-cluster-break': 1.0.2
-
   '@codemirror/state@6.7.0':
     dependencies:
       '@marijn/find-cluster-break': 1.0.2
-
-  '@codemirror/view@6.43.1':
-    dependencies:
-      '@codemirror/state': 6.6.0
-      crelt: 1.0.6
-      style-mod: 4.1.3
-      w3c-keyname: 2.2.8
 
   '@codemirror/view@6.43.2':
     dependencies:
@@ -14046,13 +14032,13 @@ snapshots:
     transitivePeerDependencies:
       - tsx
 
-  '@listen-fire/affinity@0.14.2(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/affinity@0.14.2(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/anthropic': 0.12.7(@listen-fire/engine@0.16.2)
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/anthropic': 0.12.7(@listen-fire/engine@0.16.3)
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       date-fns: 3.6.0
       exponential-backoff: 3.1.1
       lodash: 4.18.1
@@ -14072,12 +14058,12 @@ snapshots:
     transitivePeerDependencies:
       - tsx
 
-  '@listen-fire/airtable@0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/airtable@0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       lru-cache: 10.4.3
       zod: 4.6.7
     transitivePeerDependencies:
@@ -14091,10 +14077,10 @@ snapshots:
       jsonrepair: 3.8.0
       zod: 4.6.7
 
-  '@listen-fire/anthropic@0.12.7(@listen-fire/engine@0.16.2)':
+  '@listen-fire/anthropic@0.12.7(@listen-fire/engine@0.16.3)':
     dependencies:
       '@anthropic-ai/sdk': 0.126.0(zod@4.6.7)
-      '@listen-fire/engine': 0.16.2
+      '@listen-fire/engine': 0.16.3
       exponential-backoff: 3.1.1
       jsonrepair: 3.8.0
       zod: 4.6.7
@@ -14111,21 +14097,21 @@ snapshots:
     transitivePeerDependencies:
       - tsx
 
-  '@listen-fire/attio@0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/attio@0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       exponential-backoff: 3.1.1
       lru-cache: 10.4.3
       zod: 4.6.7
     transitivePeerDependencies:
       - tsx
 
-  '@listen-fire/bpmn@0.16.4(@listen-fire/movement-lang@0.16.2)':
+  '@listen-fire/bpmn@0.16.4(@listen-fire/movement-lang@0.16.3)':
     dependencies:
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/movement-lang': 0.16.3
       bpmn-moddle: 10.3.1
 
   '@listen-fire/dealroom@0.13.2(@listen-fire/engine-contracts@0.15.3)(@listen-fire/engine@0.15.3)(@listen-fire/movement-lang@0.15.3)(tsx@4.21.0)':
@@ -14138,12 +14124,12 @@ snapshots:
     transitivePeerDependencies:
       - tsx
 
-  '@listen-fire/dealroom@0.13.2(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/dealroom@0.13.2(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       zod: 4.6.7
     transitivePeerDependencies:
       - tsx
@@ -14158,12 +14144,12 @@ snapshots:
     transitivePeerDependencies:
       - tsx
 
-  '@listen-fire/dropbox@0.12.8(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/dropbox@0.12.8(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       zod: 4.6.7
     transitivePeerDependencies:
       - tsx
@@ -14183,11 +14169,11 @@ snapshots:
       - supports-color
       - tsx
 
-  '@listen-fire/email@0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/email@0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       form-data: 4.0.6
       html-to-text: 9.0.5
       mailgun.js: 10.2.3
@@ -14203,9 +14189,9 @@ snapshots:
       '@listen-fire/movement-lang': 0.15.3
       zod: 4.6.7
 
-  '@listen-fire/engine-contracts@0.16.2':
+  '@listen-fire/engine-contracts@0.16.3':
     dependencies:
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/movement-lang': 0.16.3
       zod: 4.6.7
 
   '@listen-fire/engine@0.15.3':
@@ -14216,11 +14202,11 @@ snapshots:
       safe-stable-stringify: 2.5.0
       zod: 4.6.7
 
-  '@listen-fire/engine@0.16.2':
+  '@listen-fire/engine@0.16.3':
     dependencies:
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.2)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.3)
+      '@listen-fire/movement-lang': 0.16.3
       safe-stable-stringify: 2.5.0
       zod: 4.6.7
 
@@ -14234,12 +14220,12 @@ snapshots:
     transitivePeerDependencies:
       - tsx
 
-  '@listen-fire/evertrace@0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/evertrace@0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       zod: 4.6.7
     transitivePeerDependencies:
       - tsx
@@ -14257,10 +14243,10 @@ snapshots:
       - '@listen-fire/movement-lang'
       - supports-color
 
-  '@listen-fire/fake-channels@0.13.2(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)':
+  '@listen-fire/fake-channels@0.13.2(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       better-sqlite3: 11.10.0
       express: 4.22.1
       tsx: 4.21.0
@@ -14281,11 +14267,11 @@ snapshots:
     transitivePeerDependencies:
       - '@napi-rs/canvas'
 
-  '@listen-fire/files-s3@0.12.8(@listen-fire/engine-contracts@0.16.2)':
+  '@listen-fire/files-s3@0.12.8(@listen-fire/engine-contracts@0.16.3)':
     dependencies:
       '@aws-sdk/client-s3': 3.649.0
       '@aws-sdk/s3-request-presigner': 3.649.0
-      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.2)
+      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.3)
     transitivePeerDependencies:
       - '@listen-fire/engine-contracts'
       - aws-crt
@@ -14305,13 +14291,13 @@ snapshots:
       - supports-color
       - tsx
 
-  '@listen-fire/gmail@0.13.3(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/gmail@0.13.3(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/google-sheets': 0.13.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/google-sheets': 0.13.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       googleapis: 164.1.0
       html-to-text: 9.0.5
       zod: 4.6.7
@@ -14332,11 +14318,11 @@ snapshots:
       - supports-color
       - tsx
 
-  '@listen-fire/google-drive@0.12.10(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/google-drive@0.12.10(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/google-sheets': 0.13.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/google-sheets': 0.13.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
       googleapis: 164.1.0
       zod: 4.6.7
     transitivePeerDependencies:
@@ -14356,12 +14342,12 @@ snapshots:
     transitivePeerDependencies:
       - tsx
 
-  '@listen-fire/google-sheets@0.13.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/google-sheets@0.13.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       exponential-backoff: 3.1.1
       zod: 4.6.7
     transitivePeerDependencies:
@@ -14377,12 +14363,12 @@ snapshots:
     transitivePeerDependencies:
       - tsx
 
-  '@listen-fire/granola@0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/granola@0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       zod: 4.6.7
     transitivePeerDependencies:
       - tsx
@@ -14393,11 +14379,11 @@ snapshots:
       '@listen-fire/engine-contracts': 0.15.3
       '@listen-fire/movement-lang': 0.15.3
 
-  '@listen-fire/handbook@0.16.2(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)':
+  '@listen-fire/handbook@0.16.2(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/movement-lang': 0.16.3
 
   '@listen-fire/judge-llm@0.12.9(@listen-fire/engine-contracts@0.15.3)(@listen-fire/engine@0.15.3)(@listen-fire/movement-lang@0.15.3)(tsx@4.21.0)':
     dependencies:
@@ -14410,12 +14396,12 @@ snapshots:
       - '@listen-fire/movement-lang'
       - tsx
 
-  '@listen-fire/judge-llm@0.12.9(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/judge-llm@0.12.9(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.2)
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.3)
       zod: 4.6.7
     transitivePeerDependencies:
       - '@listen-fire/movement-lang'
@@ -14434,12 +14420,12 @@ snapshots:
       - tsx
       - zod
 
-  '@listen-fire/mcp@0.12.14(@cfworker/json-schema@4.1.1)(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)(zod@4.6.7)':
+  '@listen-fire/mcp@0.12.14(@cfworker/json-schema@4.1.1)(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)(zod@4.6.7)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)
     transitivePeerDependencies:
       - '@cfworker/json-schema'
@@ -14447,10 +14433,10 @@ snapshots:
       - tsx
       - zod
 
-  '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.2)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))':
+  '@listen-fire/model-providers@0.12.6(@anthropic-ai/sdk@0.126.0(zod@4.6.7))(@anthropic-ai/vertex-sdk@0.19.10(zod@4.6.7))(@google/genai@2.24.0(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.1)(zod@4.6.7)))(@listen-fire/engine@0.16.3)(google-auth-library@10.3.0)(openai@5.22.0(ws@8.23.1)(zod@4.6.7))':
     dependencies:
-      '@listen-fire/anthropic': 0.12.7(@listen-fire/engine@0.16.2)
-      '@listen-fire/engine': 0.16.2
+      '@listen-fire/anthropic': 0.12.7(@listen-fire/engine@0.16.3)
+      '@listen-fire/engine': 0.16.3
       zod: 4.6.7
     optionalDependencies:
       '@anthropic-ai/sdk': 0.126.0(zod@4.6.7)
@@ -14468,20 +14454,20 @@ snapshots:
     optionalDependencies:
       tsx: 4.21.0
 
-  '@listen-fire/module-kit@0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/module-kit@0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.2)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.3)
+      '@listen-fire/movement-lang': 0.16.3
       zod: 4.6.7
     optionalDependencies:
       tsx: 4.21.0
 
-  '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/module-kit@0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.2)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.3)
+      '@listen-fire/movement-lang': 0.16.3
       zod: 4.6.7
     optionalDependencies:
       tsx: 4.21.0
@@ -14491,24 +14477,24 @@ snapshots:
       '@listen-fire/engine-contracts': 0.15.3
       zod: 4.6.7
 
-  '@listen-fire/module-runtime@0.12.8(@listen-fire/engine-contracts@0.16.2)':
+  '@listen-fire/module-runtime@0.12.8(@listen-fire/engine-contracts@0.16.3)':
     dependencies:
-      '@listen-fire/engine-contracts': 0.16.2
+      '@listen-fire/engine-contracts': 0.16.3
       zod: 4.6.7
 
   '@listen-fire/movement-lang@0.15.3':
     dependencies:
       typescript: 5.5.4
 
-  '@listen-fire/movement-lang@0.16.2':
+  '@listen-fire/movement-lang@0.16.3':
     dependencies:
       typescript: 5.5.4
 
-  '@listen-fire/ocr-google@0.12.6(@listen-fire/engine@0.16.2)(encoding@0.1.13)':
+  '@listen-fire/ocr-google@0.12.6(@listen-fire/engine@0.16.3)(encoding@0.1.13)':
     dependencies:
       '@google-cloud/documentai': 9.4.0
       '@google-cloud/storage': 7.12.1(encoding@0.1.13)
-      '@listen-fire/engine': 0.16.2
+      '@listen-fire/engine': 0.16.3
       exponential-backoff: 3.1.1
     transitivePeerDependencies:
       - encoding
@@ -14524,11 +14510,11 @@ snapshots:
       - '@listen-fire/movement-lang'
       - tsx
 
-  '@listen-fire/pdf@0.12.8(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/pdf@0.12.8(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.14.1(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
     transitivePeerDependencies:
       - '@listen-fire/movement-lang'
       - tsx
@@ -14541,9 +14527,9 @@ snapshots:
     transitivePeerDependencies:
       - pg-native
 
-  '@listen-fire/postgres-limiter@0.12.7(@listen-fire/engine@0.16.2)':
+  '@listen-fire/postgres-limiter@0.12.7(@listen-fire/engine@0.16.3)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
+      '@listen-fire/engine': 0.16.3
       pg: 8.12.0
       zod: 4.6.7
     transitivePeerDependencies:
@@ -14562,12 +14548,12 @@ snapshots:
       - supports-color
       - tsx
 
-  '@listen-fire/slack@0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/slack@0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       '@slack/web-api': 7.11.0
       zod: 4.6.7
     transitivePeerDependencies:
@@ -14585,12 +14571,12 @@ snapshots:
     transitivePeerDependencies:
       - tsx
 
-  '@listen-fire/telegram@0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/telegram@0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       zod: 4.6.7
     transitivePeerDependencies:
       - tsx
@@ -14603,10 +14589,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@listen-fire/wake-cloud-tasks@0.12.7(@listen-fire/engine-contracts@0.16.2)':
+  '@listen-fire/wake-cloud-tasks@0.12.7(@listen-fire/engine-contracts@0.16.3)':
     dependencies:
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.2)
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.3)
       google-auth-library: 10.3.0
     transitivePeerDependencies:
       - supports-color
@@ -14626,14 +14612,14 @@ snapshots:
       - '@napi-rs/canvas'
       - tsx
 
-  '@listen-fire/web@0.13.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/web@0.13.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/anthropic': 0.12.7(@listen-fire/engine@0.16.2)
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
+      '@listen-fire/anthropic': 0.12.7(@listen-fire/engine@0.16.3)
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
       '@listen-fire/file-text': 0.12.7
-      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       html-to-text: 9.0.5
       jspdf: 4.2.1
       zod: 4.6.7
@@ -14652,12 +14638,12 @@ snapshots:
     transitivePeerDependencies:
       - tsx
 
-  '@listen-fire/whatsapp@0.14.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/engine@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)':
+  '@listen-fire/whatsapp@0.14.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/engine@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)':
     dependencies:
-      '@listen-fire/engine': 0.16.2
-      '@listen-fire/engine-contracts': 0.16.2
-      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.2)(@listen-fire/movement-lang@0.16.2)(tsx@4.21.0)
-      '@listen-fire/movement-lang': 0.16.2
+      '@listen-fire/engine': 0.16.3
+      '@listen-fire/engine-contracts': 0.16.3
+      '@listen-fire/module-kit': 0.15.0(@listen-fire/engine-contracts@0.16.3)(@listen-fire/movement-lang@0.16.3)(tsx@4.21.0)
+      '@listen-fire/movement-lang': 0.16.3
       mime: 4.0.3
       zod: 4.6.7
     transitivePeerDependencies:
@@ -15831,13 +15817,13 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@replit/codemirror-vim@6.3.0(@codemirror/commands@6.10.3)(@codemirror/language@6.12.3)(@codemirror/search@6.7.0)(@codemirror/state@6.6.0)(@codemirror/view@6.43.1)':
+  '@replit/codemirror-vim@6.3.0(@codemirror/commands@6.10.3)(@codemirror/language@6.12.3)(@codemirror/search@6.7.0)(@codemirror/state@6.7.0)(@codemirror/view@6.43.2)':
     dependencies:
       '@codemirror/commands': 6.10.3
       '@codemirror/language': 6.12.3
       '@codemirror/search': 6.7.0
-      '@codemirror/state': 6.6.0
-      '@codemirror/view': 6.43.1
+      '@codemirror/state': 6.7.0
+      '@codemirror/view': 6.43.2
 
   '@resvg/resvg-js-android-arm-eabi@2.6.2':
     optional: true

@@ -91,6 +91,8 @@ const WRAP_PREFERENCE_KEY = "listen-fire.movements.wrap";
 /** Which reading of the movement the page is showing. Absent is the code
  *  editor, which is where this pane opens. */
 const VIEW_PARAM = "view";
+/** A link into the code names the line to open at (search results do). */
+const LINE_PARAM = "line";
 const DIAGRAM_VIEW = "diagram";
 const ACTIVITY_VIEW = "activity";
 
@@ -1267,6 +1269,28 @@ export function MovementWorkbench(props: MovementWorkbenchProps) {
     [applyScriptEdit],
   );
 
+  // Once the editor holds the saved text, a link that names a line opens
+  // there. Done once per line: a later edit must not pull the cursor back.
+  // Waits for the editor to say its view exists (rendering it does not create
+  // it), then a frame more, because a scroll asked of a view that has not been
+  // laid out yet goes nowhere.
+  const lineParam = Number.parseInt(searchParams.get(LINE_PARAM) ?? "", 10);
+  const [editorViewReady, setEditorViewReady] = useState(false);
+  const handleEditorViewReady = useCallback(() => setEditorViewReady(true), []);
+  const revealedLine = useRef<number | null>(null);
+  useEffect(() => {
+    if (!editorViewReady || !Number.isFinite(lineParam) || lineParam < 1 || revealedLine.current === lineParam) return;
+    const frame = requestAnimationFrame(() => {
+      const source = editorRef.current?.getSource();
+      if (source === undefined) return;
+      revealedLine.current = lineParam;
+      const from = offsetOf(source, { line: lineParam, col: 1 });
+      const end = source.indexOf("\n", from);
+      editorRef.current?.revealRange(from, end === -1 ? source.length : end);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editorViewReady, lineParam]);
+
   const reveal = (span: { start: { line: number; col: number } }) => {
     const source = editorRef.current?.getSource() ?? "";
     const from = offsetOf(source, span.start);
@@ -1609,6 +1633,7 @@ export function MovementWorkbench(props: MovementWorkbenchProps) {
                 onVimModeChange={setVimMode}
                 lineWrap={lineWrap}
                 onNavigate={handleNavigate}
+                onViewReady={handleEditorViewReady}
                 onConnectAction={handleConnectAction}
               />
             )}

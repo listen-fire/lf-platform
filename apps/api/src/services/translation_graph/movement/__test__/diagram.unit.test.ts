@@ -43,7 +43,7 @@ jest.mock('@listen-fire/bpmn', () => {
   return { ...actual, renderProgram: jest.fn(actual.renderProgram) };
 });
 
-import { renderProgram } from '@listen-fire/bpmn';
+import { RENDERER_VERSION, renderProgram } from '@listen-fire/bpmn';
 import { LANGUAGE_VERSION } from 'movement-lang';
 
 import { movementCatalogForTeam } from '../catalog';
@@ -113,7 +113,7 @@ describe('projectDiagram', () => {
     const result = await projectDiagram(row());
     if (!result.ok) throw new Error(JSON.stringify(result.problems));
     expect(result.view.xml).toContain('<bpmn:definitions');
-    expect(result.view.rendererVersion).toBe('0.16.3');
+    expect(result.view.rendererVersion).toBe(RENDERER_VERSION);
     expect(result.view.movement).toEqual({ id: 'movement-1', name: 'intake', validity: 'valid' });
     const write = result.view.steps.find((step) => step.kind === 'write' && step.sets?.[0]?.field === 'Title');
     expect(write?.sets?.[0]).toEqual({ field: 'Title', value: 'n.`text`', mode: 'replace' });

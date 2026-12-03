@@ -1416,6 +1416,13 @@ export type MovementCatalogResponse = TeamCatalogSnapshot & {
         pin: LanguageVersion;
     };
 };
+/** One line of an automation's code that matched the search. */
+export interface CodeSearchMatch {
+    id: string;
+    name: string;
+    line: number;
+    text: string;
+}
 
 export interface CypherResult {
     columns: string[];
@@ -9153,6 +9160,34 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 id: string;
                 name: string;
             })[]>;
+            grep: _trpc_server.BuildProcedure<"query", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    search: string;
+                    limit?: number | undefined;
+                };
+                _input_out: {
+                    search: string;
+                    limit: number;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, CodeSearchMatch[]>;
             delete: _trpc_server.BuildProcedure<"mutation", {
                 _config: _trpc_server.RootConfig<{
                     ctx: {

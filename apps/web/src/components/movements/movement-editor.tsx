@@ -79,6 +79,7 @@ import {
   type LanguageRemote,
   type Latest,
 } from "./editor-language";
+import { editorSearch } from "./editor-search";
 import { HOVER_MARKDOWN_CLASS, mountHoverMarkdown } from "./hover-markdown";
 import { movementSyntax } from "./movement-language";
 
@@ -121,6 +122,10 @@ export interface MovementEditorProps {
    *  name → movement page, adapters/credentials/plugins → their pages);
    *  absent = navigation off. */
   onNavigate?: (target: DefinitionTarget) => void;
+  /** The editor's view now exists, so the handle can read and reveal text.
+   *  The component renders before its view is created, so this, not the
+   *  render, is what a caller waits on. */
+  onViewReady?: () => void;
   /** A "+ connect" completion was picked. The caller dispatches to the
    *  app's connect-action handler registry by `kind` (it owns the tRPC
    *  client + catalog refresh); absent = connect entries stay inert. The
@@ -660,6 +665,7 @@ export const MovementEditor = forwardRef<
     onVimModeChange,
     lineWrap,
     onNavigate,
+    onViewReady,
     onConnectAction,
   },
   ref,
@@ -671,6 +677,7 @@ export const MovementEditor = forwardRef<
     onDiagnostics,
     onVimModeChange,
     onNavigate,
+    onViewReady,
     onConnectAction,
   });
   callbacksRef.current = {
@@ -678,6 +685,7 @@ export const MovementEditor = forwardRef<
     onDiagnostics,
     onVimModeChange,
     onNavigate,
+    onViewReady,
     onConnectAction,
   };
   const snapshotRef = useRef(snapshot);
@@ -1088,6 +1096,7 @@ export const MovementEditor = forwardRef<
           autocompletion({ override: [movementCompletions] }),
           movementHoverDocs(presentationRefs, hovers),
           navigation.extension,
+          editorSearch,
           keymap.of([
             ...closeBracketsKeymap,
             ...defaultKeymap,
@@ -1105,6 +1114,7 @@ export const MovementEditor = forwardRef<
       }),
     });
     viewRef.current = view;
+    callbacksRef.current.onViewReady?.();
     return () => {
       remoteLintRef.current?.abort();
       hovers.cancel();

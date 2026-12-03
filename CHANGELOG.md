@@ -17,6 +17,17 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+## [0.16.7] - 2026-12-02
+
+The run debugger shows more of what a run saw, and finding code is quicker. No migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
+
+- **Scope shows arguments and bound names.** A run's Scope lists the arguments of the function a listen fired and the names a walk binds (`m` in `mail-[m:Messages]->`, a block's name inside its iteration). A run recorded before this release shows what it showed before.
+- **Hover a name to see its value.** In the debugger's code, hovering a name in scope shows its value at the current step.
+- **Long values collapse.** A long value in the debugger's sidebar shows two lines and expands on click.
+- **Cmd-F in the editor searches the whole automation,** with an exact count of matches, including lines off screen.
+- **Cmd-K finds code.** Lines of code from the automations you may read appear in a Code group below the other results, and open the automation at that line.
+- listen-fire 0.16.3: a recorded run keeps a fired function's arguments, a walk's names and a connected system's record as its declared fields.
+
 ## [0.16.6] - 2026-12-02
 
 The diagram drops two more kinds of noise. No migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
@@ -2394,7 +2405,8 @@ Releases before v0.11 are kept one file per minor line, newest first:
 - [v0.2.x](docs/changelog/v0.2.md) (v0.2.0)
 - [v0.1.x](docs/changelog/v0.1.md) (v0.1.0 to v0.1.2)
 
-[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.6...HEAD
+[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.7...HEAD
+[0.16.7]: https://github.com/listen-fire/lf-platform/compare/v0.16.6...v0.16.7
 [0.16.6]: https://github.com/listen-fire/lf-platform/compare/v0.16.5...v0.16.6
 [0.16.5]: https://github.com/listen-fire/lf-platform/compare/v0.16.4...v0.16.5
 [0.16.4]: https://github.com/listen-fire/lf-platform/compare/v0.16.3...v0.16.4

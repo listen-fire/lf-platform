@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { RecordedValueText, cutWords } from "../recorded-value";
+import { RecordedValueText, cutWords, previewOf } from "../recorded-value";
 import { valuesNotice } from "../run-debugger";
 import { recordLabel } from "../panels";
 
@@ -28,6 +28,29 @@ describe("RecordedValueText", () => {
 
   it("never claims more items were kept than there were", () => {
     expect(cutWords({ value: [], cuts: [{ at: "", items: 12 }] })).toEqual(["first 12 of 12 items"]);
+  });
+});
+
+describe("a long value's preview", () => {
+  it("leaves a short value whole", () => {
+    expect(previewOf('"Acme"')).toEqual({ preview: '"Acme"', cut: false });
+    expect(previewOf("[1,\n 2]")).toMatchObject({ cut: false });
+  });
+
+  it("keeps the first two lines of a tall value", () => {
+    expect(previewOf("[\n 1,\n 2,\n 3\n]")).toEqual({ preview: "[\n 1,", cut: true });
+  });
+
+  it("cuts one very long line", () => {
+    const { preview, cut } = previewOf(JSON.stringify("x".repeat(500)));
+    expect(cut).toBe(true);
+    expect(preview).toHaveLength(160);
+  });
+
+  it("renders a toggle only for a cut value, collapsed to begin with", () => {
+    expect(html({ value: [1, 2, 3, 4] })).toContain("Show more");
+    expect(html({ value: [1, 2, 3, 4] })).not.toContain("3,");
+    expect(html({ value: "Acme" })).not.toContain("Show more");
   });
 });
 

@@ -238,7 +238,12 @@ export function buildDebugSteps(input: { trace: unknown[]; firedFunction: string
     if (!isObject(raw)) continue;
     const place = placeOf(raw);
     const address = typeof raw.address === 'string' ? raw.address : null;
-    if (place === null || address === null) continue;
+    if (place === null || address === null) {
+      // No statement calls the function a listen fires, so its `call` has no
+      // place; the start step is where its arguments belong.
+      if (raw.kind === 'call' && raw.frame === '') steps[0].entries.push(raw);
+      continue;
+    }
     // A new step: each statement, and any entry at another statement's
     // address, such as a call's return landing back in its caller's line.
     if (raw.kind === 'statement' || open === null || open.address !== address) {
@@ -292,19 +297,31 @@ function callerOf(steps: DebugStep[], frame: string, at: number): { step: number
   return null;
 }
 
+/** A name a walk's head binds is set at the iteration's own address (`s0.i1`),
+ *  and is in scope only inside that iteration. */
+function isIterationBinding(address: string): boolean {
+  return /(^|\.)i\d+$/.test(address);
+}
+
+function isWithin(address: string, container: string): boolean {
+  return address === container || address.startsWith(`${container}.`);
+}
+
 /** The names in scope in the current step's frame, as of that step: the
- *  call's arguments, then every name the frame set so far. `fresh` marks
- *  what the current step set. */
+ *  call's arguments (the fired function's too), then every name the frame
+ *  set so far, a walk's alias only within its iteration. `fresh` marks what
+ *  the current step set. */
 export function scopeAt(steps: DebugStep[], at: number): Array<{ name: string; value: RecordedValue | null; fresh: boolean }> {
   const current = steps[at];
   if (current === undefined) return [];
   const scope = new Map<string, { value: RecordedValue | null; fresh: boolean }>();
-  const caller = current.frame === '' ? null : callerOf(steps, current.frame, at);
+  const caller = callerOf(steps, current.frame, at);
   if (caller !== null) {
     for (const [name, value] of Object.entries(caller.args)) scope.set(name, { value: recordedValueOf(value), fresh: false });
   }
   for (let i = caller?.step ?? 0; i <= at; i += 1) {
     if (steps[i].frame !== current.frame) continue;
+    if (isIterationBinding(steps[i].address) && !isWithin(current.address, steps[i].address)) continue;
     for (const set of steps[i].sets) scope.set(set.name, { value: set.value, fresh: i === at });
   }
   return [...scope].map(([name, { value, fresh }]) => ({ name, value, fresh }));
