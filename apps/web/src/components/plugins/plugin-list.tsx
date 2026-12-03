@@ -1,0 +1,73 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import Link from 'next/link';
+import { Puzzle } from 'lucide-react';
+
+import { ListSearch } from '@/components/list-detail/list-search';
+import { Badge } from '@/components/ui';
+
+import { pluginHref, pluginMatches, sameItem, sortedPlugins, type PluginAddress, type PluginListItem } from './plugin-items';
+
+function PluginRow({ item, selected }: { item: PluginListItem; selected: boolean }) {
+  return (
+    <Link
+      href={pluginHref(item.package, item.slug)}
+      aria-current={selected ? 'true' : undefined}
+      className={`mx-1.5 my-px flex gap-3 rounded-lg px-3 py-[9px] transition-colors ${selected ? 'bg-primary-50' : 'hover:bg-gray-50'}`}
+    >
+      <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center self-center rounded-[10px] bg-gray-100 text-gray-600">
+        <Puzzle size={18} />
+      </div>
+      <div className="min-w-0 flex-1 text-[12px]">
+        <div className="flex items-center gap-1.5">
+          <span className="min-w-0 truncate text-[13px] font-medium text-gray-900">{item.package}</span>
+          {item.origin === 'team' && <Badge tone="blue">Your team&apos;s</Badge>}
+        </div>
+        <div className="mt-0.5 truncate text-gray-500">
+          {item.state === 'unreadable' ? (
+            <span className="text-amber-700">Can&apos;t be read</span>
+          ) : (
+            `${item.pluginCount} ${item.pluginCount === 1 ? 'plugin' : 'plugins'}`
+          )}
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+export function PluginList({ items, selected }: { items: PluginListItem[]; selected: PluginAddress | null }) {
+  const [query, setQuery] = useState('');
+  const sorted = useMemo(() => sortedPlugins(items), [items]);
+  const shown = useMemo(() => sorted.filter((item) => pluginMatches(item, query)), [sorted, query]);
+  const narrowed = query.trim() !== '';
+
+  return (
+    <div className="flex min-h-0 flex-col">
+      <div className="border-b border-gray-50 px-3 pb-1.5 pt-2.5">
+        <div className="flex gap-1.5">
+          <ListSearch value={query} onChange={setQuery} placeholder="Search package or plugin" label="Search plugins" />
+        </div>
+        {narrowed && (
+          <div className="flex justify-between pt-1.5 text-[11px] text-gray-400">
+            <span>
+              {shown.length} of {items.length}
+            </span>
+            <button type="button" onClick={() => setQuery('')} className="cursor-pointer text-gray-500 hover:text-gray-700">
+              Clear
+            </button>
+          </div>
+        )}
+      </div>
+      <div className="flex-1 overflow-y-auto py-1.5">
+        {shown.length === 0 ? (
+          <div className="px-4 py-6 text-center text-[13px] text-gray-400">No plugins match</div>
+        ) : (
+          shown.map((item) => (
+            <PluginRow key={`${item.package}/${item.slug ?? ''}`} item={item} selected={selected !== null && sameItem(item, selected)} />
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,107 +1,12 @@
 "use client";
 
 /**
- * `/plugins` — the catalogue of bundled plugins a movement can import,
- * rendered from the static per-plugin manifests (`views.plugins.list`).
- *
- * One card per plugin: name, honest description, the movement import name
- * (`import { vc_url_retrieval } from plugins`), what the caller passes in,
- * and what the plugin adds to the data passing through it.
- *
- * Ends with an honest "Write your own plugin" card pointing at the
- * Library's plugin-authoring handbook stub.
+ * `/plugins`: the packages of plugins a movement can import, as a list beside
+ * one package's detail. A package's own address is `/plugins/<package>`.
  */
 
-import Link from "next/link";
-import { ArrowUpRight, Puzzle } from "lucide-react";
-import { trpc } from "@/lib/trpc";
-import { usePageTitle } from "@/components/page-title";
-import {
-  Badge,
-  CardList,
-  ListRow,
-  PageBody,
-  PageHeader,
-  PageIntro,
-} from "@/components/ui";
+import { PluginsLayout } from "@/components/plugins/plugins-layout";
 
 export default function PluginsPage() {
-  usePageTitle("Plugins — Listen-Fire");
-
-  const { data } = trpc.views.plugins.list.useQuery();
-
-  return (
-    <div className="flex h-full flex-col">
-      <PageHeader title="Plugins" />
-
-      <PageBody>
-        <PageIntro>
-          Reusable steps a movement can call to enrich or reshape data as it
-          moves — fetch a linked page, look up a profile. Import one by name
-          from{" "}
-          <code className="rounded bg-gray-50 px-1 font-mono text-[11px] text-gray-600">
-            plugins
-          </code>
-          .
-        </PageIntro>
-
-        {!data ? (
-          <div className="text-[13px] text-gray-400">Loading…</div>
-        ) : (
-          <div className="space-y-10">
-            <CardList>
-              {data.packages.map((item) => (
-                <ListRow key={`${item.package}/${item.slug ?? ""}`} className="!items-start py-3.5">
-                  <Puzzle
-                    size={16}
-                    className="mt-0.5 shrink-0 text-gray-400 opacity-45"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <span className="text-[13px] font-medium text-gray-900">
-                      {item.package}
-                    </span>
-                    {item.description && (
-                      <p className="mt-0.5 text-[12px] leading-relaxed text-gray-500">
-                        {item.description}
-                      </p>
-                    )}
-                    {item.reason && (
-                      <p className="mt-0.5 text-[12px] leading-relaxed text-gray-500">
-                        Not usable: {item.reason}
-                      </p>
-                    )}
-                    <p className="mt-1.5 text-[12px] text-gray-400">
-                      {item.pluginNames.join(", ")}
-                    </p>
-                  </div>
-                </ListRow>
-              ))}
-            </CardList>
-
-            {/* Honest coming-soon: registering your own plugin. */}
-            <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/40 p-4">
-              <div className="flex items-center gap-2">
-                <span className="text-[13px] font-medium text-gray-900">
-                  Write your own plugin
-                </span>
-                <Badge tone="gray">Coming soon</Badge>
-              </div>
-              <p className="mt-1 text-[12px] leading-relaxed text-gray-500">
-                Registering new plugins isn&apos;t self-serve yet — the ones
-                above ship with Listen-Fire. The guide is on its way — see the
-                plugin-authoring handbook in the Library.
-              </p>
-              <Link
-                href="/library"
-                className="mt-2 inline-flex items-center gap-1 text-[12px] font-medium text-gray-600 hover:text-gray-900"
-              >
-                Open the Library
-                <ArrowUpRight size={13} />
-              </Link>
-            </div>
-          </div>
-        )}
-      </PageBody>
-    </div>
-  );
+  return <PluginsLayout chosen={null} />;
 }
