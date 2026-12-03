@@ -192,3 +192,21 @@ describe('what a save sends', () => {
     expect(fieldsToSend({ fields: affinity.fields, edits: { apiKey: 'k', refreshToken: 't' }, changing: false })).toEqual({ apiKey: 'k' });
   });
 });
+
+describe('an MCP address that opens the server by itself', () => {
+  it('shows the team warning with a way to go ahead or cancel, in place of Save', () => {
+    const html = markup({
+      service: affinity,
+      addressWarning: { onGoAhead: () => {}, onCancel: () => {} },
+    });
+    expect(html).toContain('Everyone on the team will see this address.');
+    expect(html).toContain('Save anyway');
+    expect(html).not.toContain('>Save<');
+  });
+
+  it('shows no warning otherwise', () => {
+    const html = markup({ service: affinity });
+    expect(html).not.toContain('Everyone on the team');
+    expect(html).toContain('>Save<');
+  });
+});

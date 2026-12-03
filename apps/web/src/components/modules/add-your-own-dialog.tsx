@@ -18,6 +18,7 @@ import { CredentialForm } from "@/components/credentials/credential-form";
 import {
   DEFAULT_SHARED_SECRET_HEADER,
   addedHref,
+  addChoices,
   authStrategyFromForm,
   canInstall,
   firstStep,
@@ -78,11 +79,13 @@ export function AddYourOwnDialog({
   onClose,
   from,
   mcpAvailable,
+  mayManage,
 }: {
   open: boolean;
   onClose: () => void;
   from: "adapters" | "plugins";
   mcpAvailable: boolean;
+  mayManage: boolean;
 }) {
   const router = useRouter();
   const utils = trpc.useUtils();
@@ -95,7 +98,10 @@ export function AddYourOwnDialog({
   const [authKind, setAuthKind] = useState<AuthKind>("bearer");
   const [header, setHeader] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [mcpForm, setMcpForm] = useState(false);
+  const choices = addChoices({ mcpAvailable: from === "adapters" && mcpAvailable, mayManage });
+  // With nothing else to choose between, a member goes straight to the MCP form.
+  const onlyMcp = choices.length === 1 && choices[0] === "mcp";
+  const [mcpForm, setMcpForm] = useState(onlyMcp);
   const [offered, setOffered] = useState<ModulePreview | null>(null);
 
   const services = trpc.views.credentials.services.useQuery(undefined, {
@@ -138,7 +144,7 @@ export function AddYourOwnDialog({
     setAuthKind("bearer");
     setHeader("");
     setError(null);
-    setMcpForm(false);
+    setMcpForm(onlyMcp);
     setOffered(null);
     resetUse();
     onClose();
@@ -214,17 +220,21 @@ export function AddYourOwnDialog({
     <Modal isOpen={open} onClose={close} title="Add your own" wide>
       {step.step === "choose" && (
         <div className="space-y-2.5 p-5">
-          <Choice
-            title="An MCP server"
-            text="Most systems offer one. Listen-Fire calls its tools."
-            disabled={mcpRef === undefined}
-            onClick={() => setMcpForm(true)}
-          />
-          <Choice
-            title="A Listen-Fire module server"
-            text="A server you run that speaks the Listen-Fire protocol, for listens, triggers, typed records or plugins."
-            onClick={() => setStep({ step: "address" })}
-          />
+          {choices.includes("mcp") && (
+            <Choice
+              title="An MCP server"
+              text="Most systems offer one. Listen-Fire calls its tools."
+              disabled={mcpRef === undefined}
+              onClick={() => setMcpForm(true)}
+            />
+          )}
+          {choices.includes("server") && (
+            <Choice
+              title="A Listen-Fire module server"
+              text="A server you run that speaks the Listen-Fire protocol, for listens, triggers, typed records or plugins."
+              onClick={() => setStep({ step: "address" })}
+            />
+          )}
         </div>
       )}
 

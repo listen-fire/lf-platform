@@ -259,7 +259,7 @@ const CONNECT_FORM_SPECS: Partial<Record<ExternalServiceType, ConnectFormSpec>> 
         placeholder: 'https://mcp.example.com/mcp',
         help:
           'The address of the MCP server (streamable HTTP), starting with https://. ' +
-          'If the address carries a key, type it again when you change the address: a saved key is never shown.',
+          'Paste it without any key. Put the key in the Token field.',
       },
       { name: 'token', label: 'Token', secret: true, optional: false, kind: 'text' },
       {

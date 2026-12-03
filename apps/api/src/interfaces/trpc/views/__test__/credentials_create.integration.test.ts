@@ -152,6 +152,19 @@ describe('credentials.create', () => {
     expect(await as(member, (c) => c.detail({ id }))).toMatchObject({ users: { kind: 'only-you' } });
   });
 
+  it('a member who is not a team admin creates an MCP credential, stored with their address and token', async () => {
+    const { id } = await as(member, (c) =>
+      c.create({
+        service: { kind: 'type', type: ExternalServiceType.MCP },
+        name: 'mcp_by_member',
+        use: ONLY_MEMBER(),
+        entry: { kind: 'fields', values: { url: 'https://mcp.example.com/mcp', token: 'member-token' } },
+      }),
+    );
+    expect(await storedRow(id)).toMatchObject({ name: 'mcp_by_member', set_by_user_id: member.userId });
+    expect(await storedCredentials(id)).toMatchObject({ url: 'https://mcp.example.com/mcp', token: 'member-token' });
+  });
+
   it('create refuses a missing required field, naming it by its label', async () => {
     const refusal = await refusalOf(member, (c) =>
       c.create({ service: AFFINITY, name: 'affinity_missing', use: ONLY_MEMBER(), entry: { kind: 'fields', values: {} } }),

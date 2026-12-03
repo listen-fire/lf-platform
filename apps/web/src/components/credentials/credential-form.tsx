@@ -14,6 +14,7 @@ import { Modal } from '@/components/ontology/modal';
 import { Button } from '@/components/ui';
 import { useConnectionUseChoice } from '@/components/access/creation';
 import { telegramStepAfter } from '@/components/access/connection-refusal';
+import { stepAfterMcpProbe, type McpProbeAnswer } from '@/components/modules/add-your-own-steps';
 
 import { HowIcon, IconTile } from './credential-row';
 import { openSignInPopup, runSignIn, type SignInPopup } from './sign-in-popup';
@@ -207,6 +208,8 @@ export interface ServiceFormViewProps {
   onSignIn: () => void;
   onCancel: () => void;
   onBack?: () => void;
+  /** An MCP address that opens the server by itself, held back until the person confirms it. */
+  addressWarning?: { onGoAhead: () => void; onCancel: () => void };
 }
 
 /** What one service's form shows, from its description alone. */
@@ -287,18 +290,35 @@ export function ServiceFormView(props: ServiceFormViewProps) {
         )}
 
         {props.error !== null && <p className="text-[12px] text-red-600">{props.error}</p>}
-      </div>
 
-      <div className="flex justify-end gap-2 border-t border-gray-100 px-5 py-3.5">
-        <Button type="button" size="sm" onClick={props.onCancel}>
-          Cancel
-        </Button>
-        {!signingIn && (
-          <Button type="button" size="sm" variant="primary" disabled={!props.canSave || busy} onClick={props.onSave}>
-            Save
-          </Button>
+        {props.addressWarning !== undefined && (
+          <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] leading-relaxed text-amber-900">
+            This address opens the server without any key, so it may be a key itself. Everyone on the team will see this address. Save it anyway?
+          </div>
         )}
       </div>
+
+      {props.addressWarning !== undefined ? (
+        <div className="flex justify-end gap-2 border-t border-gray-100 px-5 py-3.5">
+          <Button type="button" size="sm" onClick={props.addressWarning.onCancel}>
+            Cancel
+          </Button>
+          <Button type="button" size="sm" variant="primary" disabled={busy} onClick={props.addressWarning.onGoAhead}>
+            Save anyway
+          </Button>
+        </div>
+      ) : (
+        <div className="flex justify-end gap-2 border-t border-gray-100 px-5 py-3.5">
+          <Button type="button" size="sm" onClick={props.onCancel}>
+            Cancel
+          </Button>
+          {!signingIn && (
+            <Button type="button" size="sm" variant="primary" disabled={!props.canSave || busy} onClick={props.onSave}>
+              Save
+            </Button>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -324,6 +344,7 @@ function ServiceForm({
   const change = trpc.views.credentials.change.useMutation();
   const startSignIn = trpc.views.credentials.startSignIn.useMutation();
   const connectTelegramTeam = trpc.views.connections.connectTelegramTeam.useMutation();
+  const probeMcpAddress = trpc.views.adapters.probeMcpAddress.useMutation();
   // A change shows what is stored in the fields that are not secret.
   const stored = trpc.views.credentials.detail.useQuery({ id: changing?.id ?? '' }, { enabled: changing !== undefined });
   const { use, field: useField } = useConnectionUseChoice({ enabled: changing === undefined });
@@ -333,6 +354,8 @@ function ServiceForm({
   const [pasting, setPasting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set while an MCP address that opens the server by itself waits for the person's yes.
+  const [heldEntry, setHeldEntry] = useState<Entry | null>(null);
   // Closing the form gives up on a sign-in still in its window.
   const live = useRef(true);
   const pending = useRef<SignInPopup | null>(null);
@@ -460,10 +483,40 @@ function ServiceForm({
     }
   };
 
+  const askAddress = async (url: string): Promise<McpProbeAnswer> => {
+    try {
+      const { opensWithoutSignIn } = await probeMcpAddress.mutateAsync({ url });
+      return { ok: true, opensWithoutSignIn };
+    } catch (cause) {
+      return { ok: false, message: cause instanceof Error ? cause.message : "Couldn't check this address. Please try again." };
+    }
+  };
+
+  // A new MCP credential: the address is asked once, with no key, before anything is stored.
+  const saveMcp = async (entry: Entry) => {
+    const step = stepAfterMcpProbe(await askAddress(sent.url ?? ''));
+    switch (step.next) {
+      case 'save':
+        return saveEntry(entry);
+      case 'warn':
+        setHeldEntry(entry);
+        return;
+      case 'refuse':
+        setError(step.message);
+        return;
+      default: {
+        const unreachable: never = step;
+        return unreachable;
+      }
+    }
+  };
+
+  const isMcp = service.ref.kind === 'type' && String(service.ref.type) === 'MCP';
+
   const save = async () => {
     switch (service.how) {
       case 'key':
-        return saveEntry({ kind: 'fields', values: sent });
+        return isMcp && changing === undefined ? saveMcp({ kind: 'fields', values: sent }) : saveEntry({ kind: 'fields', values: sent });
       case 'sign-in':
         return pasting ? saveEntry({ kind: 'fields', values: sent }) : signIn();
       case 'made-by-listen-fire':
@@ -487,7 +540,10 @@ function ServiceForm({
       name={name}
       onName={setName}
       fieldValue={fieldValue}
-      onValue={(fieldName, value) => setEdits((was) => ({ ...was, [fieldName]: value }))}
+      onValue={(fieldName, value) => {
+        setHeldEntry(null);
+        setEdits((was) => ({ ...was, [fieldName]: value }));
+      }}
       pasting={pasting}
       onPasting={setPasting}
       useField={useField}
@@ -497,6 +553,17 @@ function ServiceForm({
       onSave={running(save)}
       onSignIn={running(signIn)}
       onCancel={onClose}
+      {...(heldEntry !== null
+        ? {
+            addressWarning: {
+              onGoAhead: running(async () => {
+                setHeldEntry(null);
+                await saveEntry(heldEntry);
+              }),
+              onCancel: () => setHeldEntry(null),
+            },
+          }
+        : {})}
       {...(onBack !== undefined ? { onBack } : {})}
     />
   );

@@ -23,6 +23,33 @@ export function firstStep(input: {
     : { step: "address" };
 }
 
+/** What each kind of person may add: any member an MCP server, only a team admin a module server. */
+export function addChoices(input: {
+  mcpAvailable: boolean;
+  mayManage: boolean;
+}): ("mcp" | "server")[] {
+  return [
+    ...(input.mcpAvailable ? (["mcp"] as const) : []),
+    ...(input.mayManage ? (["server"] as const) : []),
+  ];
+}
+
+/** What the probe of an MCP address leads to, before a credential is created. */
+export type McpAddressStep =
+  | { next: "save" }
+  | { next: "warn" }
+  | { next: "refuse"; message: string };
+
+export type McpProbeAnswer =
+  | { ok: true; opensWithoutSignIn: boolean }
+  | { ok: false; message: string };
+
+/** An address that opens the server with no sign in may itself be a key, so it is confirmed before everyone on the team can see it. */
+export function stepAfterMcpProbe(answer: McpProbeAnswer): McpAddressStep {
+  if (!answer.ok) return { next: "refuse", message: answer.message };
+  return answer.opensWithoutSignIn ? { next: "warn" } : { next: "save" };
+}
+
 /** The server was read and nothing stops it being installed. */
 export function canInstall(preview: ModulePreview): boolean {
   return preview.ok && preview.problems.length === 0;

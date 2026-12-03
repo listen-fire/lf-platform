@@ -12,6 +12,7 @@ import { ListDetailLayout } from '@/components/list-detail/list-detail-layout';
 import { SkeletonPane } from '@/components/credentials/detail-sections';
 import { Button } from '@/components/ui';
 import { AddYourOwnDialog } from '@/components/modules/add-your-own-dialog';
+import { addChoices } from '@/components/modules/add-your-own-steps';
 
 import { AdapterList } from './adapter-list';
 import { AdapterPane } from './adapter-pane';
@@ -34,12 +35,12 @@ export function AdaptersLayout({ chosen }: { chosen: string | null }) {
           <Link href="/library?book=adapter-authoring" className="text-[12px] font-medium text-gray-600 hover:text-gray-900">
           How to build one
         </Link>
-          {data?.mayManage === true && (
+          {data !== undefined && addChoices({ mcpAvailable: data.mcpAvailable, mayManage: data.mayManage }).length > 0 && (
             <>
               <Button type="button" size="sm" onClick={() => setAdding(true)}>
                 Add your own
               </Button>
-              <AddYourOwnDialog open={adding} onClose={() => setAdding(false)} from="adapters" mcpAvailable={data.mcpAvailable} />
+              <AddYourOwnDialog open={adding} onClose={() => setAdding(false)} from="adapters" mcpAvailable={data.mcpAvailable} mayManage={data.mayManage} />
             </>
           )}
         </>

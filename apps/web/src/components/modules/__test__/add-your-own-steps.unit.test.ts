@@ -1,8 +1,10 @@
 import {
+  addChoices,
   addedHref,
   authStrategyFromForm,
   canInstall,
   firstStep,
+  stepAfterMcpProbe,
   type ModulePreview,
 } from "../add-your-own-steps";
 
@@ -88,4 +90,35 @@ describe("authStrategyFromForm", () => {
         false,
       );
   });
+});
+
+describe("addChoices", () => {
+  it("offers MCP to everyone and a module server to admins only", () => {
+    expect(addChoices({ mcpAvailable: true, mayManage: true })).toEqual([
+      "mcp",
+      "server",
+    ]);
+    expect(addChoices({ mcpAvailable: true, mayManage: false })).toEqual([
+      "mcp",
+    ]);
+    expect(addChoices({ mcpAvailable: false, mayManage: true })).toEqual([
+      "server",
+    ]);
+    expect(addChoices({ mcpAvailable: false, mayManage: false })).toEqual([]);
+  });
+});
+
+describe("stepAfterMcpProbe", () => {
+  it("an address that opens the server by itself is held for a warning", () =>
+    expect(stepAfterMcpProbe({ ok: true, opensWithoutSignIn: true })).toEqual({
+      next: "warn",
+    }));
+  it("an address that needs a sign in is saved as normal", () =>
+    expect(stepAfterMcpProbe({ ok: true, opensWithoutSignIn: false })).toEqual({
+      next: "save",
+    }));
+  it("a refused address shows the refusal and saves nothing", () =>
+    expect(
+      stepAfterMcpProbe({ ok: false, message: "That address is not public." }),
+    ).toEqual({ next: "refuse", message: "That address is not public." }));
 });

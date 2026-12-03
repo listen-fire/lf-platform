@@ -5,11 +5,11 @@
 // credential (a team admin's, which they may not use) shows its header and who
 // may use it, and nothing it holds.
 
-import { useEffect, useRef, useState } from 'react';
-import { KeyRound, MoreHorizontal, PenLine, RefreshCw, Trash2 } from 'lucide-react';
+import { KeyRound, PenLine, RefreshCw, Trash2 } from 'lucide-react';
 
 import type { RouterOutputs } from '@/lib/trpc';
 import { Button } from '@/components/ui';
+import { MoreMenu } from '@/components/list-detail/more-menu';
 
 import { builtInIconType, IconTile } from './credential-row';
 import { AccessSection, Card, Code, CopyButton, HoldsSection, ProgramSection, Row, UsedBySection } from './detail-sections';
@@ -51,58 +51,6 @@ function headerButton(action: CredentialAction, onAction: (a: CredentialAction) 
       return unreachable;
     }
   }
-}
-
-function MoreMenu({ onDelete }: { onDelete: () => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onPointerDown(e: MouseEvent) {
-      if (!(e.target instanceof Node) || ref.current?.contains(e.target)) return;
-      setOpen(false);
-    }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false);
-    }
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div ref={ref} className="relative">
-      <Button
-        type="button"
-        size="sm"
-        aria-label="More"
-        aria-expanded={open}
-        onClick={() => setOpen((was) => !was)}
-        className="!px-1.5"
-      >
-        <MoreHorizontal className="h-4 w-4" />
-      </Button>
-      {open && (
-        <div className="absolute right-0 top-full z-20 mt-1 min-w-[160px] overflow-hidden rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              onDelete();
-            }}
-            className="flex w-full cursor-pointer items-center gap-2 px-3 py-1.5 text-left text-[13px] text-red-600 hover:bg-red-50"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Delete
-          </button>
-        </div>
-      )}
-    </div>
-  );
 }
 
 function Header({
@@ -152,7 +100,11 @@ export function CredentialDetailView({
   const actions = (
     <>
       {detail.actions.map((action) => headerButton(action, onAction))}
-      {detail.actions.includes('delete') && <MoreMenu onDelete={() => onAction('delete')} />}
+      {detail.actions.includes('delete') && (
+        <MoreMenu
+          items={[{ label: 'Delete', icon: <Trash2 className={ACTION_ICON} />, danger: true, onSelect: () => onAction('delete') }]}
+        />
+      )}
     </>
   );
   const setter = { kind: 'credential', facts: detail } as const;

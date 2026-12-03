@@ -2191,38 +2191,105 @@ export const enum OpsDetailLevel {
     full = "full"
 }
 
+export interface OfferedField {
+    name: string;
+    type: string;
+    description: string | null;
+}
+export interface OfferedEvent {
+    name: string;
+    description: string | null;
+    /** Null when the landing is not described (a stub) or absent. */
+    fields: OfferedField[] | null;
+}
+export interface OfferedRecordType {
+    name: string;
+    description: string | null;
+    read: boolean;
+    create: boolean;
+    update: boolean;
+    delete: boolean;
+    fields: OfferedField[] | null;
+    moreFields: number;
+}
+export interface OfferedTool {
+    name: string;
+    description: string | null;
+}
+
+export type Through = {
+    id: string;
+    name: string;
+};
+export type AdapterDescription = {
+    state: 'needs-credential';
+} | {
+    state: 'failed';
+} | {
+    state: 'catalog';
+    through: Through | null;
+    events: OfferedEvent[];
+    records: OfferedRecordType[];
+    listenExample: string | null;
+} | {
+    state: 'tools';
+    through: Through;
+    tools: OfferedTool[];
+};
+
+export type AdapterKind = 'built-in' | 'server' | 'mcp';
 export interface AdapterListItem {
     slug: string;
     name: string;
     description: string;
-    origin: 'bundled' | 'team';
+    kind: AdapterKind;
     /** Movements can read records out of this system. */
     reads: boolean;
     /** Movements can create, update or delete records in this system. */
     writes: boolean;
     /** Can start a movement when something happens in this system. */
     listensForEvents: boolean;
-    /** `invalid`: a team module whose stored manifest this release can no longer read. */
+    /** `invalid`: a server whose stored manifest this release can no longer read. */
     state: 'ready' | 'invalid';
 }
+/** How a program uses the adapter: connect it (the line as written), listen to a run host unit by name, or neither. */
+export type AdapterUse = {
+    kind: 'connect';
+    line: string;
+    placeholder: boolean;
+} | {
+    kind: 'listen';
+} | {
+    kind: 'none';
+};
+export interface AdapterCredential {
+    id: string;
+    name: string;
+}
 export interface AdapterDetail extends AdapterListItem {
-    /** How a program connects it, as written (`acme_crm = connect #acme_crm`); null for a run host unit. */
-    connectLine: string | null;
-    /** Why there is no connect line, when the module needs a connection the caller has none of; null otherwise. */
-    connectLineMissing: string | null;
-    triggers: string[];
-    /** The methods that change records in the system. */
-    actions: string[];
-    connectType: string | null;
+    /** Null for a built-in. `by` is null when the creator is not stored. */
+    added: {
+        by: string | null;
+        on: string;
+    } | null;
+    use: AdapterUse;
+    /** The credentials the caller may use, oldest first; null when the adapter needs none. */
+    credentials: AdapterCredential[] | null;
     /** The service the credential form takes to connect it; null when this deployment offers no way. */
     connectRef: ServiceDescription['ref'] | null;
-    /** The names of the team's connections to it that the caller may use. */
-    connections: string[];
-    /** Where a team's module is served from; null for a bundled adapter. */
-    team: {
-        baseUrl: string;
-        fetchedAt: string | null;
-        invalidReason: string | null;
+    usedBy: {
+        id: string;
+        name: string;
+    }[];
+    /** Where an installed server is served from; null for any other kind. */
+    server: {
+        address: string;
+        lastRead: string | null;
+        problem: string | null;
+    } | null;
+    mcp: {
+        serverId: string;
+        credentialCount: number;
     } | null;
 }
 
@@ -2697,6 +2764,88 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
             }, AdapterDetail | null>;
+            describe: _trpc_server.BuildProcedure<"query", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    slug: string;
+                };
+                _input_out: {
+                    slug: string;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, AdapterDescription | null>;
+            probeMcpAddress: _trpc_server.BuildProcedure<"mutation", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    url: string;
+                };
+                _input_out: {
+                    url: string;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, {
+                opensWithoutSignIn: boolean;
+            }>;
+            removeMcpServer: _trpc_server.BuildProcedure<"mutation", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    serverId: string;
+                };
+                _input_out: {
+                    serverId: string;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, {
+                removed: true;
+            }>;
         }>;
         admin: _trpc_server.CreateRouterInner<_trpc_server.RootConfig<{
             ctx: {
@@ -8380,8 +8529,8 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 }, {
                     id: ResourceId;
                     type: ResourceType;
-                    name: string;
                     url: string | null;
+                    name: string;
                     created_at: Date;
                     document_id: DocumentId | null;
                     payload_data: unknown;

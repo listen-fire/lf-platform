@@ -1,13 +1,14 @@
 "use client";
 
-// Refresh and Remove for a team's own module, shown to admins only.
+// Refresh and Remove for a team's own module, in the ⋯ menu; shown to admins only.
 // After either, every page that lists modules reads again.
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { RefreshCw, Trash2 } from "lucide-react";
 
 import { trpc } from "@/lib/trpc";
-import { Button } from "@/components/ui";
+import { MoreMenu } from "@/components/list-detail/more-menu";
 
 import { RefreshModuleDialog } from "./refresh-module-dialog";
 import { RemoveModuleDialog } from "./remove-module-dialog";
@@ -33,14 +34,21 @@ export function ManageModule({
 
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" size="sm" onClick={() => setDialog("refresh")}>
-          Refresh
-        </Button>
-        <Button type="button" size="sm" onClick={() => setDialog("remove")}>
-          Remove
-        </Button>
-      </div>
+      <MoreMenu
+        items={[
+          {
+            label: "Refresh",
+            icon: <RefreshCw className="h-3.5 w-3.5" />,
+            onSelect: () => setDialog("refresh"),
+          },
+          {
+            label: "Remove",
+            icon: <Trash2 className="h-3.5 w-3.5" />,
+            danger: true,
+            onSelect: () => setDialog("remove"),
+          },
+        ]}
+      />
       <RefreshModuleDialog
         open={dialog === "refresh"}
         onClose={close}

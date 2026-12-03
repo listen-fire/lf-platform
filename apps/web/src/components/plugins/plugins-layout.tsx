@@ -40,7 +40,7 @@ export function PluginsLayout({ chosen }: { chosen: PluginAddress | null }) {
               <Button type="button" size="sm" onClick={() => setAdding(true)}>
                 Add your own
               </Button>
-              <AddYourOwnDialog open={adding} onClose={() => setAdding(false)} from="plugins" mcpAvailable={false} />
+              <AddYourOwnDialog open={adding} onClose={() => setAdding(false)} from="plugins" mcpAvailable={false} mayManage />
             </>
           )}
         </>
