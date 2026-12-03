@@ -95,6 +95,9 @@ function inputLabelled(html: string, label: string): string {
   return input;
 }
 
+// The attribute, not the `disabled:` styling classes every input carries.
+const DISABLED = /\sdisabled(=""|\s|>)/;
+
 const passwordInputs = (html: string) => html.match(/<input[^>]*type="password"/g) ?? [];
 
 describe('the credential form', () => {
@@ -202,6 +205,26 @@ describe('an MCP address that opens the server by itself', () => {
     expect(html).toContain('Everyone on the team will see this address.');
     expect(html).toContain('Save anyway');
     expect(html).not.toContain('>Save<');
+  });
+
+  it('locks every field while a save is in flight, so an answer cannot be about another address', () => {
+    const html = markup({ service: affinity, busy: true });
+    expect(inputLabelled(html, 'API key')).toMatch(DISABLED);
+    expect(inputLabelled(html, 'API base URL')).toMatch(DISABLED);
+  });
+
+  it('locks every field while the warning waits for a yes', () => {
+    const html = markup({ service: affinity, addressWarning: { onGoAhead: () => {}, onCancel: () => {} } });
+    expect(inputLabelled(html, 'API key')).toMatch(DISABLED);
+  });
+
+  it('leaves the fields editable otherwise', () => {
+    expect(inputLabelled(markup({ service: affinity }), 'API key')).not.toMatch(DISABLED);
+  });
+
+  it('words the warning plainly', () => {
+    const html = markup({ service: affinity, addressWarning: { onGoAhead: () => {}, onCancel: () => {} } });
+    expect(html).toContain('so a key may be inside it.');
   });
 
   it('shows no warning otherwise', () => {

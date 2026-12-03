@@ -50,6 +50,17 @@ export function stepAfterMcpProbe(answer: McpProbeAnswer): McpAddressStep {
   return answer.opensWithoutSignIn ? { next: "warn" } : { next: "save" };
 }
 
+/** A new credential's address is always asked about; an edit asks again only when the address was changed. */
+export function shouldProbeMcpSave(input: {
+  isNew: boolean;
+  typedAddress: string | undefined;
+  storedAddress: string | undefined;
+}): boolean {
+  if (input.isNew) return true;
+  if (input.typedAddress === undefined) return false;
+  return input.typedAddress.trim() !== (input.storedAddress ?? "").trim();
+}
+
 /** The server was read and nothing stops it being installed. */
 export function canInstall(preview: ModulePreview): boolean {
   return preview.ok && preview.problems.length === 0;

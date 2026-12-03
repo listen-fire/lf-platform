@@ -4,6 +4,7 @@ import {
   authStrategyFromForm,
   canInstall,
   firstStep,
+  shouldProbeMcpSave,
   stepAfterMcpProbe,
   type ModulePreview,
 } from "../add-your-own-steps";
@@ -121,4 +122,27 @@ describe("stepAfterMcpProbe", () => {
     expect(
       stepAfterMcpProbe({ ok: false, message: "That address is not public." }),
     ).toEqual({ next: "refuse", message: "That address is not public." }));
+});
+
+describe("shouldProbeMcpSave", () => {
+  it("probes a new credential's address", () => {
+    expect(
+      shouldProbeMcpSave({ isNew: true, typedAddress: "https://a", storedAddress: undefined }),
+    ).toBe(true);
+  });
+
+  it("probes an edit that changed the address", () => {
+    expect(
+      shouldProbeMcpSave({ isNew: false, typedAddress: "https://b", storedAddress: "https://a" }),
+    ).toBe(true);
+  });
+
+  it("does not probe an edit that left the address as stored", () => {
+    expect(
+      shouldProbeMcpSave({ isNew: false, typedAddress: "https://a", storedAddress: "https://a" }),
+    ).toBe(false);
+    expect(
+      shouldProbeMcpSave({ isNew: false, typedAddress: undefined, storedAddress: "https://a" }),
+    ).toBe(false);
+  });
 });

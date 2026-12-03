@@ -199,20 +199,45 @@ export function AddYourOwnDialog({
   };
 
   if (mcpForm) {
+    if (mcpRef === undefined) {
+      // The form needs the services list; until it answers, or when it cannot, the dialog says so.
+      return (
+        <Modal isOpen={open} onClose={close} title="Add your own" wide>
+          <div className="p-5 text-[13px]">
+            {services.isError || services.data !== undefined ? (
+              <p role="alert" className="text-red-600">
+                {services.isError
+                  ? "Couldn't load the services. Please try again."
+                  : "MCP servers can't be added here."}
+              </p>
+            ) : (
+              <p className="text-gray-500">Loading…</p>
+            )}
+          </div>
+          <div className={FOOTER}>
+            <Button
+              type="button"
+              variant="ghost"
+              className={FOOTER_BUTTON}
+              onClick={close}
+            >
+              Close
+            </Button>
+          </div>
+        </Modal>
+      );
+    }
     return (
-      <>
-        {mcpRef !== undefined && (
-          <CredentialForm
-            open={open}
-            onClose={close}
-            initial={mcpRef}
-            onSaved={(id) => {
-              close();
-              router.push(`/credentials/${id}`);
-            }}
-          />
-        )}
-      </>
+      <CredentialForm
+        open={open}
+        onClose={close}
+        initial={mcpRef}
+        backCloses={onlyMcp}
+        onSaved={(id) => {
+          close();
+          router.push(`/credentials/${id}`);
+        }}
+      />
     );
   }
 

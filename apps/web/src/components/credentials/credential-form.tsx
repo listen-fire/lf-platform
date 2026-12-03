@@ -14,7 +14,7 @@ import { Modal } from '@/components/ontology/modal';
 import { Button } from '@/components/ui';
 import { useConnectionUseChoice } from '@/components/access/creation';
 import { telegramStepAfter } from '@/components/access/connection-refusal';
-import { stepAfterMcpProbe, type McpProbeAnswer } from '@/components/modules/add-your-own-steps';
+import { shouldProbeMcpSave, stepAfterMcpProbe, type McpProbeAnswer } from '@/components/modules/add-your-own-steps';
 
 import { HowIcon, IconTile } from './credential-row';
 import { openSignInPopup, runSignIn, type SignInPopup } from './sign-in-popup';
@@ -32,6 +32,8 @@ export interface CredentialFormProps {
   changing?: { id: string; name: string; service: ServiceDescription };
   /** A credential was created or changed, by this id. */
   onSaved?: (id: string) => void;
+  /** The form is the dialog's only choice, so its back arrow closes the dialog rather than opening the services picker. */
+  backCloses?: boolean;
 }
 
 const LABEL = 'mb-1 block text-[12px] font-medium text-gray-600';
@@ -132,11 +134,13 @@ function FieldInput({
   value,
   onChange,
   changing,
+  locked,
 }: {
   field: DescribedField;
   value: string;
   onChange: (value: string) => void;
   changing: boolean;
+  locked: boolean;
 }) {
   const id = `credential-field-${field.name}`;
   // A secret is never sent back to the page, so a change leaves it as stored unless one is typed.
@@ -152,6 +156,7 @@ function FieldInput({
         type={inputType(field)}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        disabled={locked}
         placeholder={placeholder}
         autoComplete={field.secret ? 'new-password' : 'off'}
         className={`${INPUT} ${field.secret ? 'font-mono' : ''}`}
@@ -220,6 +225,9 @@ export function ServiceFormView(props: ServiceFormViewProps) {
   const guide = pasting ? (service.alternative?.guide ?? []) : service.guide;
   // The team's shared bot is named by the server, one per team.
   const named = service.how !== 'shared-bot';
+  // An address is asked about once and then saved as asked: while that answer is awaited or
+  // waiting for a yes, the fields cannot change under it.
+  const fieldsLocked = busy || props.addressWarning !== undefined;
 
   return (
     <>
@@ -277,6 +285,7 @@ export function ServiceFormView(props: ServiceFormViewProps) {
             value={props.fieldValue(field.name)}
             onChange={(value) => props.onValue(field.name, value)}
             changing={changing}
+            locked={fieldsLocked}
           />
         ))}
 
@@ -293,7 +302,7 @@ export function ServiceFormView(props: ServiceFormViewProps) {
 
         {props.addressWarning !== undefined && (
           <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] leading-relaxed text-amber-900">
-            This address opens the server without any key, so it may be a key itself. Everyone on the team will see this address. Save it anyway?
+            This address opens the server without any key, so a key may be inside it. Everyone on the team will see this address. Save it anyway?
           </div>
         )}
       </div>
@@ -492,7 +501,7 @@ function ServiceForm({
     }
   };
 
-  // A new MCP credential: the address is asked once, with no key, before anything is stored.
+  // A new or changed MCP address is asked once, with no key, before it is stored.
   const saveMcp = async (entry: Entry) => {
     const step = stepAfterMcpProbe(await askAddress(sent.url ?? ''));
     switch (step.next) {
@@ -516,7 +525,9 @@ function ServiceForm({
   const save = async () => {
     switch (service.how) {
       case 'key':
-        return isMcp && changing === undefined ? saveMcp({ kind: 'fields', values: sent }) : saveEntry({ kind: 'fields', values: sent });
+        return isMcp && shouldProbeMcpSave({ isNew: changing === undefined, typedAddress: sent.url, storedAddress: storedValues.get('url') })
+          ? saveMcp({ kind: 'fields', values: sent })
+          : saveEntry({ kind: 'fields', values: sent });
       case 'sign-in':
         return pasting ? saveEntry({ kind: 'fields', values: sent }) : signIn();
       case 'made-by-listen-fire':
@@ -571,7 +582,7 @@ function ServiceForm({
 
 // Mounted only while the modal is open, so every opening starts afresh, on
 // the service it was asked for or on the picker.
-function FormBody({ onClose, initial, changing, onSaved }: Omit<CredentialFormProps, 'open'>) {
+function FormBody({ onClose, initial, changing, onSaved, backCloses }: Omit<CredentialFormProps, 'open'>) {
   const services = trpc.views.credentials.services.useQuery(undefined, { enabled: changing === undefined });
   const [picked, setPicked] = useState<string | null>(initial === undefined ? null : refKey(initial));
   const service = changing?.service ?? services.data?.find((offered) => refKey(offered.ref) === picked);
@@ -582,7 +593,7 @@ function FormBody({ onClose, initial, changing, onSaved }: Omit<CredentialFormPr
         key={refKey(service.ref)}
         service={service}
         changing={changing}
-        onBack={changing === undefined ? () => setPicked(null) : undefined}
+        onBack={changing !== undefined ? undefined : backCloses === true ? onClose : () => setPicked(null)}
         onClose={onClose}
         onSaved={onSaved}
       />
