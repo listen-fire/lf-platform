@@ -217,12 +217,6 @@ function refreshedManifest(row: RemoteAdapterRow, wire: WireManifestResultShape)
   return { ...manifest, protocolVersion: wire.protocolVersion };
 }
 
-/** The package a stored module serves plugins under; null for one that serves none. */
-function storedPackageOf(row: RemoteAdapterRow): string | null {
-  const stored = StoredPackage.safeParse(row.manifest);
-  return stored.success ? (stored.data.plugins?.package ?? null) : null;
-}
-
 /** What the module's server offers now, what would stop it replacing what is
  *  stored, and which saved automations it would break (present when the read
  *  succeeded). */
@@ -236,7 +230,6 @@ export async function previewRefresh(
   const dependents = await dependentAutomations({
     teamId: input.teamId,
     slug: input.slug,
-    packageTag: storedPackageOf(held.row),
     proposed: refreshedManifest(held.row, held.read.manifest),
     audience: input.audience,
   });
@@ -256,7 +249,6 @@ export async function previewRemoval(input: { teamId: TeamId; slug: string; audi
     dependents: await dependentAutomations({
       teamId: input.teamId,
       slug: input.slug,
-      packageTag: storedPackageOf(row),
       proposed: null,
       audience: input.audience,
     }),

@@ -123,7 +123,7 @@ afterAll(async () => {
 });
 
 const dependents = (proposed: RemoteAdapterManifestFile | null, audience: CatalogAudience = everyone) =>
-  dependentAutomations({ teamId, slug: FAKE_CRM_ADAPTER_TYPE, packageTag: null, proposed, audience });
+  dependentAutomations({ teamId, slug: FAKE_CRM_ADAPTER_TYPE, proposed, audience });
 
 const withoutMethod = (method: string): RemoteAdapterManifestFile => ({ ...stored, methods: stored.methods.filter((m) => m !== method) });
 

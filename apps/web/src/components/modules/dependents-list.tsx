@@ -20,7 +20,8 @@ export function DependentsList({ dependents, change }: { dependents: ModuleDepen
   const breaking = dependents.breaking.length + dependents.hiddenBreaking > 0;
   const unchecked = dependents.unverified.length + dependents.hiddenUnverified > 0;
   if (!breaking && !unchecked) {
-    return <p className="text-[13px] text-gray-600">No saved automation would stop working.</p>;
+    // The check sees what a program's checker sees: a dropped trigger or write method can still break a run.
+    return <p className="text-[13px] text-gray-600">No saved automation we could check would stop working.</p>;
   }
   return (
     <div className="space-y-3">

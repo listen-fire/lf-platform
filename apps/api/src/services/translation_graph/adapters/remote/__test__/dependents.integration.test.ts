@@ -99,7 +99,7 @@ afterAll(async () => {
 });
 
 const dependents = (proposed: RemoteAdapterManifestFile | null, audience: CatalogAudience = everyone) =>
-  dependentAutomations({ teamId, slug: 'words', packageTag: '@acme/words', proposed, audience });
+  dependentAutomations({ teamId, slug: 'words', proposed, audience });
 
 describe('the automations a module change would break', () => {
   it('a refresh that drops a plugin lists the automation that calls it', async () => {
@@ -125,6 +125,51 @@ describe('the automations a module change would break', () => {
     expect(d).toEqual({ breaking: [], hiddenBreaking: 1, unverified: [], hiddenUnverified: 0, checked: 1 });
     readable.add(movementId);
     expect((await dependents(null, caller)).breaking.map((b) => b.name)).toEqual(['tags companies']);
+  });
+});
+
+describe('an automation that imports a plugin by its bare name', () => {
+  const BARE = `
+import { initials } from plugins
+function tag(go: <manual-[:Invocations]->>) {
+  initials("Vireo Robotics")
+}
+listen to manual-[:Invocations]-> fire tag
+`;
+  let bareTeam: TeamId;
+
+  beforeAll(async () => {
+    bareTeam = randomUUID() as TeamId;
+    await getCoreQb(['team'])
+      .insertInto('team')
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .values({ id: bareTeam, name: `dependents-bare-${bareTeam.slice(0, 8)}` } as any)
+      .execute();
+    await installModuleByAddress({
+      teamId: bareTeam,
+      userId: randomUUID() as UserId,
+      server: { baseUrl: words.baseUrl, authStrategy: { kind: 'bearer' }, secret: FAKE_PLUGIN_TOKEN },
+      use: TEAM,
+    });
+    const saved = await saveMovement({ audience: everyone, teamId: bareTeam, source: BARE, name: 'initials by bare name' });
+    if (!saved.ok) throw new Error(`the automation saves: ${JSON.stringify(saved)}`);
+  });
+
+  afterAll(async () => {
+    await cleanupTeam(bareTeam);
+  });
+
+  it('a removal preview names it', async () => {
+    const preview = await previewRemoval({ teamId: bareTeam, slug: 'words', audience: everyone });
+    expect(preview.dependents).toMatchObject({ checked: 1, hiddenBreaking: 0 });
+    expect(preview.dependents.breaking.map((b) => b.name)).toEqual(['initials by bare name']);
+  });
+
+  it('a refresh that drops the plugin names it, and one that keeps it does not', async () => {
+    const drops = await dependentAutomations({ teamId: bareTeam, slug: 'words', proposed: await proposedWithout('initials'), audience: everyone });
+    expect(drops.breaking.map((b) => b.name)).toEqual(['initials by bare name']);
+    const keeps = await dependentAutomations({ teamId: bareTeam, slug: 'words', proposed: await proposedWithout('is-short'), audience: everyone });
+    expect(keeps).toMatchObject({ breaking: [], checked: 1 });
   });
 });
 
