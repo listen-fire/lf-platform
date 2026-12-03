@@ -111,12 +111,15 @@ describe('runPage', () => {
     );
   });
 
-  it('values deleted by the sweep read as deleted, with the team\'s days', async () => {
+  it('values deleted by the sweep read as deleted, after 7 days for a run that succeeded, else the team\'s days', async () => {
     const { runId } = await welcomeRun({ keepValues: true, text: 'Acme' });
     await getAutomationsQb(['run_step_values']).deleteFrom('run_step_values').where('run_id', '=', runId as never).execute();
     const page = await debuggerPage(runId);
+    expect(page.run.outcome).toBe('succeeded');
     expect(page.values).toBe('deleted');
-    expect(page.valuesDays).toBe(30);
+    expect(page.valuesDays).toBe(7);
+    await getAutomationsQb(['trigger_run']).updateTable('trigger_run').set({ status: 'failed' }).where('id', '=', runId as never).execute();
+    expect((await debuggerPage(runId)).valuesDays).toBe(30);
   });
 
   it('every place names a file whose text hashes to it, and the files are the automation and its library', async () => {

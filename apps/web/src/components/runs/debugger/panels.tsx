@@ -3,7 +3,16 @@
 // The debugger's side panels: this step, the names in scope, the call stack and
 // the writes so far, each collapsible.
 
-import { recordedValueOf, type DebugStep, type RecordedValue, type WriteSoFar } from "platform-constants/run_steps";
+import {
+  recordedValueOf,
+  writeShown,
+  type DebugStep,
+  type RecordedValue,
+  type ScopeEntry,
+  type ShownValue,
+  type WriteShown,
+  type WriteSoFar,
+} from "platform-constants/run_steps";
 
 import { prettyTarget } from "../run-summary";
 
@@ -36,14 +45,14 @@ export function Panel(props: { title: string; children: React.ReactNode }) {
   );
 }
 
-function Pairs(props: { pairs: Array<{ name: string; value: RecordedValue | null; fresh?: boolean }> }) {
+function Pairs(props: { pairs: Array<{ name: string; value: ShownValue; fresh?: boolean; note?: string }> }) {
   return (
     <dl className="my-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-[3px]">
       {props.pairs.map((pair) => (
         <div key={pair.name} className="contents">
           <dt className="font-mono text-[12px] text-dim">{pair.name}</dt>
           <dd className={`m-0 min-w-0 font-mono text-[12px] [font-variant-ligatures:none] ${pair.fresh ? "-ml-1 rounded bg-[#f3f7e6] px-1" : ""}`}>
-            <RecordedValueText value={pair.value} />
+            <RecordedValueText value={pair.value} note={pair.note} />
           </dd>
         </div>
       ))}
@@ -128,7 +137,7 @@ function StepDetail(props: {
     case "wait":
       return <p className="text-[12px] text-dim">The run waited here, then carried on when it woke.</p>;
     case "skipped":
-      return <p className="text-[12px] text-dim">The trace follows the first iterations of a walk only.</p>;
+      return <p className="text-[12px] text-dim">The trace follows the first iterations only.</p>;
     case "value":
       return <Pairs pairs={step.sets} />;
     case "walk":
@@ -164,7 +173,7 @@ export function ThisStep(props: {
   );
 }
 
-export function ScopeList(props: { frameName: string; scope: Array<{ name: string; value: RecordedValue | null; fresh: boolean }> }) {
+export function ScopeList(props: { frameName: string; scope: ScopeEntry[] }) {
   if (props.scope.length === 0) return <span className="text-[12px] text-dim">Nothing set yet in {props.frameName}.</span>;
   return (
     <>
@@ -198,8 +207,10 @@ export function CallStack(props: {
   );
 }
 
-const OUTCOME_TAG: Record<WriteSoFar["outcome"], { label: string; tone: string }> = {
+const OUTCOME_TAG: Record<WriteShown, { label: string; tone: string }> = {
   landed: { label: "landed", tone: "bg-ok-wash text-ok" },
+  // Into the run's own graph: nothing was meant to reach a system.
+  written: { label: "written", tone: "bg-panel text-dim" },
   not_landed: { label: "not landed", tone: "bg-panel text-dim" },
   failed: { label: "refused", tone: "bg-red-100 text-bad" },
 };
@@ -209,7 +220,7 @@ export function WritesSoFar(props: { writes: WriteSoFar[]; showIds: boolean; onG
   return (
     <>
       {props.writes.map((write) => {
-        const tag = OUTCOME_TAG[write.outcome];
+        const tag = OUTCOME_TAG[writeShown(write.outcome, write.into)];
         const record = write.record;
         return (
           <button

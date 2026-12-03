@@ -2,14 +2,16 @@
  * Whether this team's runs keep what each step saw, and for how long. Off by
  * default: a run then keeps where each step ran, so its page still steps
  * through every line, and says "values not kept" where a value would be.
- * Runs an author starts to test keep their values either way, for the same
- * period, so an author (or their agent) can check what a run saw. Turning
+ * The days chosen are how long a failed run keeps its values; a run that
+ * succeeded keeps them 7 days at most. Runs an author starts to test keep
+ * their values either way, for the same periods, so an author (or their
+ * agent) can check what a run saw. Turning
  * values off takes a second click, because the sweep then deletes what was
  * kept within the hour. The card is drawn from props alone, so the page owns
  * the queries.
  */
 
-import { STEP_VALUE_DAYS, type StepValueDays } from "platform-constants/step_values";
+import { STEP_VALUE_DAYS, SUCCEEDED_RUN_VALUE_DAYS, type StepValueDays } from "platform-constants/step_values";
 
 import { Button } from "@/components/ui";
 
@@ -18,14 +20,22 @@ import { Card } from "../card";
 export const TURN_OFF_CONSEQUENCE =
   "The values kept from runs a listener started are deleted within the hour. Test runs keep theirs until their days are up.";
 
+/** How long runs keep their values, in words: one period when the team's
+ *  days are no longer than a succeeded run's, else one for each outcome. */
+function periods(days: StepValueDays): string {
+  return days <= SUCCEEDED_RUN_VALUE_DAYS
+    ? `for ${days} days`
+    : `for ${SUCCEEDED_RUN_VALUE_DAYS} days when they succeed, and ${days} days otherwise`;
+}
+
 export function stepValuesSummary(keep: boolean, days: StepValueDays): string {
   return keep
-    ? `On: runs keep what each step saw for ${days} days, then delete it.`
+    ? `On: runs keep what each step saw ${periods(days)}, then delete it.`
     : "Off: runs keep where each step ran, not what it saw.";
 }
 
 export function testRunsLine(days: StepValueDays): string {
-  return `Runs you start to test keep what each step saw either way, for ${days} days.`;
+  return `Runs you start to test keep what each step saw either way, ${periods(days)}.`;
 }
 
 export interface StepValuesCardProps {

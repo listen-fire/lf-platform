@@ -4,10 +4,11 @@
 // default for every team, so a run keeps where each step ran and nothing from
 // the event or a connected system. Runs an author starts to test keep their
 // values either way. The hourly sweep (`sweep.ts`) deletes kept values past
-// `days`, and a listener's runs' values once the team turns values off.
+// `days` (7 days for a run that succeeded), and a listener's runs' values once
+// the team turns values off.
 
 import type { Recording } from 'engine-contracts';
-import { DEFAULT_STEP_VALUE_DAYS, isStepValueDays, type StepValueDays } from 'platform-constants/step_values';
+import { DEFAULT_STEP_VALUE_DAYS, STEP_VALUE_BYTES, isStepValueDays, type StepValueDays } from 'platform-constants/step_values';
 
 import { getAutomationsQb } from '../../lib/kysely';
 
@@ -87,9 +88,11 @@ export function runRecordingFor(input: {
   return { level: input.engine === 'this_release' ? 'places' : 'none', reason };
 }
 
-/** The engine's recording option for a run at `level`. */
+/** The engine's recording option for a run at `level`. A run that records
+ *  values keeps up to `STEP_VALUE_BYTES` of them: the engine's own default
+ *  (256 KB) ran out partway through an ordinary loop. */
 export function engineRecordingOf(level: TraceLevel): Recording {
-  return { level };
+  return level === 'values' ? { level, maxValueBytes: STEP_VALUE_BYTES } : { level };
 }
 
 export function isTraceLevel(value: string | null | undefined): value is TraceLevel {

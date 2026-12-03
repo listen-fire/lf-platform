@@ -9,6 +9,8 @@
 // Everything else the event or a connected system put on the trace stays out:
 // the recorder never stored it.
 
+import { valueDaysOf } from 'platform-constants/step_values';
+
 import type { TriggerRunId } from '../../generated/kysely/automations/TriggerRun';
 import { getAutomationsQb } from '../../lib/kysely';
 import { readStepValues, type RecordingReason } from '../step_values/setting';
@@ -41,7 +43,8 @@ export type RunPage =
       ranVersion: number | null;
       firedFunction: string;
       values: ValuesState;
-      /** The team's days, for "deleted after N days". */
+      /** The run's days (the team's, cut to 7 for a run that succeeded; any other run
+       *  keeps the team's), for "deleted after N days". */
       valuesDays: number | null;
       /** The rule that chose the run's level; null on a run that names none. */
       recordingReason: RecordingReason | null;
@@ -104,13 +107,16 @@ function valuesStateOf(input: { host: string; level: string | null; segments: Tr
 }
 
 /** A segment's placed entries, each `write` joined to the record it stored:
- *  its index counts within the segment's own writes. */
+ *  its index counts within the segment's own writes. A segment whose values
+ *  are no longer kept loses its `values_left_out` too: every value is gone,
+ *  and the debugger must not blame the run's value budget for that. */
 export function placedEntries(segment: TraceSegment, runDryRun: boolean): unknown[] {
   const out: unknown[] = [];
   for (const entry of segment.entries) {
     if (!isObject(entry)) continue;
     const kind = typeof entry.kind === 'string' ? entry.kind : '';
     if (entry.place === undefined && !UNPLACED_KEPT.has(kind) && !isFiredCall(entry)) continue;
+    if (kind === 'values_left_out' && !segment.valuesKept) continue;
     if (kind === 'write' && typeof entry.writeIndex === 'number') {
       const plan = segment.writes[entry.writeIndex];
       if (isObject(plan)) {
@@ -218,7 +224,10 @@ export async function runPage(input: {
     ranVersion,
     firedFunction: firedFunctionOf(row.steps),
     values,
-    valuesDays: values === 'deleted' ? (await readStepValues(input.teamId)).days : null,
+    valuesDays:
+      values === 'deleted'
+        ? valueDaysOf({ succeeded: run.outcome === 'succeeded', teamDays: (await readStepValues(input.teamId)).days })
+        : null,
     recordingReason: isRecordingReason(row.recording_reason) ? row.recording_reason : null,
     event,
     files: await fileTexts({

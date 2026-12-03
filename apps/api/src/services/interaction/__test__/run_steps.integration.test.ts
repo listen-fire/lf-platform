@@ -7,6 +7,17 @@ jest.mock('../../translation_graph/movement/catalog', () => {
   const actual = jest.requireActual('../../translation_graph/movement/catalog');
   return { ...actual, runCatalogSnapshotForTeam: jest.fn() };
 });
+// A test may lower the run's value limit, to reach it without 4 MB of values.
+let mockValueBytes: number | undefined;
+jest.mock('platform-constants/step_values', () => {
+  const actual = jest.requireActual('platform-constants/step_values');
+  return {
+    ...actual,
+    get STEP_VALUE_BYTES() {
+      return mockValueBytes ?? actual.STEP_VALUE_BYTES;
+    },
+  };
+});
 jest.mock('../../translation_graph/adapters/resolve', () => {
   const actual = jest.requireActual('../../translation_graph/adapters/resolve');
   return { ...actual, resolveAdapter: jest.fn() };
@@ -32,6 +43,11 @@ import {
   failureStep,
   linesRan,
   scopeAt,
+  isLeftOut,
+  SOME_WRITES_NOT_SHOWN,
+  VALUE_LIMIT_RAN_OUT,
+  shortValue,
+  writeShown,
   stackAt,
   stepOut,
   stepOver,
@@ -92,6 +108,7 @@ const lineOf = (steps: DebugStep[], index: number) => steps[index].place?.line;
 const names = (stack: Array<{ name: string }>) => stack.map((frame) => frame.name);
 
 afterEach(async () => {
+  mockValueBytes = undefined;
   for (const teamId of teams.splice(0)) await cleanupTeam(teamId);
   jest.clearAllMocks();
 });
@@ -144,7 +161,7 @@ describe.each([false, true])('the step model, values kept: %s', (keepValues) => 
     const scope = scopeAt(steps, failed);
     if (keepValues) {
       // A frame's arguments are in scope from the call that opened it.
-      expect(scope.map((s) => [s.name, s.value?.value])).toEqual([['name', 'Vireo Robotics']]);
+      expect(scope.map((s) => [s.name, s.value])).toEqual([['name', expect.objectContaining({ value: 'Vireo Robotics' })]]);
     } else {
       // Below values a call carries no arguments, so only what the frame set is named.
       expect(scope).toEqual([]);
@@ -177,8 +194,81 @@ it('a walk of 10,000 records: one skipped step, and step over lands past the wal
   const { steps } = await recorded({ keepValues: false, source: WALK, text: 'walk', messages: 10_000, resume: false });
   const walk = steps.findIndex((step) => step.kind === 'walk');
   const skipped = steps.filter((step) => step.kind === 'skipped');
-  expect(skipped.map((step) => [step.title, step.skipped])).toEqual([['Iterations 21 to 10,000 not recorded', { from: 21, to: 10_000 }]]);
+  expect(skipped.map((step) => [step.title, step.skipped])).toEqual([['Iterations 21 to 10,000 not recorded', { from: 21, to: 10_000, of: 's0' }]]);
   expect(steps.filter((step) => step.place?.line === 5)).toHaveLength(20);
   const over = stepOver(steps, walk);
   expect([steps[over].kind, lineOf(steps, over)]).toEqual(['write', 7]);
+});
+
+/** The shape of a real automation: an in-memory graph filled by `map` over
+ *  25 items, then read back by a second `map` whose function names each entry. */
+const GRAPH_LINES = [
+  'node Item {', //                                                   1
+  '  name: <text>', //                                                2
+  '}', //                                                             3
+  '', //                                                              4
+  'function go(run: <manual-[:Invocations]->>) {', //                 5
+  '  items = [%ITEMS%]', //                                           6
+  '  bag = node { entries: <Item> order by arrival }', //             7
+  '  land = (s: <text>) => {', //                                     8
+  '    write bag-[:entries]-> { name: s }', //                        9
+  '  }', //                                                          10
+  '  map(items, land)', //                                           11
+  '  map(bag-[:entries]->, (e) => {', //                             12
+  '    seen = e.name', //                                            13
+  '    return null', //                                              14
+  '  })', //                                                         15
+  '}', //                                                            16
+  '', //                                                             17
+  'listen to manual-[:Invocations]-> fire go', //                    18
+];
+const graphSource = (item: (i: number) => string) =>
+  GRAPH_LINES.join('\n').replace('%ITEMS%', Array.from({ length: 25 }, (_, i) => JSON.stringify(item(i))).join(', '));
+
+/** Nothing in the run reads as "values not kept" or as a limit that ran out. */
+function valueWords(steps: DebugStep[]): string[] {
+  return steps.flatMap((step) => step.sets.map((set) => shortValue(set.value)));
+}
+
+describe('a graph the run builds, recorded at values', () => {
+  it('shows what the graph holds, says its writes are written, and records the function parameter', async () => {
+    const { steps } = await recorded({ keepValues: true, source: graphSource((i) => `item ${i}`), text: 'graph', resume: false });
+
+    // The 20 writes the trace followed went into the run's own graph, so none reads as "not landed".
+    const writes = writesUpTo(steps, steps.length - 1);
+    expect(writes).toHaveLength(20);
+    for (const write of writes) {
+      expect(write.into).toEqual({ name: 'bag', path: ['entries'] });
+      expect(writeShown(write.outcome, write.into)).toBe('written');
+    }
+
+    // The graph in Scope after the first map holds the 20 entries recorded, and says which iterations it lacks.
+    const afterFill = steps.findIndex((step) => step.place?.line === 12);
+    const bag = scopeAt(steps, afterFill).find((entry) => entry.name === 'bag');
+    if (bag === undefined || bag.value === null || isLeftOut(bag.value)) throw new Error('bag in scope with a value');
+    expect(bag.value.value).toEqual({ entries: Array.from({ length: 20 }, (_, i) => ({ name: `item ${i}` })) });
+    expect(bag.note).toBe(`${SOME_WRITES_NOT_SHOWN} (iterations 21 to 25 not recorded)`);
+
+    // The second map's parameter `e` has a value on each pass the trace recorded.
+    const passes = steps.filter((step) => step.sets.some((set) => set.name === 'e'));
+    expect(passes).toHaveLength(20);
+    for (const pass of passes) {
+      const e = pass.sets.find((set) => set.name === 'e')?.value ?? null;
+      if (e === null || isLeftOut(e)) throw new Error('e has a recorded value');
+      expect(e.value).toEqual({ name: expect.stringMatching(/^item \d+$/) });
+    }
+
+    // Nothing in the run says values were not kept.
+    expect(valueWords(steps)).not.toContain('values not kept');
+  });
+
+  it('says the run\'s value limit ran out, not "values not kept", when the limit refuses a value', async () => {
+    mockValueBytes = 600;
+    const { steps } = await recorded({ keepValues: true, source: graphSource((i) => `item ${i} ${'x'.repeat(400)}`), text: 'graph', resume: false });
+    const left = steps.flatMap((step) => step.sets.filter((set) => set.value !== null && isLeftOut(set.value)));
+    expect(left.length).toBeGreaterThan(0);
+    const words = valueWords(steps);
+    expect(words).toContain(VALUE_LIMIT_RAN_OUT);
+    expect(words).not.toContain('values not kept');
+  });
 });
