@@ -137,7 +137,7 @@ function StepDetail(props: {
     case "wait":
       return <p className="text-[12px] text-dim">The run waited here, then carried on when it woke.</p>;
     case "skipped":
-      return <p className="text-[12px] text-dim">The trace follows the first iterations of a walk only.</p>;
+      return <p className="text-[12px] text-dim">The trace follows the first iterations only.</p>;
     case "value":
       return <Pairs pairs={step.sets} />;
     case "walk":

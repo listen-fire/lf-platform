@@ -10,7 +10,6 @@
 // earlier in the run, because a resumed segment re-enters frames without new
 // `call` entries.
 
-import { STEP_VALUE_BYTES_WORDS } from './step_values';
 
 /** Where a step's statement is written (listen-fire `docs/contracts/run-trace.md`). */
 export interface TracePlace {
@@ -86,7 +85,9 @@ export interface DebugStep {
   title: string;
   sets: Array<{ name: string; value: ShownValue }>;
   outcome?: boolean | WriteOutcome | 'failed';
-  skipped?: { from: number; to: number };
+  /** Iterations a walk or a collection built-in ran without the trace
+   *  following them; `of` is the address its members sit under. */
+  skipped?: { from: number; to: number; of: string };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -126,7 +127,7 @@ export function isLeftOut(value: ShownValue): value is ValueLeftOut {
 const LEFT_OUT: ValueLeftOut = { leftOut: 'value_limit' };
 
 /** What a value the budget refused says, wherever it is shown. */
-export const VALUE_LIMIT_RAN_OUT = `the run's value limit (${STEP_VALUE_BYTES_WORDS}) ran out before this step`;
+export const VALUE_LIMIT_RAN_OUT = "the run's value limit ran out before this step";
 
 function isCut(cut: unknown): cut is { at: string; chars: number } | { at: string; items: number } {
   return isObject(cut) && typeof cut.at === 'string' && (typeof cut.chars === 'number' || typeof cut.items === 'number');
@@ -288,13 +289,14 @@ export function buildDebugSteps(input: { trace: unknown[]; firedFunction: string
     { kind: 'start', place: null, address: '', frame: '', depth: 0, entries: [], title: `${input.firedFunction} starts`, sets: [] },
   ];
   let open: { place: TracePlace; address: string; entries: Array<Record<string, unknown>> } | null = null;
-  // Walks whose iterations past the cap were not recorded: one `skipped` step
-  // goes in where the trace leaves the walk.
-  const walks: Array<{ address: string; place: TracePlace; from: number; to: number }> = [];
+  // Walks and collection built-ins whose iterations past the cap were not
+  // recorded: one `skipped` step goes in where the trace leaves them. `of` is
+  // the address their members sit under.
+  const walks: Array<{ address: string; of: string; place: TracePlace; from: number; to: number }> = [];
   const leaveWalks = (nextAddress: string | null) => {
     while (walks.length > 0) {
       const walk = walks[walks.length - 1];
-      if (nextAddress !== null && nextAddress.startsWith(`${walk.address}.`)) return;
+      if (nextAddress !== null && nextAddress.startsWith(`${walk.of}.`)) return;
       walks.pop();
       const frames = framesOf(walk.address);
       steps.push({
@@ -306,7 +308,7 @@ export function buildDebugSteps(input: { trace: unknown[]; firedFunction: string
         entries: [],
         title: `Iterations ${plural(walk.from)} to ${plural(walk.to)} not recorded`,
         sets: [],
-        skipped: { from: walk.from, to: walk.to },
+        skipped: { from: walk.from, to: walk.to, of: walk.of },
       });
     }
   };
@@ -314,16 +316,27 @@ export function buildDebugSteps(input: { trace: unknown[]; firedFunction: string
     if (open === null) return;
     const step = finish(open, refused);
     steps.push(step);
-    const block = open.entries.find((entry) => entry.kind === 'block');
-    if (block !== undefined && typeof block.recorded === 'number' && typeof block.positions === 'number' && block.recorded < block.positions) {
-      walks.push({ address: open.address, place: open.place, from: block.recorded + 1, to: block.positions });
+    for (const block of open.entries.filter((entry) => entry.kind === 'block')) {
+      if (typeof block.recorded === 'number' && typeof block.positions === 'number' && block.recorded < block.positions) {
+        walks.push({
+          address: open.address,
+          of: typeof block.address === 'string' ? block.address : open.address,
+          place: open.place,
+          from: block.recorded + 1,
+          to: block.positions,
+        });
+      }
     }
     open = null;
   };
   for (const raw of input.trace) {
     if (!isObject(raw)) continue;
     const place = placeOf(raw);
-    const address = typeof raw.address === 'string' ? raw.address : null;
+    const traced = typeof raw.address === 'string' ? raw.address : null;
+    // A collection built-in's `block` sits at the call's own address
+    // (`s1.c0`), a walk's at its statement's. The built-in is part of its
+    // statement's step, as a walk is, not a call's body of its own.
+    const address = traced !== null && raw.kind === 'block' ? statementOfBlock(traced) : traced;
     if (place === null || address === null) {
       // No statement calls the function a listen fires, so its `call` has no
       // place; the start step is where its arguments belong. A segment's
@@ -343,6 +356,12 @@ export function buildDebugSteps(input: { trace: unknown[]; firedFunction: string
   close();
   leaveWalks(null);
   return steps;
+}
+
+/** The statement a block at `address` belongs to: a collection built-in's
+ *  address ends in the call (`s1.c0`), a walk's is its statement's. */
+function statementOfBlock(address: string): string {
+  return address.replace(/(^|\.)c\d+$/, '');
 }
 
 function isInsideIteration(step: DebugStep, of: DebugStep): boolean {
@@ -421,6 +440,9 @@ interface Held {
   /** Addresses of the writes rebuilt into it, for a walk that skipped passes. */
   written: string[];
   stale: boolean;
+  /** Iterations not recorded of a walk or collection built-in that wrote into
+   *  it, as "21 to 25". */
+  notRecorded: string[];
 }
 
 /** The names in scope in the current step's frame, as of that step: the
@@ -435,7 +457,7 @@ export function scopeAt(steps: DebugStep[], at: number): ScopeEntry[] {
   const caller = callerOf(steps, current.frame, at);
   if (caller !== null) {
     for (const [name, value] of Object.entries(caller.args ?? {})) {
-      scope.set(name, { value: recordedValueOf(value), fresh: false, from: `call ${caller.step}`, own: false, written: [], stale: false });
+      scope.set(name, { value: recordedValueOf(value), fresh: false, from: `call ${caller.step}`, own: false, written: [], stale: false, notRecorded: [] });
     }
   }
   const replay: Replay = { steps, frame: current.frame, at, scope, landings: new Map() };
@@ -448,15 +470,21 @@ export function scopeAt(steps: DebugStep[], at: number): ScopeEntry[] {
     if (step.frame !== current.frame) continue;
     if (isIterationBinding(step.address) && !isWithin(current.address, step.address)) continue;
     for (const set of step.sets) {
-      scope.set(set.name, { value: set.value, fresh: i === at, from: `${i} ${set.name}`, own: false, written: [], stale: false });
+      scope.set(set.name, { value: set.value, fresh: i === at, from: `${i} ${set.name}`, own: false, written: [], stale: false, notRecorded: [] });
     }
   }
-  return [...scope].map(([name, held]) => ({
-    name,
-    value: held.value,
-    fresh: held.fresh,
-    ...(held.stale ? { note: SOME_WRITES_NOT_SHOWN } : {}),
-  }));
+  return [...scope].map(([name, held]) => {
+    const note = noteOf(held);
+    return { name, value: held.value, fresh: held.fresh, ...(note !== null ? { note } : {}) };
+  });
+}
+
+/** Said when the writes missing are only those of iterations the trace did
+ *  not follow, and which they are; else the general note. */
+function noteOf(held: Held): string | null {
+  if (held.stale) return SOME_WRITES_NOT_SHOWN;
+  if (held.notRecorded.length === 0) return null;
+  return `${SOME_WRITES_NOT_SHOWN} (iterations ${held.notRecorded.join('; ')} not recorded)`;
 }
 
 // Rebuilding a graph the run built, from the writes into it. A write into the
@@ -722,8 +750,10 @@ function contains(value: unknown, target: unknown): boolean {
 /** A walk that recorded only its first passes: a graph its recorded passes
  *  wrote into had more written by the passes after them. */
 function skippedPasses(replay: Replay, step: DebugStep): void {
+  if (step.skipped === undefined) return;
+  const { from, to, of } = step.skipped;
   for (const held of replay.scope.values()) {
-    if (held.written.some((address) => isWithin(address, step.address))) held.stale = true;
+    if (held.written.some((address) => isWithin(address, of))) held.notRecorded.push(`${plural(from)} to ${plural(to)}`);
   }
 }
 

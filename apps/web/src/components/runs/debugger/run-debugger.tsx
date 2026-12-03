@@ -18,7 +18,6 @@ import {
   valuesLeftOut,
   writesUpTo,
 } from "platform-constants/run_steps";
-import { STEP_VALUE_BYTES_WORDS } from "platform-constants/step_values";
 
 import { CodeView } from "./code-view";
 import { CallStack, Panel, ScopeList, ThisStep, WritesSoFar } from "./panels";
@@ -45,7 +44,7 @@ export function valuesNotice(page: Pick<DebuggerPage, "values" | "valuesDays" | 
  *  it left without their values; none when it never ran out. */
 export function leftOutNotice(steps: number): string | null {
   if (steps === 0) return null;
-  return `The run's value limit (${STEP_VALUE_BYTES_WORDS}) ran out: ${steps.toLocaleString("en-US")} step${steps === 1 ? "" : "s"} kept no values.`;
+  return `The run's value limit ran out: ${steps.toLocaleString("en-US")} step${steps === 1 ? "" : "s"} kept no values.`;
 }
 
 function inField(target: EventTarget | null): boolean {

@@ -182,7 +182,7 @@ describe("a run whose value limit ran out", () => {
     expect(valueOf(trace, 'n')).toEqual({ value: 3 });
     const steps = buildDebugSteps({ trace, firedFunction: 'go' });
     expect(linesRan(steps, steps.length - 1, 'sha256:root').get(2)?.inline).toBe(`big = ${VALUE_LIMIT_RAN_OUT}`);
-    expect(VALUE_LIMIT_RAN_OUT).toBe("the run's value limit (4 MB) ran out before this step");
+    expect(VALUE_LIMIT_RAN_OUT).toBe("the run's value limit ran out before this step");
   });
 
   it('says values were not kept where nothing says the limit ran out', () => {
@@ -412,7 +412,60 @@ describe('a graph the run built', () => {
     expect(valueIn(steps, inside, 'bag')).not.toHaveProperty('note');
     expect(valueIn(steps, steps.length - 1, 'bag')).toMatchObject({
       value: { value: { entries: [{ name: 'a' }] } },
-      note: 'some writes into it are not shown here',
+      note: 'some writes into it are not shown here (iterations 2 to 30 not recorded)',
     });
+  });
+
+  // map(items, land) over 25 items with 20 followed: listen-fire 0.16.4 traces the built-in's own
+  // `block` at the call's address (`s2.c0`), then each member under it.
+  const capped = (members: number) => [
+    { kind: 'recording', level: 'values', files: [] },
+    statement('s0', 8),
+    set('bag', { entries: [] }, 's0', 8),
+    statement('s2', 12),
+    { kind: 'block', root: 'map', positions: 25, recorded: members, address: 's2.c0', place: at(12) },
+    ...Array.from({ length: members }, (_, i) => [
+      set('s', `m${i}`, `s2.c0.i${i}`, 12),
+      statement(`s2.c0.i${i}.s0`, 10),
+      write(`s2.c0.i${i}.s0`, 10, bag, { name: `m${i}` }),
+    ]).flat(),
+    statement('s3', 13),
+  ];
+
+  it('treats a collection built-in\'s count as a walk\'s: one step in its statement, then the iterations it did not record', () => {
+    const steps = buildDebugSteps({ trace: capped(20), firedFunction: 'go' });
+    const call = steps.findIndex((step) => step.kind === 'walk');
+    expect(steps[call]).toMatchObject({ address: 's2', frame: '', depth: 0, title: 'Goes through 25 items' });
+    expect(steps.filter((step) => step.kind === 'skipped')).toEqual([
+      expect.objectContaining({ title: 'Iterations 21 to 25 not recorded', address: 's2', frame: '', skipped: { from: 21, to: 25, of: 's2.c0' } }),
+    ]);
+    // The skipped step sits where the built-in ends, before the next statement.
+    expect(steps.map((step) => step.address).slice(-2)).toEqual(['s2', 's3']);
+    // Its members are inside it: stepping over the call lands on the next statement.
+    expect(steps[stepOver(steps, call)].address).toBe('s3');
+  });
+
+  it('says which iterations a collection built-in did not record, on the graph its members wrote into', () => {
+    const steps = buildDebugSteps({ trace: capped(20), firedFunction: 'go' });
+    const inside = steps.findIndex((step) => step.address === 's2.c0.i19.s0');
+    expect(valueIn(steps, inside, 'bag')).toBeUndefined();
+    const end = valueIn(steps, steps.length - 1, 'bag');
+    expect(end?.value).toMatchObject({ value: { entries: expect.arrayContaining([{ name: 'm0' }, { name: 'm19' }]) } });
+    expect(end?.note).toBe('some writes into it are not shown here (iterations 21 to 25 not recorded)');
+  });
+
+  it('adds no note where every member was recorded, or none wrote into the graph', () => {
+    const whole = buildDebugSteps({ trace: capped(25), firedFunction: 'go' });
+    expect(whole.some((step) => step.kind === 'skipped')).toBe(false);
+    expect(valueIn(whole, whole.length - 1, 'bag')).not.toHaveProperty('note');
+    const other = buildDebugSteps({
+      trace: [
+        ...capped(20).slice(0, 3),
+        set('other', { entries: [] }, 's0', 8),
+        ...capped(20).slice(3),
+      ],
+      firedFunction: 'go',
+    });
+    expect(valueIn(other, other.length - 1, 'other')).not.toHaveProperty('note');
   });
 });

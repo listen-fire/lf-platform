@@ -67,4 +67,27 @@ describe('placedEntries', () => {
     expect(trace[2]).toMatchObject({ into: { name: 'bag', path: ['entries'] }, record: { target: 'local:entries', action: 'create', values: { name: 'a' } } });
     expect(buildDebugSteps({ trace, firedFunction: 'go' })[1].title).toBe('Writes into bag: written');
   });
+  it("keeps a collection built-in's count at the places level, so the debugger says what it did not record", () => {
+    const stored = [
+      { kind: 'recording', level: 'values', files: [] },
+      { kind: 'statement', address: 's0', place: at },
+      { kind: 'assign', name: 'bag', value: { value: { entries: [] } }, address: 's0', place: at },
+      { kind: 'statement', address: 's1', place: at },
+      { kind: 'block', root: 'map', positions: 25, recorded: 2, address: 's1.c0', place: at },
+      ...[0, 1].flatMap((i) => [
+        { kind: 'statement', address: `s1.c0.i${i}.s0`, place: at },
+        { kind: 'write', outcome: 'not_landed', writeIndex: i, into: { name: 'bag', path: ['entries'] }, values: { value: { name: `m${i}` } }, address: `s1.c0.i${i}.s0`, place: at },
+      ]),
+      { kind: 'statement', address: 's2', place: at },
+    ];
+    const { places, values } = splitValues(stored);
+    expect(places[4]).toEqual({ kind: 'block', root: 'map', positions: 25, recorded: 2, address: 's1.c0', place: at });
+    const plan = (i: number) => ({ adapterType: 'local', recordType: 'entries', outcome: 'create', committed: false, writtenValues: { name: `m${i}` } });
+    const trace = placedEntries({ valuesKey: 'k', entries: joinValues(places, values), valuesKept: true, writes: [plan(0), plan(1)] }, false);
+    const steps = buildDebugSteps({ trace, firedFunction: 'go' });
+    expect(steps.map((step) => step.title)).toContain('Iterations 3 to 25 not recorded');
+    expect(scopeAt(steps, steps.length - 1).find((item) => item.name === 'bag')?.note).toBe(
+      'some writes into it are not shown here (iterations 3 to 25 not recorded)',
+    );
+  });
 });
