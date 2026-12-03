@@ -8,6 +8,7 @@
 import { LRUCache } from 'lru-cache';
 import { pluginKey, type PluginSpec } from 'movement-lang';
 import { pluginProgramName } from 'movement-engine/public/plugins';
+import { RemoteProtocolError, RemoteResponseShapeError } from 'movement-engine/public/adapter';
 import { isBudgetExhausted } from 'movement-engine/public/models';
 
 import type { WirePluginResultShape } from 'engine-contracts';
@@ -205,9 +206,19 @@ export function forgetTeamPlugins(teamId: TeamId): void {
  *  reads as no enrichment, this fails the step, naming the plugin and its
  *  server. */
 export class TeamPluginFailed extends Error {
-  constructor(input: { key: string; baseUrl: string; reason: string }) {
-    super(`Plugin \`${input.key}\` (served by ${input.baseUrl}) failed: ${input.reason}`);
+  constructor(input: { key: string; baseUrl: string; reason: string; cause?: unknown }) {
+    super(`Plugin \`${input.key}\` (served by ${input.baseUrl}) failed: ${input.reason}`, { cause: input.cause });
     this.name = 'TeamPluginFailed';
+  }
+
+  /** Whether the server answered and refused (it declared a bad request, or
+   *  its answer is not the wire's shape), as against not answering at all:
+   *  asking again would get the same refusal. */
+  get refusedByServer(): boolean {
+    return (
+      (this.cause instanceof RemoteProtocolError && this.cause.error.code === 'bad_request') ||
+      this.cause instanceof RemoteResponseShapeError
+    );
   }
 }
 
@@ -241,7 +252,7 @@ export async function invokeTeamPlugin(
     return await Promise.race([call(), timedOut]);
   } catch (error) {
     if (isBudgetExhausted(error)) throw error;
-    throw new TeamPluginFailed({ key, baseUrl: owner.baseUrl, reason: error instanceof Error ? error.message : String(error) });
+    throw new TeamPluginFailed({ key, baseUrl: owner.baseUrl, reason: error instanceof Error ? error.message : String(error), cause: error });
   } finally {
     clearTimeout(timer);
   }

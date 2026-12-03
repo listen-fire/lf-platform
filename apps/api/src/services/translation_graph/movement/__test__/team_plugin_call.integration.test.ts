@@ -14,7 +14,7 @@ import type { UserId } from '../../../../generated/kysely/core/User';
 import { getCoreQb } from '../../../../lib/kysely';
 import { cleanupTeam } from '../../../../test/harness/cleanup';
 import { FAKE_CRM_SECRET, fakeCrmManifest, startFakeCrmServer } from '../../../../scripts/dev/fake_crm_adapter';
-import { FAKE_PLUGIN_TOKEN, startFakePluginServer, type FakePluginServer } from '../../../../scripts/dev/fake_plugin_server';
+import { FAKE_PLUGIN_TOKEN, startFakePluginServer, WORDS_MODULE, type FakePluginServer } from '../../../../scripts/dev/fake_plugin_server';
 
 jest.mock('../../../credentials/credential_lifecycle', () => ({
   credentialLifecycle: () => undefined,
@@ -23,6 +23,13 @@ jest.mock('../../../../interfaces/access_route', () => ({
   ...jest.requireActual('../../../../interfaces/access_route'),
   connectionUnseen: async () => false,
 }));
+
+jest.mock('../../adapters/remote/read_server', () => ({
+  ...jest.requireActual('../../adapters/remote/read_server'),
+  PURE_PLUGIN_TIMEOUT_MS: 600,
+}));
+
+import { AdapterBadRequestError } from 'module-kit';
 
 import { platformHostAnswers, startTeamAnswerFeed } from '../../../inbound/platform_plugin_answers';
 import { builtinPluginModule } from '../../adapters/builtin_modules';
@@ -133,6 +140,29 @@ describe("a team's plugin, called", () => {
     await expect(invokeInitials(team)).rejects.toThrow(/Plugin `@acme\/words\/initials` \(served by http:\/\/127\.0\.0\.1:\d+\/\) failed/);
   });
 
+  it('a run call a server refuses reads as before, naming the plugin and its server', async () => {
+    const refusing = await startFakePluginServer({
+      definition: {
+        ...WORDS_MODULE,
+        create: (ctx) => ({
+          ...WORDS_MODULE.create(ctx),
+          invokePlugin: async () => {
+            throw new AdapterBadRequestError('no such name');
+          },
+        }),
+      },
+    });
+    try {
+      const team = await newTeam('team-plugin-refusing');
+      await installWords(team, refusing);
+      await expect(invokeInitials(team)).rejects.toThrow(
+        /^Plugin `@acme\/words\/initials` \(served by http:\/\/127\.0\.0\.1:\d+\/\) failed: Remote adapter error for method "invokePlugin": bad_request/,
+      );
+    } finally {
+      await refusing.close();
+    }
+  });
+
   it('a row read from its server is address checked at every call', async () => {
     const team = await newTeam('team-plugin-address');
     await installWords(team, fake);
@@ -217,5 +247,43 @@ describe("a team's plugin, called", () => {
     await down.close();
     const answers = await platformHostAnswers(team, [{ plugin: '@acme/words/is_short', args: ['Ada'] }]);
     expect(answers[0]).toMatchObject({ unreachable: expect.stringMatching(/Plugin `@acme\/words\/is_short` \(served by http:\/\/127\.0\.0\.1:\d+\/\) failed/) });
+  });
+
+  describe("a pure team plugin's server, asked a listen filter question", () => {
+    const IS_SHORT = '@acme/words/is_short';
+    type Behaviour = () => Promise<Record<string, unknown>>;
+
+    async function askServerThat(behaviour: Behaviour) {
+      const server = await startFakePluginServer({
+        definition: { ...WORDS_MODULE, create: (ctx) => ({ ...WORDS_MODULE.create(ctx), invokePlugin: behaviour }) },
+      });
+      try {
+        const team = await newTeam('team-plugin-pure-behaviour');
+        await installWords(team, server);
+        return await platformHostAnswers(team, [{ plugin: IS_SHORT, args: ['Ada'] }]);
+      } finally {
+        await server.close();
+      }
+    }
+
+    it('a bad_request is refused by name, as a bundled module would be', async () => {
+      const answers = askServerThat(async () => {
+        throw new AdapterBadRequestError('no such text');
+      });
+      await expect(answers).rejects.toMatchObject({
+        name: 'HostFunctionRefused',
+        message: expect.stringMatching(/Plugin `@acme\/words\/is_short` \(served by http:\/\/127\.0\.0\.1:\d+\/\) failed.*bad_request/),
+      });
+    });
+
+    it('an answer of the wrong shape is refused by name', async () => {
+      const answers = askServerThat(async () => ({ text: 12 }));
+      await expect(answers).rejects.toMatchObject({ name: 'HostFunctionRefused', message: expect.stringMatching(/unexpected shape/) });
+    });
+
+    it('a server that does not answer within the timeout is unreachable, not refused', async () => {
+      const answers = await askServerThat(() => new Promise((resolve) => setTimeout(() => resolve({ data: { value: true } }), 3000)));
+      expect(answers[0]).toMatchObject({ unreachable: expect.stringMatching(/didn't answer within 0\.6 seconds/) });
+    });
   });
 });

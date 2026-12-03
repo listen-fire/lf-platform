@@ -17,7 +17,7 @@ import { recomputeLibraryStanding } from '../access/decide';
 import { postgresTeamAnswerFeed, type TeamAnswerFeed } from '../lf_movements/team_answer_changes';
 import { builtinPluginModule, platformPluginModules } from '../translation_graph/adapters/builtin_modules';
 import { PURE_PLUGIN_TIMEOUT_MS } from '../translation_graph/adapters/remote/read_server';
-import { invokeTeamPlugin, teamPluginSet, type TeamPluginOwner } from '../translation_graph/adapters/remote/team_plugins';
+import { invokeTeamPlugin, TeamPluginFailed, teamPluginSet, type TeamPluginOwner } from '../translation_graph/adapters/remote/team_plugins';
 import { platformPluginSpecNamed } from '../translation_graph/movement/plugin_specs';
 import { teamKeySchema } from '../translation_graph/movement/tenant';
 import { askPluginModule, HostFunctionRefused, PluginAnswerCache, type PluginAnswer } from './plugin_answers';
@@ -123,6 +123,7 @@ async function askHostFunction(teamId: TeamId, question: PluginQuestion): Promis
     plugin,
     args,
     spec: team.spec,
+    refuses: (error) => error instanceof TeamPluginFailed && error.refusedByServer,
     invoke: (config) =>
       invokeTeamPlugin({ teamId, key: team.key, owner: team.owner, config, extractedContext: {}, timeoutMs: PURE_PLUGIN_TIMEOUT_MS }),
   });

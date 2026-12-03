@@ -298,6 +298,8 @@ export async function askPluginModule(input: {
   args: readonly unknown[];
   spec: Pick<PluginSpec, 'args' | 'output'>;
   invoke: (config: Record<string, unknown>) => Promise<PluginResult>;
+  /** A throw of `invoke` beyond the module kit's own refusals that is one too. */
+  refuses?: (error: unknown) => boolean;
 }): Promise<PluginAnswer> {
   const { plugin, args, spec } = input;
   if (args.length > spec.args.length) throw new HostFunctionRefused(plugin, `it takes ${spec.args.length} arguments, and was asked with ${args.length}`);
@@ -306,7 +308,7 @@ export async function askPluginModule(input: {
   try {
     answered = await input.invoke(config);
   } catch (error) {
-    if (error instanceof AdapterBadRequestError || error instanceof ModuleAnswerInvalid) throw new HostFunctionRefused(plugin, messageOf(error));
+    if (error instanceof AdapterBadRequestError || error instanceof ModuleAnswerInvalid || input.refuses?.(error) === true) throw new HostFunctionRefused(plugin, messageOf(error));
     return { unreachable: `its module could not answer (${messageOf(error)})` };
   }
   const read = declaredValue(answered, spec.output);
