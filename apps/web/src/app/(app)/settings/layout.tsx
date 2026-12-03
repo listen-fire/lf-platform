@@ -10,7 +10,6 @@ const tabs = [
   { label: "Team", href: "/settings/team" },
   { label: "API Keys", href: "/settings/api-keys" },
   { label: "Webhooks", href: "/settings/webhooks" },
-  { label: "Remote Adapters", href: "/settings/remote-adapters" },
 ] as const;
 
 export default function SettingsLayout({

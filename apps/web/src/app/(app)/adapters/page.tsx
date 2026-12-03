@@ -15,20 +15,13 @@
  * Library's adapter-authoring handbook stub.
  */
 
-import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { trpc, type RouterOutputs } from "@/lib/trpc";
 import { usePageTitle } from "@/components/page-title";
-import {
-  CredentialForm,
-  type ServiceRef,
-} from "@/components/credentials/credential-form";
-import { CodeSnippet } from "@/components/code-snippet";
 import { ServiceIcon } from "@/components/service-icon";
 import {
   Badge,
-  Button,
   CardList,
   ListRow,
   PageBody,
@@ -37,7 +30,7 @@ import {
   SectionHeader,
 } from "@/components/ui";
 
-type AdapterEntry = RouterOutputs["views"]["adapters"]["list"][number];
+type AdapterEntry = RouterOutputs["views"]["adapters"]["list"]["items"][number];
 
 /** ServiceIcon keys are uppercase service-type strings; a couple of
  *  intrinsic slugs need an explicit alias to the brand icon. */
@@ -94,63 +87,10 @@ function CapabilityBadges({ entry }: { entry: AdapterEntry }) {
   );
 }
 
-function ConnectCell({
-  entry,
-  service,
-  onConnect,
-}: {
-  entry: AdapterEntry;
-  /** Undefined when this deployment offers no way to connect it; loading while that is not known yet. */
-  service: ServiceRef | undefined | "loading";
-  onConnect: (service: ServiceRef) => void;
-}) {
-  if (!entry.connectType) {
-    return (
-      <span className="shrink-0 text-[11px] text-gray-400">
-        Built in — nothing to connect
-      </span>
-    );
-  }
-  if (service === "loading") return null;
-  if (service === undefined) {
-    return (
-      <span className="shrink-0 text-[11px] text-gray-400">
-        Connecting not available yet
-      </span>
-    );
-  }
-  return (
-    <div className="flex shrink-0 items-center gap-2">
-      {entry.connectedCount > 0 && (
-        <Badge tone="emerald">
-          {entry.connectedCount === 1
-            ? "1 credential"
-            : `${entry.connectedCount} credentials`}
-        </Badge>
-      )}
-      <Button variant="secondary" size="sm" onClick={() => onConnect(service)}>
-        {entry.connectedCount > 0 ? "Connect another" : "Connect"}
-      </Button>
-    </div>
-  );
-}
-
 export default function AdaptersPage() {
   usePageTitle("Adapters — Listen-Fire");
 
   const { data } = trpc.views.adapters.list.useQuery();
-  const services = trpc.views.credentials.services.useQuery();
-  const [connecting, setConnecting] = useState<ServiceRef | null>(null);
-
-  // The built-in service a Connect button opens the form on, when this
-  // deployment offers one for the adapter's credential type.
-  const serviceFor = (entry: AdapterEntry): ServiceRef | undefined | "loading" => {
-    if (services.isLoading) return "loading";
-    return services.data?.find(
-      (service) =>
-        service.ref.kind === "type" && service.ref.type === entry.connectType,
-    )?.ref;
-  };
 
   return (
     <div className="flex h-full flex-col">
@@ -170,65 +110,31 @@ export default function AdaptersPage() {
           <div className="text-[13px] text-gray-400">Loading…</div>
         ) : (
           <div className="space-y-10">
-            {/* Grouped: always-available built-ins first, then services you
-                connect with an account. Custom/remote adapters are the
-                coming-soon card below. */}
-            {[
-              {
-                title: "Always available",
-                blurb: "part of the platform — nothing to connect",
-                entries: data.filter((e) => !e.connectType),
-              },
-              {
-                title: "Connected services",
-                blurb: "external tools that need an account credential",
-                entries: data.filter((e) => Boolean(e.connectType)),
-              },
-            ]
-              .filter((g) => g.entries.length > 0)
-              .map((group) => (
-                <section key={group.title}>
-                  <SectionHeader title={group.title} subtitle={group.blurb} />
-                  <CardList>
-                    {group.entries.map((entry) => (
-                      <ListRow key={entry.slug} className="!items-start py-3.5">
-                        <ServiceIcon
-                          type={iconType(entry.slug)}
-                          className="mt-0.5 h-4 w-4 shrink-0 text-gray-400 opacity-45"
-                        />
-                        {/* Connect affordance sits beside the text on
-                            desktop, below it on phones — side-by-side it
-                            squeezes the description to half width. */}
-                        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-[13px] font-medium text-gray-900">
-                                {entry.name}
-                              </span>
-                              <CapabilityBadges entry={entry} />
-                            </div>
-                            {entry.description && (
-                              <p className="mt-0.5 text-[12px] leading-relaxed text-gray-500">
-                                {entry.description}
-                              </p>
-                            )}
-                            {entry.connectAs && (
-                              <div className="mt-1.5">
-                                <CodeSnippet code={`connect ${entry.connectAs}`} />
-                              </div>
-                            )}
-                          </div>
-                          <ConnectCell
-                            entry={entry}
-                            service={serviceFor(entry)}
-                            onConnect={setConnecting}
-                          />
-                        </div>
-                      </ListRow>
-                    ))}
-                  </CardList>
-                </section>
-              ))}
+            <section>
+              <CardList>
+                {data.items.map((entry) => (
+                  <ListRow key={entry.slug} className="!items-start py-3.5">
+                    <ServiceIcon
+                      type={iconType(entry.slug)}
+                      className="mt-0.5 h-4 w-4 shrink-0 text-gray-400 opacity-45"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[13px] font-medium text-gray-900">
+                          {entry.name}
+                        </span>
+                        <CapabilityBadges entry={entry} />
+                      </div>
+                      {entry.description && (
+                        <p className="mt-0.5 text-[12px] leading-relaxed text-gray-500">
+                          {entry.description}
+                        </p>
+                      )}
+                    </div>
+                  </ListRow>
+                ))}
+              </CardList>
+            </section>
 
             {/* Honest coming-soon: authoring your own adapter. */}
             <div className="rounded-xl border border-dashed border-gray-200 bg-gray-50/40 p-4">
@@ -255,11 +161,6 @@ export default function AdaptersPage() {
         )}
       </PageBody>
 
-      <CredentialForm
-        open={connecting !== null}
-        onClose={() => setConnecting(null)}
-        {...(connecting !== null ? { initial: connecting } : {})}
-      />
     </div>
   );
 }

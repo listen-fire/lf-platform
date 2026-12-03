@@ -26,6 +26,9 @@
 
 import { maybePrincipal, runWithPrincipal, type Principal } from 'principal';
 
+import { TRPCError } from '@trpc/server';
+
+import { administered } from '../../services/access/decide';
 import { currentContext } from '../../services/context';
 import { UserService } from '../../services/user';
 import { trpc } from './trpc';
@@ -74,4 +77,21 @@ function platformAdminProcedure(procedure: typeof trpc.procedure) {
   });
 }
 
-export { userProcedure, platformAdminProcedure, actingPrincipal };
+const TEAM_ADMIN_ONLY = "Only the team's admins can add, refresh or remove its own adapters and plugins.";
+
+/** Whether the caller is an admin of the team the call is for. */
+async function isTeamAdmin(principal: Principal): Promise<boolean> {
+  return (await administered(principal, [principal.teamId])).has(principal.teamId);
+}
+
+/** A call by an admin of the caller's team: what changes the team's own modules. */
+function teamAdminProcedure(procedure: typeof trpc.procedure) {
+  return procedure.use(async ({ next, ctx: trpcCtx }) => {
+    await trpcCtx.authorise();
+    const principal = actingPrincipal();
+    if (!(await isTeamAdmin(principal))) throw new TRPCError({ code: 'FORBIDDEN', message: TEAM_ADMIN_ONLY });
+    return runWithPrincipal(principal, () => next());
+  });
+}
+
+export { userProcedure, platformAdminProcedure, teamAdminProcedure, isTeamAdmin, actingPrincipal };

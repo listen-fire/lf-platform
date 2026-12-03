@@ -500,6 +500,90 @@ export interface AutomationDetail {
     recentEvents: AutomationRecentEvent[];
 }
 
+export interface Dependents {
+    /** The automations the change would break, named only when the caller may read them. */
+    breaking: {
+        id: string;
+        name: string;
+        errors: string[];
+    }[];
+    /** Breaking automations the caller may not read: counted, never named. */
+    hiddenBreaking: number;
+    /** Automations a carried release pins that the check found no break in, but whose release's checker cannot
+     *  see a changed module's methods or triggers (it sees only that the module exists): not known to be safe.
+     *  Named only when the caller may read them. */
+    unverified: {
+        id: string;
+        name: string;
+    }[];
+    /** Unverified automations the caller may not read: counted, never named. */
+    hiddenUnverified: number;
+    /** How many saved automations use the module, whether or not they break. */
+    checked: number;
+}
+
+export type Thing = 'automation' | 'connection';
+/**
+ * The verbs each thing's statement has: reading and writing are an automation's,
+ * using is a connection's, and a file that exports (a library) has it too: use
+ * lets someone import and call what it exports without reading its source.
+ */
+export type StatedVerb<T extends Thing> = T extends 'automation' ? 'read' | 'write' | 'use' : 'use';
+/** One entry on a verb's list: the team, or one person on it. */
+export type Grantee = {
+    kind: 'team';
+} | {
+    kind: 'user';
+    userId: string;
+};
+
+export type ModuleProblem = {
+    kind: 'slug-built-in' | 'slug-installed' | 'slug-changed' | 'package-reserved' | 'package-taken' | 'plugin-name-taken' | 'spec-refused' | 'plugins-need-sign-in' | 'core-module' | 'connection-name-taken';
+    message: string;
+};
+
+export type ServerReadFailure = {
+    kind: 'address-refused' | 'unreachable' | 'timed-out' | 'secret-refused' | 'version' | 'malformed';
+    message: string;
+};
+
+export interface OfferedPlugin {
+    /** As a program calls it: `alias.programName`. */
+    call: string;
+    description: string | null;
+    args: {
+        name: string;
+        type: string;
+        required: boolean;
+    }[];
+    output: string | null;
+    priced: boolean;
+}
+export interface ModuleOffer {
+    slug: string;
+    description: string | null;
+    /** `2.N`; a manifest that states no minor reads 0. */
+    protocol: string;
+    /** What the module offers as a system movements listen to and act on; null for a module that only serves plugins. */
+    connections: {
+        triggers: string[];
+        methods: string[];
+    } | null;
+    plugins: {
+        package: string;
+        importLine: string;
+        plugins: OfferedPlugin[];
+    } | null;
+}
+export type ModulePreview = {
+    ok: true;
+    offer: ModuleOffer;
+    problems: ModuleProblem[];
+} | {
+    ok: false;
+    failure: ServerReadFailure;
+};
+
 /** Represents the enum valuations.LegalEntityType */
 export const enum LegalEntityType {
     COMPANY = "COMPANY",
@@ -753,21 +837,28 @@ export interface HoldingRow {
 
 export type InvestmentStatus = 'active' | 'realised';
 
-export type PluginCatalogEntry = {
-    /** Registry name the engine dispatches on (e.g. `vc-url-retrieval`). */
-    pluginName: string;
-    /** The name a movement imports: `import { <importName> } from plugins`. */
-    importName: string;
-    name: string;
-    description: string;
-    /** Plain-language account of what the plugin adds to the data it runs on. */
-    contextAdditions: string;
-    params: {
-        name: string;
-        required: boolean;
-        description: string;
-    }[];
-};
+export interface PluginPackageItem {
+    package: string;
+    description: string | null;
+    origin: 'bundled' | 'team';
+    /** The module that serves a team's package; null for a bundled one. */
+    slug: string | null;
+    pluginCount: number;
+    /** The names a program imports the package's plugins by. */
+    pluginNames: string[];
+    state: 'ready' | 'unreadable';
+    /** Why a team package is unreadable. */
+    reason: string | null;
+}
+export interface PluginPackageDetail extends PluginPackageItem {
+    importLine: string;
+    plugins: OfferedPlugin[];
+    team: {
+        slug: string;
+        baseUrl: string;
+        fetchedAt: string | null;
+    } | null;
+}
 
 /** Represents the enum public.OpsRunStatus */
 export const enum OpsRunStatus {
@@ -1144,21 +1235,6 @@ export interface DependentCheckResult {
     /** Error-severity diagnostics found (0 when ok). */
     problemCount: number;
 }
-
-export type Thing = 'automation' | 'connection';
-/**
- * The verbs each thing's statement has: reading and writing are an automation's,
- * using is a connection's, and a file that exports (a library) has it too: use
- * lets someone import and call what it exports without reading its source.
- */
-export type StatedVerb<T extends Thing> = T extends 'automation' ? 'read' | 'write' | 'use' : 'use';
-/** One entry on a verb's list: the team, or one person on it. */
-export type Grantee = {
-    kind: 'team';
-} | {
-    kind: 'user';
-    userId: string;
-};
 
 export type StatementRefusal = 'empty' | 'needs_use_on_names' | 'not_a_library' | 'not_found' | 'not_allowed' | 'not_a_member' | 'not_a_writer' | 'malformed' | 'already_stated';
 /** The read and write lists a new automation is created with, and its use list when it exports. */
@@ -2099,24 +2175,38 @@ export const enum OpsDetailLevel {
     full = "full"
 }
 
-export type AdapterCatalogEntry = {
-    /** Canonical adapter slug — the engine's routing identity. */
+export interface AdapterListItem {
     slug: string;
     name: string;
     description: string;
-    /** What a program's `connect` names it by, or null for a run host unit. */
-    connectAs: string | null;
+    origin: 'bundled' | 'team';
     /** Movements can read records out of this system. */
     reads: boolean;
-    /** Movements can create/update/delete records in this system. */
+    /** Movements can create, update or delete records in this system. */
     writes: boolean;
     /** Can start a movement when something happens in this system. */
     listensForEvents: boolean;
-    /** Credential type the Connect flow creates, or null when none is needed. */
+    /** `invalid`: a team module whose stored manifest this release can no longer read. */
+    state: 'ready' | 'invalid';
+}
+export interface AdapterDetail extends AdapterListItem {
+    /** How a program connects it, as written (`acme_crm = connect #acme_crm`); null for a run host unit. */
+    connectLine: string | null;
+    triggers: string[];
+    /** The methods that change records in the system. */
+    actions: string[];
     connectType: string | null;
-    /** How many credentials of `connectType` the team already holds. */
-    connectedCount: number;
-};
+    /** The service the credential form takes to connect it; null when this deployment offers no way. */
+    connectRef: ServiceDescription['ref'] | null;
+    /** The names of the team's connections to it that the caller may use. */
+    connections: string[];
+    /** Where a team's module is served from; null for a bundled adapter. */
+    team: {
+        baseUrl: string;
+        fetchedAt: string | null;
+        invalidReason: string | null;
+    } | null;
+}
 
 /** One entry on a list: a named user with who they are, anything else as stored. */
 export type ShownGrantee = Exclude<Grantee, {
@@ -2558,7 +2648,37 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 _input_out: typeof _trpc_server.unsetMarker;
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
-            }, AdapterCatalogEntry[]>;
+            }, {
+                items: AdapterListItem[];
+                mcpAvailable: boolean;
+                mayManage: boolean;
+            }>;
+            get: _trpc_server.BuildProcedure<"query", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    slug: string;
+                };
+                _input_out: {
+                    slug: string;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, AdapterDetail | null>;
         }>;
         admin: _trpc_server.CreateRouterInner<_trpc_server.RootConfig<{
             ctx: {
@@ -2643,8 +2763,8 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                         id: LegalEntityId;
                         description: string | null;
                         type: LegalEntityType | null;
-                        name: string;
                         slug: string | null;
+                        name: string;
                         personalWebsite: string | null;
                         createdAt: Date;
                         investments: {
@@ -2700,8 +2820,8 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                         id: LegalEntityId;
                         description: string | null;
                         type: LegalEntityType | null;
-                        name: string;
                         slug: string | null;
+                        name: string;
                         createdAt: Date;
                         investments: {
                             id: LegalEntityId | null;
@@ -5590,8 +5710,8 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                     holdsRetainedAssets: boolean;
                     holdsTrackingAssets: boolean;
                     carriesSwapValue: boolean;
-                    name: string;
                     slug: string | null;
+                    name: string;
                     image_url: string | null;
                     country: string | null;
                     personal_website: string | null;
@@ -9722,7 +9842,36 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 _input_out: typeof _trpc_server.unsetMarker;
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
-            }, PluginCatalogEntry[]>;
+            }, {
+                packages: PluginPackageItem[];
+                mayManage: boolean;
+            }>;
+            get: _trpc_server.BuildProcedure<"query", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    package: string;
+                };
+                _input_out: {
+                    package: string;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, PluginPackageDetail | null>;
         }>;
         portfolio: _trpc_server.CreateRouterInner<_trpc_server.RootConfig<{
             ctx: {
@@ -9773,12 +9922,12 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                     description: string | null;
                     id: string;
                     type: _prisma_client.$Enums.LegalEntityType | null;
+                    slug: string | null;
                     teamId: string | null;
                     name: string;
                     personalWebsite: string | null;
                     createdAt: Date;
                     updatedAt: Date;
-                    slug: string | null;
                     country: string | null;
                     city: string | null;
                     locations: string[];
@@ -9942,8 +10091,8 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                     id: LegalEntityId;
                     description: string | null;
                     type: LegalEntityType | null;
-                    name: string;
                     slug: string | null;
+                    name: string;
                     country: string | null;
                     personal_website: string | null;
                     short_description: string | null;
@@ -10936,12 +11085,12 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                     description: string | null;
                     id: string;
                     type: _prisma_client.$Enums.LegalEntityType | null;
+                    slug: string | null;
                     teamId: string | null;
                     name: string;
                     personalWebsite: string | null;
                     createdAt: Date;
                     updatedAt: Date;
-                    slug: string | null;
                     country: string | null;
                     city: string | null;
                     locations: string[];
@@ -11798,57 +11947,7 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
             };
             transformer: _trpc_server.DefaultDataTransformer;
         }>, {
-            list: _trpc_server.BuildProcedure<"query", {
-                _config: _trpc_server.RootConfig<{
-                    ctx: {
-                        authorise: () => Promise<void>;
-                    };
-                    meta: object;
-                    errorShape: {
-                        message: string;
-                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
-                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
-                    };
-                    transformer: _trpc_server.DefaultDataTransformer;
-                }>;
-                _meta: object;
-                _ctx_out: {
-                    authorise: () => Promise<void>;
-                };
-                _input_in: typeof _trpc_server.unsetMarker;
-                _input_out: typeof _trpc_server.unsetMarker;
-                _output_in: typeof _trpc_server.unsetMarker;
-                _output_out: typeof _trpc_server.unsetMarker;
-            }, ({
-                kind: "invalid";
-                id: string;
-                adapterType: string;
-                reason: string;
-                displayName?: undefined;
-                description?: undefined;
-                supportedTriggers?: undefined;
-                methods?: undefined;
-                baseUrl?: undefined;
-                authStrategy?: undefined;
-                credentialsId?: undefined;
-                createdAt?: undefined;
-                updatedAt?: undefined;
-            } | {
-                kind: "valid";
-                id: string;
-                adapterType: string;
-                displayName: string | null;
-                description: string | null;
-                supportedTriggers: string[];
-                methods: string[];
-                baseUrl: string;
-                authStrategy: unknown;
-                credentialsId: string | null;
-                createdAt: Date;
-                updatedAt: Date;
-                reason?: undefined;
-            })[]>;
-            get: _trpc_server.BuildProcedure<"query", {
+            preview: _trpc_server.BuildProcedure<"mutation", {
                 _config: _trpc_server.RootConfig<{
                     ctx: {
                         authorise: () => Promise<void>;
@@ -11866,203 +11965,29 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                     authorise: () => Promise<void>;
                 };
                 _input_in: {
-                    adapterType: string;
+                    baseUrl: string;
+                    secret: string;
+                    authStrategy: {
+                        kind: "bearer";
+                    } | {
+                        kind: "shared_secret";
+                        header?: string | undefined;
+                    };
                 };
                 _input_out: {
-                    adapterType: string;
+                    baseUrl: string;
+                    secret: string;
+                    authStrategy: {
+                        kind: "bearer";
+                    } | {
+                        kind: "shared_secret";
+                        header?: string | undefined;
+                    };
                 };
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
-            }, {
-                runtimeCapabilities: {
-                    traversal: {
-                        incoming: boolean;
-                        edgeProperties: boolean;
-                    };
-                    resources: boolean;
-                };
-                methods: string[];
-                protocolVersion: 2;
-                adapterType: string;
-                baseUrl: string;
-                authStrategy: {
-                    kind: "bearer";
-                } | {
-                    kind: "shared_secret";
-                    header?: string | undefined;
-                };
-                supportedTriggers: string[];
-                webhookEventTypeId?: string | undefined;
-                kind?: "core" | "adapter" | "plugin" | undefined;
-                slot?: "models" | "files" | "store" | "judge" | "limiter" | "browser" | "wake" | "ocr" | "secrets" | "movements" | undefined;
-                settings?: {
-                    name: string;
-                    label?: string | undefined;
-                    secret?: boolean | undefined;
-                    optional?: boolean | undefined;
-                }[] | undefined;
-                hostModels?: boolean | undefined;
-                hostLimits?: boolean | undefined;
-                credentials?: ({
-                    name: string;
-                    kind: "static";
-                    fields: {
-                        name: string;
-                        label?: string | undefined;
-                        secret?: boolean | undefined;
-                        optional?: boolean | undefined;
-                    }[];
-                } | {
-                    name: string;
-                    kind: "oauth2";
-                    fields: {
-                        name: string;
-                        label?: string | undefined;
-                        secret?: boolean | undefined;
-                        optional?: boolean | undefined;
-                    }[];
-                    oauth2: {
-                        authorizeUrl: string;
-                        tokenUrl: string;
-                        scopes?: string[] | undefined;
-                        clientAuth?: "body" | "basic" | undefined;
-                        pkce?: boolean | undefined;
-                        authorizeParams?: Record<string, string> | undefined;
-                    };
-                })[] | undefined;
-                inbound?: {
-                    providerKey: string;
-                    scheme: "hmac_sha256_hex" | "airtable_mac" | "attio" | "affinity_hex_or_b64" | "slack_v0" | "telegram_secret_token" | "remote";
-                    signatureHeaders: string[];
-                    intercepts?: "slack_url_verification"[] | undefined;
-                    secretIssuedBy?: "provider" | "installer" | undefined;
-                    deliveryId?: {
-                        header: string;
-                    } | undefined;
-                    captureHeaders?: string[] | undefined;
-                    redactFields?: string[] | undefined;
-                } | {
-                    providerKey: string;
-                    scheme: "module";
-                    secretIssuedBy?: "provider" | "installer" | undefined;
-                    captureHeaders?: string[] | undefined;
-                    redactFields?: string[] | undefined;
-                } | undefined;
-                poll?: {
-                    intervalSeconds: number;
-                } | undefined;
-                periodic?: {
-                    name: string;
-                    intervalSeconds: number;
-                }[] | undefined;
-                plugins?: {
-                    package: string;
-                    plugins: {
-                        name: string;
-                        spec: {
-                            args: string[];
-                            priced: boolean;
-                            argTypes: Record<string, unknown>;
-                            requiredArgs?: string[] | undefined;
-                            effects?: Record<string, unknown> | undefined;
-                            fedArgs?: {
-                                name: string;
-                                required?: true | undefined;
-                            }[] | undefined;
-                            fedByExtraction?: true | undefined;
-                            output?: Record<string, unknown> | undefined;
-                            description?: string | undefined;
-                            pure?: boolean | undefined;
-                            maxAgeSeconds?: number | undefined;
-                        };
-                    }[];
-                } | undefined;
-                limits?: {
-                    scope: "team" | "module" | "credential" | "install";
-                    calls?: number | undefined;
-                    per?: string | undefined;
-                    concurrent?: number | undefined;
-                }[] | undefined;
-                listenSettingsBecome?: {
-                    path: string[];
-                    aliases: string[];
-                    keys: Record<string, {
-                        hop: number;
-                        op: "in" | "type" | "contains" | "eq" | "neq";
-                        field?: string | undefined;
-                        values?: Record<string, string | boolean | null> | undefined;
-                        absent?: string | string[] | undefined;
-                        absentField?: string | undefined;
-                        lowercase?: boolean | undefined;
-                    }>;
-                    paramFrom?: string | undefined;
-                    fieldChange?: {
-                        hop: number;
-                        field: string;
-                        becomes: string;
-                        current: string;
-                        previous: string;
-                    } | undefined;
-                    changed?: string | undefined;
-                    alsoArrivesOn?: string[][] | undefined;
-                    byEvent?: Record<string, {
-                        path: string[];
-                        aliases: string[];
-                        keys: Record<string, {
-                            hop: number;
-                            op: "in" | "type" | "contains" | "eq" | "neq";
-                            field?: string | undefined;
-                            values?: Record<string, string | boolean | null> | undefined;
-                            absent?: string | string[] | undefined;
-                            absentField?: string | undefined;
-                            lowercase?: boolean | undefined;
-                        }>;
-                        paramFrom?: string | undefined;
-                        fieldChange?: {
-                            hop: number;
-                            field: string;
-                            becomes: string;
-                            current: string;
-                            previous: string;
-                        } | undefined;
-                        changed?: string | undefined;
-                        alsoArrivesOn?: string[][] | undefined;
-                    }> | undefined;
-                } | undefined;
-                listensLimitedBefore?: string | undefined;
-                retiredSettings?: {
-                    name: string;
-                    instead: string;
-                }[] | undefined;
-                displayName?: string | undefined;
-                description?: string | undefined;
-                handbookSection?: {
-                    title: string;
-                    content: string;
-                    engineClaims?: ({
-                        construct: string;
-                        status: "runs";
-                        probe: string;
-                    } | {
-                        construct: string;
-                        status: "pending";
-                        probe: string;
-                        flag: string;
-                    })[] | undefined;
-                } | undefined;
-                vocabulary?: {
-                    icon?: {
-                        d: string;
-                        fill?: boolean | undefined;
-                        viewBox?: string | undefined;
-                    } | undefined;
-                    eventPhrase?: Record<string, {
-                        template: string;
-                    }[]> | undefined;
-                } | undefined;
-                credentialsId?: string | undefined;
-            } | null>;
-            upsertFromManifest: _trpc_server.BuildProcedure<"mutation", {
+            }, ModulePreview>;
+            install: _trpc_server.BuildProcedure<"mutation", {
                 _config: _trpc_server.RootConfig<{
                     ctx: {
                         authorise: () => Promise<void>;
@@ -12080,194 +12005,15 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                     authorise: () => Promise<void>;
                 };
                 _input_in: {
-                    runtimeCapabilities: {
-                        traversal: {
-                            incoming: boolean;
-                            edgeProperties: boolean;
-                        };
-                        resources: boolean;
-                    };
-                    methods: string[];
-                    adapterType: string;
                     baseUrl: string;
+                    secret: string;
                     authStrategy: {
                         kind: "bearer";
                     } | {
                         kind: "shared_secret";
                         header?: string | undefined;
                     };
-                    supportedTriggers: string[];
-                    webhookEventTypeId?: string | undefined;
-                    kind?: "core" | "adapter" | "plugin" | undefined;
-                    slot?: "models" | "files" | "store" | "judge" | "limiter" | "browser" | "wake" | "ocr" | "secrets" | "movements" | undefined;
-                    settings?: {
-                        name: string;
-                        label?: string | undefined;
-                        secret?: boolean | undefined;
-                        optional?: boolean | undefined;
-                    }[] | undefined;
-                    hostModels?: boolean | undefined;
-                    hostLimits?: boolean | undefined;
-                    credentials?: ({
-                        name: string;
-                        kind: "static";
-                        fields: {
-                            name: string;
-                            label?: string | undefined;
-                            secret?: boolean | undefined;
-                            optional?: boolean | undefined;
-                        }[];
-                    } | {
-                        name: string;
-                        kind: "oauth2";
-                        fields: {
-                            name: string;
-                            label?: string | undefined;
-                            secret?: boolean | undefined;
-                            optional?: boolean | undefined;
-                        }[];
-                        oauth2: {
-                            authorizeUrl: string;
-                            tokenUrl: string;
-                            scopes?: string[] | undefined;
-                            clientAuth?: "body" | "basic" | undefined;
-                            pkce?: boolean | undefined;
-                            authorizeParams?: Record<string, string> | undefined;
-                        };
-                    })[] | undefined;
-                    inbound?: {
-                        providerKey: string;
-                        scheme: "hmac_sha256_hex" | "airtable_mac" | "attio" | "affinity_hex_or_b64" | "slack_v0" | "telegram_secret_token" | "remote";
-                        signatureHeaders: string[];
-                        intercepts?: "slack_url_verification"[] | undefined;
-                        secretIssuedBy?: "provider" | "installer" | undefined;
-                        deliveryId?: {
-                            header: string;
-                        } | undefined;
-                        captureHeaders?: string[] | undefined;
-                        redactFields?: string[] | undefined;
-                    } | {
-                        providerKey: string;
-                        scheme: "module";
-                        secretIssuedBy?: "provider" | "installer" | undefined;
-                        captureHeaders?: string[] | undefined;
-                        redactFields?: string[] | undefined;
-                    } | undefined;
-                    poll?: {
-                        intervalSeconds: number;
-                    } | undefined;
-                    periodic?: {
-                        name: string;
-                        intervalSeconds: number;
-                    }[] | undefined;
-                    plugins?: {
-                        package: string;
-                        plugins: {
-                            name: string;
-                            spec: {
-                                args: string[];
-                                priced: boolean;
-                                argTypes: Record<string, unknown>;
-                                requiredArgs?: string[] | undefined;
-                                effects?: Record<string, unknown> | undefined;
-                                fedArgs?: {
-                                    name: string;
-                                    required?: true | undefined;
-                                }[] | undefined;
-                                fedByExtraction?: true | undefined;
-                                output?: Record<string, unknown> | undefined;
-                                description?: string | undefined;
-                                pure?: boolean | undefined;
-                                maxAgeSeconds?: number | undefined;
-                            };
-                        }[];
-                    } | undefined;
-                    limits?: {
-                        scope: "team" | "module" | "credential" | "install";
-                        calls?: number | undefined;
-                        per?: string | undefined;
-                        concurrent?: number | undefined;
-                    }[] | undefined;
-                    listenSettingsBecome?: {
-                        path: string[];
-                        aliases: string[];
-                        keys: Record<string, {
-                            hop: number;
-                            op: "in" | "type" | "contains" | "eq" | "neq";
-                            field?: string | undefined;
-                            values?: Record<string, string | boolean | null> | undefined;
-                            absent?: string | string[] | undefined;
-                            absentField?: string | undefined;
-                            lowercase?: boolean | undefined;
-                        }>;
-                        paramFrom?: string | undefined;
-                        fieldChange?: {
-                            hop: number;
-                            field: string;
-                            becomes: string;
-                            current: string;
-                            previous: string;
-                        } | undefined;
-                        changed?: string | undefined;
-                        alsoArrivesOn?: string[][] | undefined;
-                        byEvent?: Record<string, {
-                            path: string[];
-                            aliases: string[];
-                            keys: Record<string, {
-                                hop: number;
-                                op: "in" | "type" | "contains" | "eq" | "neq";
-                                field?: string | undefined;
-                                values?: Record<string, string | boolean | null> | undefined;
-                                absent?: string | string[] | undefined;
-                                absentField?: string | undefined;
-                                lowercase?: boolean | undefined;
-                            }>;
-                            paramFrom?: string | undefined;
-                            fieldChange?: {
-                                hop: number;
-                                field: string;
-                                becomes: string;
-                                current: string;
-                                previous: string;
-                            } | undefined;
-                            changed?: string | undefined;
-                            alsoArrivesOn?: string[][] | undefined;
-                        }> | undefined;
-                    } | undefined;
-                    listensLimitedBefore?: string | undefined;
-                    retiredSettings?: {
-                        name: string;
-                        instead: string;
-                    }[] | undefined;
                     displayName?: string | undefined;
-                    description?: string | undefined;
-                    handbookSection?: {
-                        title: string;
-                        content: string;
-                        engineClaims?: ({
-                            construct: string;
-                            status: "runs";
-                            probe: string;
-                        } | {
-                            construct: string;
-                            status: "pending";
-                            probe: string;
-                            flag: string;
-                        })[] | undefined;
-                    } | undefined;
-                    vocabulary?: {
-                        icon?: {
-                            d: string;
-                            fill?: boolean | undefined;
-                            viewBox?: string | undefined;
-                        } | undefined;
-                        eventPhrase?: Record<string, {
-                            template: string;
-                        }[]> | undefined;
-                    } | undefined;
-                    credentialsId?: string | undefined;
-                    protocolVersion?: 2 | undefined;
-                    secret?: string | undefined;
                     use?: ({
                         kind: "team";
                     } | {
@@ -12276,194 +12022,15 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                     })[] | undefined;
                 };
                 _input_out: {
-                    runtimeCapabilities: {
-                        traversal: {
-                            incoming: boolean;
-                            edgeProperties: boolean;
-                        };
-                        resources: boolean;
-                    };
-                    methods: string[];
-                    adapterType: string;
                     baseUrl: string;
+                    secret: string;
                     authStrategy: {
                         kind: "bearer";
                     } | {
                         kind: "shared_secret";
                         header?: string | undefined;
                     };
-                    supportedTriggers: string[];
-                    webhookEventTypeId?: string | undefined;
-                    kind?: "core" | "adapter" | "plugin" | undefined;
-                    slot?: "models" | "files" | "store" | "judge" | "limiter" | "browser" | "wake" | "ocr" | "secrets" | "movements" | undefined;
-                    settings?: {
-                        name: string;
-                        label?: string | undefined;
-                        secret?: boolean | undefined;
-                        optional?: boolean | undefined;
-                    }[] | undefined;
-                    hostModels?: boolean | undefined;
-                    hostLimits?: boolean | undefined;
-                    credentials?: ({
-                        name: string;
-                        kind: "static";
-                        fields: {
-                            name: string;
-                            label?: string | undefined;
-                            secret?: boolean | undefined;
-                            optional?: boolean | undefined;
-                        }[];
-                    } | {
-                        name: string;
-                        kind: "oauth2";
-                        fields: {
-                            name: string;
-                            label?: string | undefined;
-                            secret?: boolean | undefined;
-                            optional?: boolean | undefined;
-                        }[];
-                        oauth2: {
-                            authorizeUrl: string;
-                            tokenUrl: string;
-                            scopes?: string[] | undefined;
-                            clientAuth?: "body" | "basic" | undefined;
-                            pkce?: boolean | undefined;
-                            authorizeParams?: Record<string, string> | undefined;
-                        };
-                    })[] | undefined;
-                    inbound?: {
-                        providerKey: string;
-                        scheme: "hmac_sha256_hex" | "airtable_mac" | "attio" | "affinity_hex_or_b64" | "slack_v0" | "telegram_secret_token" | "remote";
-                        signatureHeaders: string[];
-                        intercepts?: "slack_url_verification"[] | undefined;
-                        secretIssuedBy?: "provider" | "installer" | undefined;
-                        deliveryId?: {
-                            header: string;
-                        } | undefined;
-                        captureHeaders?: string[] | undefined;
-                        redactFields?: string[] | undefined;
-                    } | {
-                        providerKey: string;
-                        scheme: "module";
-                        secretIssuedBy?: "provider" | "installer" | undefined;
-                        captureHeaders?: string[] | undefined;
-                        redactFields?: string[] | undefined;
-                    } | undefined;
-                    poll?: {
-                        intervalSeconds: number;
-                    } | undefined;
-                    periodic?: {
-                        name: string;
-                        intervalSeconds: number;
-                    }[] | undefined;
-                    plugins?: {
-                        package: string;
-                        plugins: {
-                            name: string;
-                            spec: {
-                                args: string[];
-                                priced: boolean;
-                                argTypes: Record<string, unknown>;
-                                requiredArgs?: string[] | undefined;
-                                effects?: Record<string, unknown> | undefined;
-                                fedArgs?: {
-                                    name: string;
-                                    required?: true | undefined;
-                                }[] | undefined;
-                                fedByExtraction?: true | undefined;
-                                output?: Record<string, unknown> | undefined;
-                                description?: string | undefined;
-                                pure?: boolean | undefined;
-                                maxAgeSeconds?: number | undefined;
-                            };
-                        }[];
-                    } | undefined;
-                    limits?: {
-                        scope: "team" | "module" | "credential" | "install";
-                        calls?: number | undefined;
-                        per?: string | undefined;
-                        concurrent?: number | undefined;
-                    }[] | undefined;
-                    listenSettingsBecome?: {
-                        path: string[];
-                        aliases: string[];
-                        keys: Record<string, {
-                            hop: number;
-                            op: "in" | "type" | "contains" | "eq" | "neq";
-                            field?: string | undefined;
-                            values?: Record<string, string | boolean | null> | undefined;
-                            absent?: string | string[] | undefined;
-                            absentField?: string | undefined;
-                            lowercase?: boolean | undefined;
-                        }>;
-                        paramFrom?: string | undefined;
-                        fieldChange?: {
-                            hop: number;
-                            field: string;
-                            becomes: string;
-                            current: string;
-                            previous: string;
-                        } | undefined;
-                        changed?: string | undefined;
-                        alsoArrivesOn?: string[][] | undefined;
-                        byEvent?: Record<string, {
-                            path: string[];
-                            aliases: string[];
-                            keys: Record<string, {
-                                hop: number;
-                                op: "in" | "type" | "contains" | "eq" | "neq";
-                                field?: string | undefined;
-                                values?: Record<string, string | boolean | null> | undefined;
-                                absent?: string | string[] | undefined;
-                                absentField?: string | undefined;
-                                lowercase?: boolean | undefined;
-                            }>;
-                            paramFrom?: string | undefined;
-                            fieldChange?: {
-                                hop: number;
-                                field: string;
-                                becomes: string;
-                                current: string;
-                                previous: string;
-                            } | undefined;
-                            changed?: string | undefined;
-                            alsoArrivesOn?: string[][] | undefined;
-                        }> | undefined;
-                    } | undefined;
-                    listensLimitedBefore?: string | undefined;
-                    retiredSettings?: {
-                        name: string;
-                        instead: string;
-                    }[] | undefined;
                     displayName?: string | undefined;
-                    description?: string | undefined;
-                    handbookSection?: {
-                        title: string;
-                        content: string;
-                        engineClaims?: ({
-                            construct: string;
-                            status: "runs";
-                            probe: string;
-                        } | {
-                            construct: string;
-                            status: "pending";
-                            probe: string;
-                            flag: string;
-                        })[] | undefined;
-                    } | undefined;
-                    vocabulary?: {
-                        icon?: {
-                            d: string;
-                            fill?: boolean | undefined;
-                            viewBox?: string | undefined;
-                        } | undefined;
-                        eventPhrase?: Record<string, {
-                            template: string;
-                        }[]> | undefined;
-                    } | undefined;
-                    credentialsId?: string | undefined;
-                    protocolVersion?: 2 | undefined;
-                    secret?: string | undefined;
                     use?: ({
                         kind: "team";
                     } | {
@@ -12474,10 +12041,9 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
             }, {
-                id: string;
-                credentialsId: string | null;
+                slug: string;
             }>;
-            delete: _trpc_server.BuildProcedure<"mutation", {
+            previewRefresh: _trpc_server.BuildProcedure<"mutation", {
                 _config: _trpc_server.RootConfig<{
                     ctx: {
                         authorise: () => Promise<void>;
@@ -12495,15 +12061,97 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                     authorise: () => Promise<void>;
                 };
                 _input_in: {
-                    adapterType: string;
+                    slug: string;
                 };
                 _input_out: {
-                    adapterType: string;
+                    slug: string;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, ModulePreview & {
+                dependents?: Dependents;
+            }>;
+            refresh: _trpc_server.BuildProcedure<"mutation", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    slug: string;
+                };
+                _input_out: {
+                    slug: string;
                 };
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
             }, {
-                success: boolean;
+                slug: string;
+            }>;
+            previewRemoval: _trpc_server.BuildProcedure<"mutation", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    slug: string;
+                };
+                _input_out: {
+                    slug: string;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, Dependents>;
+            remove: _trpc_server.BuildProcedure<"mutation", {
+                _config: _trpc_server.RootConfig<{
+                    ctx: {
+                        authorise: () => Promise<void>;
+                    };
+                    meta: object;
+                    errorShape: {
+                        message: string;
+                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
+                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
+                    };
+                    transformer: _trpc_server.DefaultDataTransformer;
+                }>;
+                _meta: object;
+                _ctx_out: {
+                    authorise: () => Promise<void>;
+                };
+                _input_in: {
+                    slug: string;
+                };
+                _input_out: {
+                    slug: string;
+                };
+                _output_in: typeof _trpc_server.unsetMarker;
+                _output_out: typeof _trpc_server.unsetMarker;
+            }, {
+                slug: string;
             }>;
         }>;
         triggers: _trpc_server.CreateRouterInner<_trpc_server.RootConfig<{

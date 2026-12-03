@@ -57,9 +57,9 @@ jest.mock('../../services/translation_graph/adapters/telegram/handshake', () => 
   ...jest.requireActual('../../services/translation_graph/adapters/telegram/handshake'),
   ensureSharedTelegramTeamCredential: (input: unknown) => mockCreated.ensureTelegram(input),
 }));
-jest.mock('../../services/translation_graph/adapters/remote/install', () => ({
-  ...jest.requireActual('../../services/translation_graph/adapters/remote/install'),
-  installRemoteAdapterFromManifest: (input: unknown) => mockCreated.install(input),
+jest.mock('../../services/translation_graph/adapters/remote/by_address', () => ({
+  ...jest.requireActual('../../services/translation_graph/adapters/remote/by_address'),
+  installModuleByAddress: (input: unknown) => mockCreated.install(input),
 }));
 jest.mock('../../services/credentials/remote_module_connect', () => ({
   ...jest.requireActual('../../services/credentials/remote_module_connect'),
@@ -109,18 +109,12 @@ const asAlice = <T>(fn: () => Promise<T>): Promise<T> => runWithPrincipal(mockCt
 const caller = <R extends { createCaller: (ctx: { authorise: () => Promise<void> }) => unknown }>(router: R) =>
   router.createCaller({ authorise: async () => {} }) as ReturnType<R['createCaller']>;
 
-const MANIFEST = {
-  protocolVersion: 2,
-  adapterType: 'hubspot',
-  baseUrl: 'https://module.example.com',
-  authStrategy: { kind: 'bearer' },
-  supportedTriggers: [],
-  runtimeCapabilities: { traversal: { incoming: false, edgeProperties: false }, resources: false },
-  methods: ['describe'],
-};
+const ADDRESS = { baseUrl: 'https://module.example.com', secret: 's', authStrategy: { kind: 'bearer' as const } };
 
-/** Each route that creates a connection, called with this use list (or none). */
-const CONNECTION_CREATIONS: [string, (use: Grantee[] | undefined) => Promise<unknown>, keyof typeof mockCreated][] = [
+/** Each route that creates a connection, called with this use list (or none).
+ *  A route only a team's admins may call says so: its creator is an admin, and
+ *  a member who is not one is refused before any list is read. */
+const CONNECTION_CREATIONS: [string, (use: Grantee[] | undefined) => Promise<unknown>, keyof typeof mockCreated, { adminOnly?: true }?][] = [
   [
     'views.credentials.create, a key',
     (use) =>
@@ -155,9 +149,10 @@ const CONNECTION_CREATIONS: [string, (use: Grantee[] | undefined) => Promise<unk
   ],
   ['views.connections.connectTelegramTeam', (use) => caller(connectionsRouter(trpc.procedure)).connectTelegramTeam(use ? { use } : undefined), 'ensureTelegram'],
   [
-    'views.remoteAdapter.upsertFromManifest, with a secret',
-    (use) => caller(remoteAdapterRouter(trpc.procedure)).upsertFromManifest({ ...MANIFEST, secret: 's', ...(use ? { use } : {}) } as never),
+    'views.remoteAdapter.install',
+    (use) => caller(remoteAdapterRouter(trpc.procedure)).install({ ...ADDRESS, ...(use ? { use } : {}) }),
     'install',
+    { adminOnly: true },
   ],
 ];
 
@@ -169,7 +164,13 @@ beforeEach(() => {
   for (const created of Object.values(mockCreated)) created.mockClear();
 });
 
-describe.each(CONNECTION_CREATIONS)('%s', (_, create, effect) => {
+describe.each(CONNECTION_CREATIONS)('%s', (_, create, effect, options) => {
+  beforeEach(() => {
+    if (options?.adminOnly === undefined) return;
+    mockMembers.set(ALICE, 'admin');
+    mockCtx.principal.access = 'admin';
+  });
+
   it('refuses a connection with no statement of who may use it, naming what is missing, and stores nothing', async () => {
     const refused = asAlice(() => create(undefined));
     // Connecting the team to Telegram answers its refusals as a result, for the page to name in its own words.
@@ -182,7 +183,9 @@ describe.each(CONNECTION_CREATIONS)('%s', (_, create, effect) => {
     await expect(asAlice(() => create([user(BOB)]))).rejects.toThrow(/could not use: put yourself, or the team/);
     await expect(asAlice(() => create([user('cccccccc-cccc-4ccc-8ccc-cccccccccccc')]))).rejects.toThrow(/Only people on the team/);
     mockCtx.principal.access = 'read';
-    await expect(asAlice(() => create([team]))).rejects.toThrow(/Only someone with write access/);
+    await expect(asAlice(() => create([team]))).rejects.toThrow(
+      options?.adminOnly !== undefined ? /Only the team's admins/ : /Only someone with write access/,
+    );
     expect(mockCreated[effect]).not.toHaveBeenCalled();
   });
 

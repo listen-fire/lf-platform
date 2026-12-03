@@ -6,6 +6,7 @@
 import { protocolMinorOf, type WireManifestResultShape } from 'engine-contracts';
 import { z } from 'zod';
 import { pluginProgramName } from 'movement-engine/public/plugins';
+import type { PluginSpec } from 'movement-lang';
 
 import type { TeamId } from '../../../../generated/kysely/core/Team';
 import type { UserId } from '../../../../generated/kysely/core/User';
@@ -94,33 +95,32 @@ async function heldBy(teamId: TeamId): Promise<HeldModule[]> {
   });
 }
 
+/** A package's plugins as a page offers them, rendered from their specs. */
+export function offeredPlugins(packageTag: string, specs: Record<string, PluginSpec>): OfferedPlugin[] {
+  const alias = pluginAlias(packageTag);
+  return Object.values(specs).map((spec): OfferedPlugin => {
+    const required = new Set(spec.requiredArgs ?? []);
+    return {
+      call: `${alias}.${spec.name ?? ''}`,
+      description: spec.description ?? null,
+      args: spec.args.map((name) => ({ name, type: pluginArgTypeText(spec.argTypes?.[name]), required: required.has(name) })),
+      output: pluginOutputText(spec.output),
+      priced: spec.priced,
+    };
+  });
+}
+
 function offerOf(manifest: WireManifestResultShape): ModuleOffer {
-  const specs = teamPluginSpecsOf(manifest.plugins);
   const declared = manifest.plugins;
-  const alias = declared === undefined ? '' : pluginAlias(declared.package);
-  const plugins =
-    declared === undefined
-      ? null
-      : {
-          package: declared.package,
-          importLine: pluginImportLine(declared.package),
-          plugins: Object.values(specs).map((spec): OfferedPlugin => {
-            const required = new Set(spec.requiredArgs ?? []);
-            return {
-              call: `${alias}.${spec.name ?? ''}`,
-              description: spec.description ?? null,
-              args: spec.args.map((name) => ({ name, type: pluginArgTypeText(spec.argTypes?.[name]), required: required.has(name) })),
-              output: pluginOutputText(spec.output),
-              priced: spec.priced,
-            };
-          }),
-        };
   return {
     slug: manifest.adapterType,
     description: manifest.description ?? null,
     protocol: `2.${protocolMinorOf(manifest)}`,
     connections: moduleKindOf(manifest) === 'plugin' ? null : { triggers: manifest.supportedTriggers, methods: manifest.methods },
-    plugins,
+    plugins:
+      declared === undefined
+        ? null
+        : { package: declared.package, importLine: pluginImportLine(declared.package), plugins: offeredPlugins(declared.package, teamPluginSpecsOf(declared)) },
   };
 }
 

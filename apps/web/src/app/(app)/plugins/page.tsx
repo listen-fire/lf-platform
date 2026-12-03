@@ -16,7 +16,6 @@ import Link from "next/link";
 import { ArrowUpRight, Puzzle } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { usePageTitle } from "@/components/page-title";
-import { CodeSnippet } from "@/components/code-snippet";
 import {
   Badge,
   CardList,
@@ -51,52 +50,29 @@ export default function PluginsPage() {
         ) : (
           <div className="space-y-10">
             <CardList>
-              {data.map((plugin) => (
-                <ListRow key={plugin.pluginName} className="!items-start py-3.5">
+              {data.packages.map((item) => (
+                <ListRow key={`${item.package}/${item.slug ?? ""}`} className="!items-start py-3.5">
                   <Puzzle
                     size={16}
                     className="mt-0.5 shrink-0 text-gray-400 opacity-45"
                   />
                   <div className="min-w-0 flex-1">
                     <span className="text-[13px] font-medium text-gray-900">
-                      {plugin.name}
+                      {item.package}
                     </span>
-                    <p className="mt-0.5 text-[12px] leading-relaxed text-gray-500">
-                      {plugin.description}
+                    {item.description && (
+                      <p className="mt-0.5 text-[12px] leading-relaxed text-gray-500">
+                        {item.description}
+                      </p>
+                    )}
+                    {item.reason && (
+                      <p className="mt-0.5 text-[12px] leading-relaxed text-gray-500">
+                        Not usable: {item.reason}
+                      </p>
+                    )}
+                    <p className="mt-1.5 text-[12px] text-gray-400">
+                      {item.pluginNames.join(", ")}
                     </p>
-                    <div className="mt-1.5">
-                      <CodeSnippet code={`import { ${plugin.importName} } from plugins`} />
-                    </div>
-                    <dl className="mt-2 space-y-1">
-                      {plugin.params.length > 0 && (
-                        <div className="flex gap-1.5 text-[12px]">
-                          <dt className="shrink-0 font-medium text-gray-500">
-                            Takes:
-                          </dt>
-                          <dd className="text-gray-400">
-                            {plugin.params.map((p, i) => (
-                              <span key={p.name}>
-                                {i > 0 && "; "}
-                                <code className="font-mono text-[11px] text-gray-500">
-                                  {p.name}
-                                </code>
-                                {p.description && ` — ${p.description}`}
-                              </span>
-                            ))}
-                          </dd>
-                        </div>
-                      )}
-                      {plugin.contextAdditions && (
-                        <div className="flex gap-1.5 text-[12px]">
-                          <dt className="shrink-0 font-medium text-gray-500">
-                            Adds:
-                          </dt>
-                          <dd className="text-gray-400">
-                            {plugin.contextAdditions}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
                   </div>
                 </ListRow>
               ))}
