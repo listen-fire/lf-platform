@@ -1,15 +1,26 @@
-import type { RouterOutputs } from '@/lib/trpc';
-import { pluginHref } from '@/components/plugins/plugin-items';
+import type { RouterOutputs } from "@/lib/trpc";
+import { pluginHref } from "@/components/plugins/plugin-items";
 
-export type ModulePreview = RouterOutputs['views']['remoteAdapter']['preview'];
-export type ModuleDependents = RouterOutputs['views']['remoteAdapter']['previewRemoval'];
+export type ModulePreview = RouterOutputs["views"]["remoteAdapter"]["preview"];
+export type ModuleDependents =
+  RouterOutputs["views"]["remoteAdapter"]["previewRemoval"];
 
 /** Choosing MCP leaves this dialog for the credential form, so it has no step of its own. */
-export type AddStep = { step: 'choose' } | { step: 'address' } | { step: 'reading' } | { step: 'offer'; preview: ModulePreview } | { step: 'installing' };
+export type AddStep =
+  | { step: "choose" }
+  | { step: "address" }
+  | { step: "reading" }
+  | { step: "offer"; preview: ModulePreview }
+  | { step: "installing" };
 
 /** The Plugins page can only add a module server; the Adapters page asks which kind while MCP is on. */
-export function firstStep(input: { from: 'adapters' | 'plugins'; mcpAvailable: boolean }): AddStep {
-  return input.from === 'adapters' && input.mcpAvailable ? { step: 'choose' } : { step: 'address' };
+export function firstStep(input: {
+  from: "adapters" | "plugins";
+  mcpAvailable: boolean;
+}): AddStep {
+  return input.from === "adapters" && input.mcpAvailable
+    ? { step: "choose" }
+    : { step: "address" };
 }
 
 /** The server was read and nothing stops it being installed. */
@@ -18,26 +29,44 @@ export function canInstall(preview: ModulePreview): boolean {
 }
 
 /** Where the person lands after adding: the adapter when it offers connections, else its plugin package. */
-export function addedHref(input: { slug: string; offer: Extract<ModulePreview, { ok: true }>['offer'] }): string {
+export function addedHref(input: {
+  slug: string;
+  offer: Extract<ModulePreview, { ok: true }>["offer"];
+}): string {
   const { offer } = input;
-  if (offer.connections !== null || offer.plugins === null) return `/adapters/${encodeURIComponent(input.slug)}`;
+  if (offer.connections !== null || offer.plugins === null)
+    return `/adapters/${encodeURIComponent(input.slug)}`;
   return pluginHref(offer.plugins.package, input.slug);
 }
 
-export type AuthKind = 'bearer' | 'shared_secret';
+export type AuthKind = "bearer" | "shared_secret";
 
 /** What the protocol sends when a shared secret install names no header (adapter-protocol.md, "auth"). */
-export const DEFAULT_SHARED_SECRET_HEADER = 'x-listen-fire-adapter-secret';
+export const DEFAULT_SHARED_SECRET_HEADER = "x-listen-fire-adapter-secret";
 
 const HEADER_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 
-export type AuthStrategyResult = { ok: true; strategy: { kind: 'bearer' } | { kind: 'shared_secret'; header?: string } } | { ok: false; message: string };
+export type AuthStrategyResult =
+  | {
+      ok: true;
+      strategy: { kind: "bearer" } | { kind: "shared_secret"; header?: string };
+    }
+  | { ok: false; message: string };
 
 /** An empty header name is the shared secret kind with the protocol's default header, never bearer. */
-export function authStrategyFromForm(input: { kind: AuthKind; header: string }): AuthStrategyResult {
-  if (input.kind === 'bearer') return { ok: true, strategy: { kind: 'bearer' } };
+export function authStrategyFromForm(input: {
+  kind: AuthKind;
+  header: string;
+}): AuthStrategyResult {
+  if (input.kind === "bearer")
+    return { ok: true, strategy: { kind: "bearer" } };
   const header = input.header.trim();
-  if (header === '') return { ok: true, strategy: { kind: 'shared_secret' } };
-  if (!HEADER_TOKEN.test(header)) return { ok: false, message: 'A header name uses letters, digits and these marks only: ! # $ % & \' * + - . ^ _ ` | ~' };
-  return { ok: true, strategy: { kind: 'shared_secret', header } };
+  if (header === "") return { ok: true, strategy: { kind: "shared_secret" } };
+  if (!HEADER_TOKEN.test(header))
+    return {
+      ok: false,
+      message:
+        "A header name uses letters, digits and these marks only: ! # $ % & ' * + - . ^ _ ` | ~",
+    };
+  return { ok: true, strategy: { kind: "shared_secret", header } };
 }

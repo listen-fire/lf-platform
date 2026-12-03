@@ -1,41 +1,65 @@
-'use client';
+"use client";
 
 // "Add your own": a team's own system, by the address of its server. The
 // server is read first and shown, with anything that stops it being added;
 // nothing is stored until the person adds it. Choosing MCP leaves for the
 // existing MCP credential form, so the dialog's steps are only about a module server.
 
-import { useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { TRPCClientError } from '@trpc/client';
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { TRPCClientError } from "@trpc/client";
 
-import { trpc } from '@/lib/trpc';
-import { Modal } from '@/components/ontology/modal';
-import { Button } from '@/components/ui';
-import { useConnectionUseChoice } from '@/components/access/creation';
-import { CredentialForm } from '@/components/credentials/credential-form';
+import { trpc } from "@/lib/trpc";
+import { Modal } from "@/components/ontology/modal";
+import { Button } from "@/components/ui";
+import { useConnectionUseChoice } from "@/components/access/creation";
+import { CredentialForm } from "@/components/credentials/credential-form";
 
-import { DEFAULT_SHARED_SECRET_HEADER, addedHref, authStrategyFromForm, canInstall, firstStep, type AddStep, type AuthKind, type ModulePreview } from './add-your-own-steps';
-import { ModuleOfferView, ModuleProblems } from './module-offer';
+import {
+  DEFAULT_SHARED_SECRET_HEADER,
+  addedHref,
+  authStrategyFromForm,
+  canInstall,
+  firstStep,
+  type AddStep,
+  type AuthKind,
+  type ModulePreview,
+} from "./add-your-own-steps";
+import { ModuleOfferView, ModuleProblems } from "./module-offer";
 
-const LABEL = 'mb-1 block text-[12px] font-medium text-gray-600';
+const LABEL = "mb-1 block text-[12px] font-medium text-gray-600";
 const INPUT =
-  'w-full rounded-md border border-gray-200 px-3 py-2 text-[13px] focus:border-gray-400 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500';
-const HELP = 'mt-1 text-[11px] text-gray-400';
+  "w-full rounded-md border border-gray-200 px-3 py-2 text-[13px] focus:border-gray-400 focus:outline-none disabled:bg-gray-50 disabled:text-gray-500";
+const HELP = "mt-1 text-[11px] text-gray-400";
 
-export const FOOTER = 'flex flex-col-reverse gap-2 border-t border-gray-100 px-5 py-3.5 min-[720px]:flex-row min-[720px]:justify-end';
-export const FOOTER_BUTTON = 'w-full justify-center min-[720px]:w-auto';
-
+export const FOOTER =
+  "flex flex-col-reverse gap-2 border-t border-gray-100 px-5 py-3.5 min-[720px]:flex-row min-[720px]:justify-end";
+export const FOOTER_BUTTON = "w-full justify-center min-[720px]:w-auto";
 
 /** What a person sees when a call fails: the server's own words when it gave them, a plain line otherwise. */
 export function failureText(error: unknown, doing: string): string {
   const code = error instanceof TRPCClientError ? error.data?.code : undefined;
-  if (code === 'FORBIDDEN') return 'Only team admins can add, refresh or remove your own modules.';
-  if (error instanceof Error && (code === 'BAD_REQUEST' || code === 'NOT_FOUND')) return error.message;
+  if (code === "FORBIDDEN")
+    return "Only team admins can add, refresh or remove your own modules.";
+  if (
+    error instanceof Error &&
+    (code === "BAD_REQUEST" || code === "NOT_FOUND")
+  )
+    return error.message;
   return `Couldn't ${doing}. Please try again.`;
 }
 
-function Choice({ title, text, onClick, disabled }: { title: string; text: string; onClick: () => void; disabled?: boolean }) {
+function Choice({
+  title,
+  text,
+  onClick,
+  disabled,
+}: {
+  title: string;
+  text: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
   return (
     <button
       type="button"
@@ -57,17 +81,19 @@ export function AddYourOwnDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  from: 'adapters' | 'plugins';
+  from: "adapters" | "plugins";
   mcpAvailable: boolean;
 }) {
   const router = useRouter();
   const utils = trpc.useUtils();
-  const [step, setStep] = useState<AddStep>(() => firstStep({ from, mcpAvailable }));
-  const [baseUrl, setBaseUrl] = useState('');
-  const [secret, setSecret] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [authKind, setAuthKind] = useState<AuthKind>('bearer');
-  const [header, setHeader] = useState('');
+  const [step, setStep] = useState<AddStep>(() =>
+    firstStep({ from, mcpAvailable }),
+  );
+  const [baseUrl, setBaseUrl] = useState("");
+  const [secret, setSecret] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [authKind, setAuthKind] = useState<AuthKind>("bearer");
+  const [header, setHeader] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [mcpForm, setMcpForm] = useState(false);
   const [offered, setOffered] = useState<ModulePreview | null>(null);
@@ -75,16 +101,30 @@ export function AddYourOwnDialog({
   const services = trpc.views.credentials.services.useQuery(undefined, {
     enabled: open && mcpAvailable,
   });
-  const mcpRef = services.data?.find((service) => service.ref.kind === 'type' && String(service.ref.type) === 'MCP')?.ref;
-  const { use, field: useField, reset: resetUse } = useConnectionUseChoice({ enabled: open && step.step === 'offer' });
-  const { mutateAsync: preview } = trpc.views.remoteAdapter.preview.useMutation();
-  const { mutateAsync: install } = trpc.views.remoteAdapter.install.useMutation();
+  const mcpRef = services.data?.find(
+    (service) =>
+      service.ref.kind === "type" && String(service.ref.type) === "MCP",
+  )?.ref;
+  const {
+    use,
+    field: useField,
+    reset: resetUse,
+  } = useConnectionUseChoice({ enabled: open && step.step === "offer" });
+  const { mutateAsync: preview } =
+    trpc.views.remoteAdapter.preview.useMutation();
+  const { mutateAsync: install } =
+    trpc.views.remoteAdapter.install.useMutation();
 
   const trimmedUrl = baseUrl.trim();
   const auth = authStrategyFromForm({ kind: authKind, header });
-  const server = { baseUrl: trimmedUrl, secret, authStrategy: auth.ok ? auth.strategy : ({ kind: 'bearer' } as const) };
+  const server = {
+    baseUrl: trimmedUrl,
+    secret,
+    authStrategy: auth.ok ? auth.strategy : ({ kind: "bearer" } as const),
+  };
   // The preview is asked with the name too, so a name another connection holds is shown before Add.
-  const named = displayName.trim() !== '' ? { displayName: displayName.trim() } : {};
+  const named =
+    displayName.trim() !== "" ? { displayName: displayName.trim() } : {};
 
   // Bumped on close so a read or install still in flight cannot land in a closed or reset dialog.
   const session = useRef(0);
@@ -92,11 +132,11 @@ export function AddYourOwnDialog({
   const close = () => {
     session.current += 1;
     setStep(firstStep({ from, mcpAvailable }));
-    setBaseUrl('');
-    setSecret('');
-    setDisplayName('');
-    setAuthKind('bearer');
-    setHeader('');
+    setBaseUrl("");
+    setSecret("");
+    setDisplayName("");
+    setAuthKind("bearer");
+    setHeader("");
     setError(null);
     setMcpForm(false);
     setOffered(null);
@@ -107,45 +147,49 @@ export function AddYourOwnDialog({
   const readServer = async () => {
     if (!auth.ok) return;
     setError(null);
-    setStep({ step: 'reading' });
+    setStep({ step: "reading" });
     const mine = session.current;
     try {
       const result = await preview({ ...server, ...named });
       if (mine !== session.current) return;
       setOffered(result);
-      setStep({ step: 'offer', preview: result });
+      setStep({ step: "offer", preview: result });
     } catch (e) {
       if (mine !== session.current) return;
-      setError(failureText(e, 'read this server'));
-      setStep({ step: 'address' });
+      setError(failureText(e, "read this server"));
+      setStep({ step: "address" });
     }
   };
 
   const add = async (toAdd: ModulePreview) => {
     if (!toAdd.ok || use === null) return;
     setError(null);
-    setStep({ step: 'installing' });
+    setStep({ step: "installing" });
     const mine = session.current;
     try {
       const { slug } = await install({ ...server, ...named, use });
       if (mine !== session.current) return;
-      await Promise.all([utils.views.adapters.list.invalidate(), utils.views.plugins.list.invalidate(), utils.views.credentials.list.invalidate()]);
+      await Promise.all([
+        utils.views.adapters.list.invalidate(),
+        utils.views.plugins.list.invalidate(),
+        utils.views.credentials.list.invalidate(),
+      ]);
       const href = addedHref({ slug, offer: toAdd.offer });
       close();
       router.push(href);
     } catch (e) {
       if (mine !== session.current) return;
-      setError(failureText(e, 'add this server'));
-      setStep({ step: 'offer', preview: toAdd });
+      setError(failureText(e, "add this server"));
+      setStep({ step: "offer", preview: toAdd });
     }
   };
 
   // The secret is never shown again, so going back asks for it afresh.
   const backToAddress = () => {
-    setSecret('');
+    setSecret("");
     setError(null);
     resetUse();
-    setStep({ step: 'address' });
+    setStep({ step: "address" });
   };
 
   if (mcpForm) {
@@ -168,7 +212,7 @@ export function AddYourOwnDialog({
 
   return (
     <Modal isOpen={open} onClose={close} title="Add your own" wide>
-      {step.step === 'choose' && (
+      {step.step === "choose" && (
         <div className="space-y-2.5 p-5">
           <Choice
             title="An MCP server"
@@ -179,12 +223,12 @@ export function AddYourOwnDialog({
           <Choice
             title="A Listen-Fire module server"
             text="A server you run that speaks the Listen-Fire protocol, for listens, triggers, typed records or plugins."
-            onClick={() => setStep({ step: 'address' })}
+            onClick={() => setStep({ step: "address" })}
           />
         </div>
       )}
 
-      {(step.step === 'address' || step.step === 'reading') && (
+      {(step.step === "address" || step.step === "reading") && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -210,17 +254,35 @@ export function AddYourOwnDialog({
               <label className={LABEL} htmlFor="module-secret">
                 Secret
               </label>
-              <input id="module-secret" type="password" className={INPUT} value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />
-              <p className={HELP}>Kept as a connection on the Credentials page. It is never shown again.</p>
+              <input
+                id="module-secret"
+                type="password"
+                className={INPUT}
+                value={secret}
+                onChange={(e) => setSecret(e.target.value)}
+                autoComplete="off"
+              />
+              <p className={HELP}>
+                Kept as a connection on the Credentials page. It is never shown
+                again.
+              </p>
             </div>
             <div>
               <label className={LABEL} htmlFor="module-name">
                 Name (optional)
               </label>
-              <input id="module-name" className={INPUT} value={displayName} onChange={(e) => setDisplayName(e.target.value)} autoComplete="off" />
+              <input
+                id="module-name"
+                className={INPUT}
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                autoComplete="off"
+              />
             </div>
             <details>
-              <summary className="cursor-pointer text-[12px] font-medium text-gray-600">Advanced</summary>
+              <summary className="cursor-pointer text-[12px] font-medium text-gray-600">
+                Advanced
+              </summary>
               <div className="mt-2 space-y-3">
                 <div>
                   <label className={LABEL} htmlFor="module-auth">
@@ -230,13 +292,19 @@ export function AddYourOwnDialog({
                     id="module-auth"
                     className={INPUT}
                     value={authKind}
-                    onChange={(e) => setAuthKind(e.target.value === 'shared_secret' ? 'shared_secret' : 'bearer')}
+                    onChange={(e) =>
+                      setAuthKind(
+                        e.target.value === "shared_secret"
+                          ? "shared_secret"
+                          : "bearer",
+                      )
+                    }
                   >
                     <option value="bearer">Bearer token</option>
                     <option value="shared_secret">Shared secret header</option>
                   </select>
                 </div>
-                {authKind === 'shared_secret' && (
+                {authKind === "shared_secret" && (
                   <div>
                     <label className={LABEL} htmlFor="module-header">
                       Header name
@@ -251,11 +319,16 @@ export function AddYourOwnDialog({
                       spellCheck={false}
                     />
                     {!auth.ok && (
-                      <p role="alert" className="mt-1 break-words text-[12px] text-red-600">
+                      <p
+                        role="alert"
+                        className="mt-1 break-words text-[12px] text-red-600"
+                      >
                         {auth.message}
                       </p>
                     )}
-                    <p className="mt-1 text-[12px] text-gray-500">Leave empty to use {DEFAULT_SHARED_SECRET_HEADER}.</p>
+                    <p className="mt-1 text-[12px] text-gray-500">
+                      Leave empty to use {DEFAULT_SHARED_SECRET_HEADER}.
+                    </p>
                   </div>
                 )}
               </div>
@@ -267,52 +340,87 @@ export function AddYourOwnDialog({
             )}
           </div>
           <div className={FOOTER}>
-            <Button type="button" variant="ghost" className={FOOTER_BUTTON} onClick={close}>
+            <Button
+              type="button"
+              variant="ghost"
+              className={FOOTER_BUTTON}
+              onClick={close}
+            >
               Cancel
             </Button>
-            <Button type="submit" variant="primary" className={FOOTER_BUTTON} disabled={step.step === 'reading' || trimmedUrl === '' || secret === '' || !auth.ok}>
-              {step.step === 'reading' ? 'Reading…' : 'Read server'}
+            <Button
+              type="submit"
+              variant="primary"
+              className={FOOTER_BUTTON}
+              disabled={
+                step.step === "reading" ||
+                trimmedUrl === "" ||
+                secret === "" ||
+                !auth.ok
+              }
+            >
+              {step.step === "reading" ? "Reading…" : "Read server"}
             </Button>
           </div>
         </form>
       )}
 
-      {(step.step === 'offer' || step.step === 'installing') && offered !== null && (
-        <>
-          <div className="max-h-[70vh] space-y-4 overflow-y-auto p-5">
-            {offered.ok && <ModuleOfferView preview={offered} />}
-            <ModuleProblems preview={offered} />
-            {canInstall(offered) && (
-              <div>
-                <div className={LABEL}>Who may see this server&apos;s secret</div>
-                {useField}
-              </div>
-            )}
-            {error !== null && (
-              <p role="alert" className="break-words text-[13px] text-red-600">
-                {error}
-              </p>
-            )}
-          </div>
-          <div className={FOOTER}>
-            <Button type="button" variant="ghost" className={FOOTER_BUTTON} onClick={close}>
-              Cancel
-            </Button>
-            <Button type="button" className={FOOTER_BUTTON} disabled={step.step === 'installing'} onClick={backToAddress}>
-              Back
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              className={FOOTER_BUTTON}
-              disabled={step.step === 'installing' || !canInstall(offered) || use === null}
-              onClick={() => void add(offered)}
-            >
-              {step.step === 'installing' ? 'Adding…' : 'Add'}
-            </Button>
-          </div>
-        </>
-      )}
+      {(step.step === "offer" || step.step === "installing") &&
+        offered !== null && (
+          <>
+            <div className="max-h-[70vh] space-y-4 overflow-y-auto p-5">
+              {offered.ok && <ModuleOfferView preview={offered} />}
+              <ModuleProblems preview={offered} />
+              {canInstall(offered) && (
+                <div>
+                  <div className={LABEL}>
+                    Who may see this server&apos;s secret
+                  </div>
+                  {useField}
+                </div>
+              )}
+              {error !== null && (
+                <p
+                  role="alert"
+                  className="break-words text-[13px] text-red-600"
+                >
+                  {error}
+                </p>
+              )}
+            </div>
+            <div className={FOOTER}>
+              <Button
+                type="button"
+                variant="ghost"
+                className={FOOTER_BUTTON}
+                onClick={close}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                className={FOOTER_BUTTON}
+                disabled={step.step === "installing"}
+                onClick={backToAddress}
+              >
+                Back
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                className={FOOTER_BUTTON}
+                disabled={
+                  step.step === "installing" ||
+                  !canInstall(offered) ||
+                  use === null
+                }
+                onClick={() => void add(offered)}
+              >
+                {step.step === "installing" ? "Adding…" : "Add"}
+              </Button>
+            </div>
+          </>
+        )}
     </Modal>
   );
 }
