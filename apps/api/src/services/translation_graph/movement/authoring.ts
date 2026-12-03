@@ -37,7 +37,8 @@ import { listUnsupportedConstructs } from '../../movement_engine/dispatch/interp
 import { movementCatalogForTeam } from './catalog';
 import type { CatalogAudience } from './audience';
 import { checkInstalled, routeOf } from './language_route';
-import { validateUnderCarried } from './carried_check';
+import { teamFactsOf, validateUnderCarried } from './carried_check';
+import type { ModuleOverride } from '../adapters/remote/team_plugins';
 import { importsAcrossVersions } from './imports_across_versions';
 import { editorPinOf } from './language_service';
 import { stepTimer, type StepTimer } from './timing';
@@ -322,6 +323,9 @@ async function validateFor(input: {
   /** How a carried pin's check reads the team's facts; absent reads them now.
    *  A deploy sweep shares one read per team (`teamFactsOncePerTeam`). */
   teamFacts?: (teamId: string) => Promise<TeamFacts>;
+  /** One of the team's modules read as if its manifest were this one (or
+   *  removed): what a refresh or a removal would do to this program. */
+  moduleOverride?: ModuleOverride;
 }): Promise<TeamMovementValidation> {
   // Catalog assembly scopes itself to the source by scanning its constructions
   // and expression slots. A malformed expression can make one of those scans
@@ -337,7 +341,11 @@ async function validateFor(input: {
       pin: route.pin,
       lane: route.lane,
       audience: input.audience,
-      ...(input.teamFacts !== undefined ? { team: input.teamFacts(input.teamId) } : {}),
+      ...(input.moduleOverride !== undefined
+        ? { team: teamFactsOf(input.teamId, { audience: input.audience, moduleOverride: input.moduleOverride }) }
+        : input.teamFacts !== undefined
+          ? { team: input.teamFacts(input.teamId) }
+          : {}),
     });
   }
   const timer = stepTimer('authoring: validate', { teamId: input.teamId });
@@ -380,6 +388,7 @@ async function runValidate(
     languageVersion?: LanguageVersion;
     upgradingFrom?: LanguageVersion;
     movingWith?: ReadonlyMap<string, ImportedFile>;
+    moduleOverride?: ModuleOverride;
   },
   timer: StepTimer,
 ): Promise<TeamMovementValidation> {
@@ -395,6 +404,7 @@ async function runValidate(
         ...(input.languageVersion !== undefined ? { languageVersion: input.languageVersion } : {}),
         ...(input.upgradingFrom !== undefined ? { upgradingFrom: input.upgradingFrom } : {}),
         ...(input.movingWith !== undefined ? { movingWith: input.movingWith } : {}),
+        ...(input.moduleOverride !== undefined ? { moduleOverride: input.moduleOverride } : {}),
       }),
     );
   } catch (e) {

@@ -15,9 +15,11 @@ import { connectionUnseen } from '../../../../interfaces/access_route';
 import { getAutomationsQb } from '../../../../lib/kysely';
 import type { HostLookup } from '../../../../lib/net/public_address';
 import { publicFetch } from '../../../../lib/net/public_fetch';
+import type { CatalogAudience } from '../../movement/audience';
 import { pluginAlias, pluginArgTypeText, pluginImportLine, pluginOutputText } from '../../movement/plugin_text';
 import { loadRemoteAdapterSecret } from '../resolve';
 import { installRemoteAdapterFromManifest } from './install';
+import { dependentAutomations, type Dependents } from './dependents';
 import { RemoteAdapterManifestFile, RemoteAdapterManifestInput } from './manifest';
 import { moduleKindOf, moduleProblems, type HeldModule, type ModuleProblem } from './module_checks';
 import { readModuleManifest, type ServerAddress, type ServerReadFailure } from './read_server';
@@ -203,19 +205,64 @@ async function readHeld(input: { teamId: TeamId; slug: string }, seams: ReadSeam
   return { ok: true, row, credentialsId, read };
 }
 
-/** What the module's server offers now, and what would stop it replacing what is stored. */
-export async function previewRefresh(input: { teamId: TeamId; slug: string }, seams: ReadSeams = {}): Promise<ModulePreview> {
+const StoredDisplayName = z.object({ displayName: z.string().optional() });
+
+/** What a refresh would store: the server's answer now, at the module's own address and name. */
+function refreshedManifest(row: RemoteAdapterRow, wire: WireManifestResultShape): RemoteAdapterManifestFile {
+  const displayName = StoredDisplayName.safeParse(row.manifest);
+  const manifest = installableManifest(wire, {
+    baseUrl: row.base_url,
+    authStrategy: RemoteAdapterManifestFile.shape.authStrategy.parse(row.auth_strategy),
+    ...(displayName.success && displayName.data.displayName !== undefined ? { displayName: displayName.data.displayName } : {}),
+  });
+  return { ...manifest, protocolVersion: wire.protocolVersion };
+}
+
+/** The package a stored module serves plugins under; null for one that serves none. */
+function storedPackageOf(row: RemoteAdapterRow): string | null {
+  const stored = StoredPackage.safeParse(row.manifest);
+  return stored.success ? (stored.data.plugins?.package ?? null) : null;
+}
+
+/** What the module's server offers now, what would stop it replacing what is
+ *  stored, and which saved automations it would break (present when the read
+ *  succeeded). */
+export async function previewRefresh(
+  input: { teamId: TeamId; slug: string; audience: CatalogAudience },
+  seams: ReadSeams = {},
+): Promise<ModulePreview & { dependents?: Dependents }> {
   const held = await readHeld(input, seams);
   if (!held.ok) return held;
   if (!held.read.ok) return held.read;
+  const dependents = await dependentAutomations({
+    teamId: input.teamId,
+    slug: input.slug,
+    packageTag: storedPackageOf(held.row),
+    proposed: refreshedManifest(held.row, held.read.manifest),
+    audience: input.audience,
+  });
   return {
     ok: true,
     offer: offerOf(held.read.manifest),
     problems: moduleProblems(held.read.manifest, { held: await heldBy(input.teamId), refreshing: input.slug }),
+    dependents,
   };
 }
 
-const StoredDisplayName = z.object({ displayName: z.string().optional() });
+/** Which saved automations removing the module would break. */
+export async function previewRemoval(input: { teamId: TeamId; slug: string; audience: CatalogAudience }): Promise<{ dependents: Dependents }> {
+  const row = await getRemoteAdapter({ teamId: input.teamId, adapterType: input.slug });
+  if (row === null) throw new Error(`Your team has no module called "${input.slug}".`);
+  return {
+    dependents: await dependentAutomations({
+      teamId: input.teamId,
+      slug: input.slug,
+      packageTag: storedPackageOf(row),
+      proposed: null,
+      audience: input.audience,
+    }),
+  };
+}
 
 /** Store what the module's server answers now, at the module's own address,
  *  connection and name. A refused refresh leaves the stored row as it was. */
@@ -226,15 +273,10 @@ export async function refreshModule(input: { teamId: TeamId; slug: string }, sea
   const problems = moduleProblems(held.read.manifest, { held: await heldBy(input.teamId), refreshing: input.slug });
   if (problems.length > 0) throw new ModuleRefused({ problems });
 
-  const displayName = StoredDisplayName.safeParse(held.row.manifest);
-  const manifest = installableManifest(held.read.manifest, {
-    baseUrl: held.row.base_url,
-    authStrategy: RemoteAdapterManifestFile.shape.authStrategy.parse(held.row.auth_strategy),
-    ...(displayName.success && displayName.data.displayName !== undefined ? { displayName: displayName.data.displayName } : {}),
-  });
+  const manifest = refreshedManifest(held.row, held.read.manifest);
   await upsertRemoteAdapter({
     teamId: input.teamId,
-    manifest: { ...manifest, protocolVersion: held.read.manifest.protocolVersion, credentialsId: held.credentialsId },
+    manifest: { ...manifest, credentialsId: held.credentialsId },
     fetchedAt: new Date(),
   });
   forgetTeamPlugins(input.teamId);

@@ -24,8 +24,8 @@ import { audienceKey, type CatalogAudience } from './audience';
 import { listMovementRows } from './store';
 import { RemoteAdapterManifestFile } from '../adapters/remote/manifest';
 import { moduleKindOf } from '../adapters/remote/module_checks';
-import { listRemoteAdapters, type RemoteAdapterRow } from '../adapters/remote/store';
-import { teamPluginSet } from '../adapters/remote/team_plugins';
+import { listRemoteAdapters } from '../adapters/remote/store';
+import { modulesUnder, teamPluginSet, type ModuleOverride } from '../adapters/remote/team_plugins';
 import { listShippedFiles } from './version_store';
 import { neverAsAny } from 'movement-engine/public/types';
 
@@ -44,7 +44,7 @@ export function deploymentFacts(): DeploymentFacts {
  *  connections are the ones `audience` may see. */
 export async function teamFactsOf(
   teamId: string,
-  options: { imports?: 'live' | 'shipped'; audience: CatalogAudience },
+  options: { imports?: 'live' | 'shipped'; audience: CatalogAudience; moduleOverride?: ModuleOverride },
 ): Promise<TeamFacts> {
   const [credentials, files, remotes] = await Promise.all([
     loadCredentialRows(teamId as TeamId, options.audience),
@@ -54,7 +54,9 @@ export async function teamFactsOf(
   return {
     credentials,
     files,
-    remoteAdapters: remotes.filter((row) => !servesOnlyPlugins(row)).map((row) => ({ adapterType: row.adapter_type, manifest: row.manifest })),
+    remoteAdapters: modulesUnder(remotes, options.moduleOverride)
+      .filter((module) => !servesOnlyPlugins(module.manifest))
+      .map((module) => ({ adapterType: module.slug, manifest: module.manifest })),
     connectOf: (type) => (isCredentialType(type) ? connectMethodForType(type) : 'app-only'),
     ...deploymentFacts(),
   };
@@ -63,8 +65,8 @@ export async function teamFactsOf(
 /** A module that only serves plugins is no system a carried version connects:
  *  its plugins are the current release's alone. A manifest this release does
  *  not read is the carried version's to judge. */
-function servesOnlyPlugins(row: RemoteAdapterRow): boolean {
-  const parsed = RemoteAdapterManifestFile.safeParse(row.manifest);
+function servesOnlyPlugins(manifest: unknown): boolean {
+  const parsed = RemoteAdapterManifestFile.safeParse(manifest);
   return parsed.success && moduleKindOf(parsed.data) === 'plugin';
 }
 
