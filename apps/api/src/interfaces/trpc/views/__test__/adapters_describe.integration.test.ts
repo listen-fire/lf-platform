@@ -14,6 +14,7 @@ import { Context } from '../../../../services/context';
 import { userPrincipal } from '../../../../services/principal';
 import { ProvisioningService } from '../../../../services/provisioning';
 import { startFakeMcpServer, type FakeMcpServer } from '../../../../scripts/dev/lib/fake_mcp';
+import { FAKE_CRM_ADAPTER_TYPE, fakeCrmManifest, startFakeCrmServer, type FakeCrmServer } from '../../../../scripts/dev/fake_crm_adapter';
 import { cleanupTeam } from '../../../../test/harness/cleanup';
 import { trpc } from '../../trpc';
 
@@ -24,6 +25,7 @@ jest.mock('../../../../services/credentials/credential_lifecycle', () => ({
 
 import { persistCredential } from '../../../../services/credentials/persist_credential';
 import { listMcpServers, mcpServerAddress } from '../../../../services/translation_graph/adapters/mcp/servers';
+import { installRemoteAdapterFromManifest } from '../../../../services/translation_graph/adapters/remote/install';
 import { adaptersRouter } from '../adapters';
 
 type Person = { userId: UserId; access: Access };
@@ -34,6 +36,7 @@ let member: Person;
 let issues: FakeMcpServer;
 let issuesServerId: string;
 let deadServerId: string;
+let crm: FakeCrmServer;
 
 async function makeUser(access: Access): Promise<Person> {
   const email = `adapters-describe-${randomUUID().slice(0, 8)}@example.com`;
@@ -79,10 +82,19 @@ beforeAll(async () => {
   const closedUrl = closed.url;
   await closed.close();
   deadServerId = await connectMcp('gone', closedUrl);
+  crm = await startFakeCrmServer({ secret: 'describe-crm-secret' });
+  await installRemoteAdapterFromManifest({
+    teamId,
+    userId: null,
+    manifest: fakeCrmManifest(crm.baseUrl),
+    secret: 'describe-crm-secret',
+    use: [{ kind: 'team' }],
+  });
 }, 60_000);
 
 afterAll(async () => {
   await issues.close();
+  await crm.close().catch(() => {});
   await cleanupTeam(teamId);
 });
 
@@ -97,6 +109,19 @@ describe('adapters.describe', () => {
     });
     expect(d?.state === 'catalog' ? d.events.map((e) => [e.name, e.fields?.map((f) => f.name)]) : []).toEqual([
       ['Ticks', ['Fired at', 'Schedule', 'Zone']],
+    ]);
+  });
+
+  it('describes a Listen-Fire server that does not walk from its schema alone', async () => {
+    const d = await as(member, (c) => c.describe({ slug: FAKE_CRM_ADAPTER_TYPE }));
+    expect(d).toMatchObject({ state: 'catalog', listenExample: null });
+    if (d?.state !== 'catalog') throw new Error(`expected a catalog, got ${JSON.stringify(d)}`);
+    expect(d.events.map((e) => [e.name, e.fields?.map((f) => f.name)])).toEqual([
+      ['Company', ['id', 'Name', 'Description']],
+      ['Company → Comments', ['Id', 'Text']],
+    ]);
+    expect(d.records.map((r) => [r.name, r.read, r.create, r.update, r.delete, r.fields?.map((f) => f.name)])).toEqual([
+      ['Company', false, true, true, true, ['Name', 'Description', 'id']],
     ]);
   });
 

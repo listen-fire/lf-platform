@@ -1,7 +1,7 @@
 import type { InstanceSchema } from 'movement-lang';
 
 import type { WalkedEdge, WalkedNode, WalkedProperty } from '../../translation_graph/movement/walk';
-import { listenExample, offerOfNode, RECORD_FIELDS_SHOWN, toolsOfNode, toolsOfSchema } from '../offer';
+import { eventsBelowRoot, listenExample, offerOfNode, offerOfSchema, RECORD_FIELDS_SHOWN, toolsOfNode, toolsOfSchema } from '../offer';
 
 const prop = (overrides: Partial<WalkedProperty> = {}): WalkedProperty => ({
   type: 'text',
@@ -137,6 +137,95 @@ describe('toolsOfSchema', () => {
     expect(toolsOfSchema(schema)).toEqual([
       { name: 'create_issue', description: 'Files an issue.' },
       { name: 'search_issues', description: 'Search' },
+    ]);
+  });
+});
+
+// A Listen-Fire server that does not walk, described by its schema alone: the
+// dev loop's Acme CRM, whose `Company` is listened to and written, never listed,
+// and whose companies each carry a listenable comment thread.
+const CRM_SCHEMA: InstanceSchema = {
+  positions: {
+    Company: {
+      properties: { id: 'text', Name: 'text', Description: 'text' },
+      edges: { Comments: { target: 'Comment', listenable: true } },
+      description: 'A company.',
+      fieldDocs: { Name: 'What the company is called' },
+    },
+    Comment: { properties: { Id: 'text', Text: 'text' }, edges: {} },
+    Note: { properties: {}, edges: {}, undescribed: true },
+  },
+  collections: {
+    Company: { target: 'Company', readable: false, listenable: true },
+    Notes: { target: 'Note' },
+  },
+  writableRoots: { Company: { fields: { Name: 'text', Description: 'text', Secret: 'text' }, resultShape: {}, requiredFields: ['Description'] } },
+};
+
+describe('offerOfSchema', () => {
+  const offer = offerOfSchema({ schema: CRM_SCHEMA, methods: ['createRecord', 'updateRecord', 'deleteRecord'] });
+
+  it('listens to a listenable collection, then to the listenable edges on what it lands on', () => {
+    expect(offer.events).toEqual([
+      {
+        name: 'Company',
+        description: 'A company.',
+        fields: [
+          { name: 'id', type: 'text', description: null },
+          { name: 'Name', type: 'text', description: 'What the company is called' },
+          { name: 'Description', type: 'text', description: null },
+        ],
+      },
+      {
+        name: 'Company → Comments',
+        description: null,
+        fields: [
+          { name: 'Id', type: 'text', description: null },
+          { name: 'Text', type: 'text', description: null },
+        ],
+      },
+    ]);
+  });
+
+  it('reads and writes each collection that is listed or written, required fields first, write-only fields included', () => {
+    expect(offer.records).toEqual([
+      {
+        name: 'Company',
+        description: 'A company.',
+        read: false,
+        create: true,
+        update: true,
+        delete: true,
+        fields: [
+          { name: 'Description', type: 'text', description: null },
+          { name: 'Name', type: 'text', description: 'What the company is called' },
+          { name: 'Secret', type: 'text', description: null },
+          { name: 'id', type: 'text', description: null },
+        ],
+        moreFields: 0,
+      },
+      { name: 'Notes', description: null, read: true, create: false, update: false, delete: false, fields: null, moreFields: 0 },
+    ]);
+  });
+
+  it('allows update and delete only where the adapter does them', () => {
+    const [company] = offerOfSchema({ schema: CRM_SCHEMA, methods: ['createRecord'] }).records;
+    expect([company?.create, company?.update, company?.delete]).toEqual([true, false, false]);
+  });
+});
+
+describe('eventsBelowRoot', () => {
+  it("names an event by both hops and leaves its fields out where its landing isn't described", () => {
+    const schema: InstanceSchema = {
+      positions: {
+        Organization: { properties: {}, edges: { Changes: { target: 'Organization Change', listenable: true, description: 'What happens to this organization' }, People: { target: 'Person' } } },
+        'Organization Change': { properties: {}, edges: {}, undescribed: true },
+      },
+      collections: {},
+      writableRoots: {},
+    };
+    expect(eventsBelowRoot({ schema, from: [{ collection: 'Organizations', type: 'Organization' }, { collection: 'People', type: 'Person' }] })).toEqual([
+      { name: 'Organizations → Changes', description: 'What happens to this organization', fields: null },
     ]);
   });
 });
