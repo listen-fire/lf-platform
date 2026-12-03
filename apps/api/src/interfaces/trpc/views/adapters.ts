@@ -42,6 +42,7 @@ import { moduleKindOf } from '../../../services/translation_graph/adapters/remot
 import { remoteAdapterManifest } from '../../../services/translation_graph/adapters/remote/manifest';
 import { listRemoteAdapters, parseStoredManifest, type RemoteAdapterRow } from '../../../services/translation_graph/adapters/remote/store';
 import { listAdapterManifests } from '../../../services/translation_graph/adapters/registry';
+import { automationsUsing, type UsedByTarget } from '../../../services/adapter_pages/used_by';
 import { callerAudience } from '../../../services/translation_graph/movement/audience';
 import { loadCredentialRows } from '../../../services/translation_graph/movement/catalog';
 import { EXEMPT, decidesEach } from '../../access_route';
@@ -189,6 +190,17 @@ async function addedOf(listed: Listed): Promise<AdapterDetail['added']> {
   }
 }
 
+/** What the page's users are looked for by. A server is found by every import name any teammate gave its credentials, whoever may use them. */
+async function usedByTargetOf(listed: Listed, input: { teamId: TeamId; manifest: AdapterManifest }): Promise<UsedByTarget> {
+  if (listed.origin !== 'mcp') return { kind: 'adapter', adapterType: input.manifest.adapterType };
+  const rows = await loadCredentialRows(input.teamId, { for: 'run' });
+  const named = credentialImportNames({ rows, manifests: [input.manifest] });
+  const credentialNames = Object.entries(named)
+    .filter(([, entry]) => listed.server.credentialIds.includes(entry.id))
+    .map(([name]) => name);
+  return { kind: 'mcp', credentialNames };
+}
+
 async function detailOf(listed: Listed, teamId: TeamId): Promise<AdapterDetail> {
   const item = listItemOf(listed);
   const server: AdapterDetail['server'] =
@@ -219,7 +231,7 @@ async function detailOf(listed: Listed, teamId: TeamId): Promise<AdapterDetail> 
     use: useOf(manifest, credentials),
     credentials: needsCredential(manifest) ? credentials : null,
     connectRef: connectRefOf(manifest, services),
-    usedBy: [],
+    usedBy: await automationsUsing({ teamId, target: await usedByTargetOf(listed, { teamId, manifest }), audience: callerAudience() }),
     server,
     mcp: listed.origin === 'mcp' ? { serverId: listed.server.id, credentialCount: listed.server.credentialIds.length } : null,
   };
