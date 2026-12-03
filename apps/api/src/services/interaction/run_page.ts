@@ -107,13 +107,16 @@ function valuesStateOf(input: { host: string; level: string | null; segments: Tr
 }
 
 /** A segment's placed entries, each `write` joined to the record it stored:
- *  its index counts within the segment's own writes. */
+ *  its index counts within the segment's own writes. A segment whose values
+ *  are no longer kept loses its `values_left_out` too: every value is gone,
+ *  and the debugger must not blame the run's value budget for that. */
 export function placedEntries(segment: TraceSegment, runDryRun: boolean): unknown[] {
   const out: unknown[] = [];
   for (const entry of segment.entries) {
     if (!isObject(entry)) continue;
     const kind = typeof entry.kind === 'string' ? entry.kind : '';
     if (entry.place === undefined && !UNPLACED_KEPT.has(kind) && !isFiredCall(entry)) continue;
+    if (kind === 'values_left_out' && !segment.valuesKept) continue;
     if (kind === 'write' && typeof entry.writeIndex === 'number') {
       const plan = segment.writes[entry.writeIndex];
       if (isObject(plan)) {

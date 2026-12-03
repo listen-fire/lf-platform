@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { RecordedValue } from "platform-constants/run_steps";
+import type { ShownValue } from "platform-constants/run_steps";
 
 import { tokenizeDocument } from "@/components/movements/movement-language";
 
@@ -67,7 +67,7 @@ function Withheld(props: CodeViewProps) {
 export function CodeView(props: CodeViewProps) {
   const pane = useRef<HTMLDivElement>(null);
   const tokens = useMemo(() => (props.text === null ? [] : tokenizeDocument(props.text)), [props.text]);
-  const [hover, setHover] = useState<{ name: string; value: RecordedValue | null; left: number; top: number } | null>(null);
+  const [hover, setHover] = useState<{ name: string; value: ShownValue; left: number; top: number } | null>(null);
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The popover sits against the name, so a short grace lets the pointer cross onto it.
   const cancelLeave = () => {

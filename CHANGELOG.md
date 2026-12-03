@@ -18,6 +18,7 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 <!-- add merged PRs here -->
 - **A run keeps up to 4 MB of step values** (it was 256 KB, the engine's default), so a long loop no longer runs out partway.
 - **A run that succeeded keeps its step values 7 days; a run that failed keeps them for the team's chosen period.** A team that chose 7 days keeps every run's values 7 days. The first hourly sweep after upgrading deletes the values of succeeded runs that are already older than 7 days.
+- **The run debugger says when a run's value limit ran out.** A value the limit left out reads "the run's value limit (4 MB) ran out before this step", and a line above the panels says how many steps kept no values. "Values not kept" now means only that the values are off or were deleted.
 
 ## [0.16.8] - 2026-12-03
 

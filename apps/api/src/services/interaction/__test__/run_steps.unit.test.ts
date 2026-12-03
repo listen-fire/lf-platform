@@ -11,6 +11,8 @@ import {
   stackAt,
   stepOut,
   stepOver,
+  valuesLeftOut,
+  VALUE_LIMIT_RAN_OUT,
   writesUpTo,
 } from 'platform-constants/run_steps';
 
@@ -154,9 +156,60 @@ describe('a 0.16.3 trace', () => {
   });
 });
 
+// The engine admits each entry's values whole or not at all, in trace order:
+// a refused entry keeps its place, and the segment ends saying how many it
+// refused. A smaller value after a refusal can still fit.
+describe("a run whose value limit ran out", () => {
+  const segment = (level: 'values' | 'places', leftOut: number | null) => [
+    { kind: 'recording', level, files: [] },
+    statement('s0', 2),
+    { kind: 'assign', name: 'big', address: 's0', place: at(2) },
+    statement('s1', 3),
+    { kind: 'assign', name: 'n', value: { value: 3 }, address: 's1', place: at(3) },
+    statement('s2', 4),
+    { kind: 'assign', name: 'other', address: 's2', place: at(4) },
+    ...(leftOut === null ? [] : [{ kind: 'values_left_out', steps: leftOut }]),
+  ];
+  const valueOf = (trace: unknown[], name: string) => {
+    const steps = buildDebugSteps({ trace, firedFunction: 'go' });
+    return scopeAt(steps, steps.length - 1).find((entry) => entry.name === name)?.value;
+  };
+
+  it('says the limit ran out where an assign kept its place and not its value', () => {
+    const trace = segment('values', 3);
+    expect(valueOf(trace, 'big')).toEqual({ leftOut: 'value_limit' });
+    expect(valueOf(trace, 'other')).toEqual({ leftOut: 'value_limit' });
+    expect(valueOf(trace, 'n')).toEqual({ value: 3 });
+    const steps = buildDebugSteps({ trace, firedFunction: 'go' });
+    expect(linesRan(steps, steps.length - 1, 'sha256:root').get(2)?.inline).toBe(`big = ${VALUE_LIMIT_RAN_OUT}`);
+    expect(VALUE_LIMIT_RAN_OUT).toBe("the run's value limit (4 MB) ran out before this step");
+  });
+
+  it('says values were not kept where nothing says the limit ran out', () => {
+    // No values_left_out: the run page drops it from a segment whose values were deleted.
+    expect(valueOf(segment('values', null), 'big')).toBeNull();
+    expect(valueOf(segment('places', null), 'big')).toBeNull();
+  });
+
+  it("blames each segment's own limit, not a later segment's", () => {
+    const trace = [...segment('values', null), ...segment('values', 1).map((entry) => ('address' in entry ? { ...entry, address: `${entry.address}x` } : entry))];
+    const steps = buildDebugSteps({ trace, firedFunction: 'go' });
+    const first = steps.findIndex((step) => step.address === 's0');
+    const second = steps.findIndex((step) => step.address === 's0x');
+    expect(steps[first].sets[0].value).toBeNull();
+    expect(steps[second].sets[0].value).toEqual({ leftOut: 'value_limit' });
+  });
+
+  it('counts the steps left out across segments', () => {
+    expect(valuesLeftOut([...segment('values', 2), ...segment('values', 3)])).toBe(5);
+    expect(valuesLeftOut(segment('values', null))).toBe(0);
+  });
+});
+
 describe('shortValue', () => {
   it('says what is missing, unrecorded or long', () => {
     expect(shortValue(null)).toBe('values not kept');
+    expect(shortValue({ leftOut: 'value_limit' })).toBe(VALUE_LIMIT_RAN_OUT);
     expect(shortValue({ value: null, unrecorded: 'a function' })).toBe('a function');
     expect(shortValue({ value: 'x'.repeat(100) })).toHaveLength(48);
     expect(shortValue({ value: { a: 1 } })).toBe('{"a":1}');

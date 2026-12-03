@@ -3,7 +3,7 @@
 // The debugger's side panels: this step, the names in scope, the call stack and
 // the writes so far, each collapsible.
 
-import { recordedValueOf, type DebugStep, type RecordedValue, type WriteSoFar } from "platform-constants/run_steps";
+import { recordedValueOf, type DebugStep, type RecordedValue, type ShownValue, type WriteSoFar } from "platform-constants/run_steps";
 
 import { prettyTarget } from "../run-summary";
 
@@ -36,7 +36,7 @@ export function Panel(props: { title: string; children: React.ReactNode }) {
   );
 }
 
-function Pairs(props: { pairs: Array<{ name: string; value: RecordedValue | null; fresh?: boolean }> }) {
+function Pairs(props: { pairs: Array<{ name: string; value: ShownValue; fresh?: boolean }> }) {
   return (
     <dl className="my-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-[3px]">
       {props.pairs.map((pair) => (
@@ -164,7 +164,7 @@ export function ThisStep(props: {
   );
 }
 
-export function ScopeList(props: { frameName: string; scope: Array<{ name: string; value: RecordedValue | null; fresh: boolean }> }) {
+export function ScopeList(props: { frameName: string; scope: Array<{ name: string; value: ShownValue; fresh: boolean }> }) {
   if (props.scope.length === 0) return <span className="text-[12px] text-dim">Nothing set yet in {props.frameName}.</span>;
   return (
     <>

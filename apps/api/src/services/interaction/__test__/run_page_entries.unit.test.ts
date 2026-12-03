@@ -33,4 +33,23 @@ describe('placedEntries', () => {
     };
     expect(placedEntries(segment, false)).toEqual([]);
   });
+
+  it("keeps a segment's values_left_out only while its values are kept", () => {
+    const stored = [
+      { kind: 'recording', level: 'values', files: [] },
+      { kind: 'statement', address: 's0', place: at },
+      { kind: 'assign', name: 'big', address: 's0', place: at },
+      { kind: 'values_left_out', steps: 1 },
+    ];
+    const { places, values } = splitValues(stored);
+    const kept = placedEntries({ valuesKey: 'k', entries: joinValues(places, values), valuesKept: true, writes: [] }, false);
+    expect(kept).toContainEqual({ kind: 'values_left_out', steps: 1 });
+    const steps = buildDebugSteps({ trace: kept, firedFunction: 'go' });
+    expect(scopeAt(steps, 1)).toEqual([{ name: 'big', value: { leftOut: 'value_limit' }, fresh: true }]);
+
+    // Deleted by the sweep: every value is gone, and none is blamed on the limit.
+    const deleted = placedEntries({ valuesKey: 'k', entries: joinValues(places, null), valuesKept: false, writes: [] }, false);
+    expect(deleted.some((entry) => (entry as { kind: string }).kind === 'values_left_out')).toBe(false);
+    expect(scopeAt(buildDebugSteps({ trace: deleted, firedFunction: 'go' }), 1)).toEqual([{ name: 'big', value: null, fresh: true }]);
+  });
 });

@@ -6,6 +6,7 @@ const scope = [
   { name: "m", value: { value: { Subject: "Hi" } } },
   { name: "Subject", value: { value: "shadow" } },
   { name: "n", value: null },
+  { name: "big", value: { leftOut: "value_limit" as const } },
 ];
 
 function hoverAt(line: string, word: string, nth = 0) {
@@ -21,6 +22,10 @@ describe("hovering a name in the code", () => {
 
   it("shows a name whose value was not kept, as such", () => {
     expect(hoverAt("x = n", "n")).toEqual({ name: "n", value: null });
+  });
+
+  it("shows a name whose value the run's value limit left out, as such", () => {
+    expect(hoverAt("x = big", "big")).toEqual({ name: "big", value: { leftOut: "value_limit" } });
   });
 
   it("shows nothing for a name not in scope", () => {

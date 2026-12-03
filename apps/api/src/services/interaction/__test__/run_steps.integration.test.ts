@@ -144,7 +144,7 @@ describe.each([false, true])('the step model, values kept: %s', (keepValues) => 
     const scope = scopeAt(steps, failed);
     if (keepValues) {
       // A frame's arguments are in scope from the call that opened it.
-      expect(scope.map((s) => [s.name, s.value?.value])).toEqual([['name', 'Vireo Robotics']]);
+      expect(scope.map((s) => [s.name, s.value])).toEqual([['name', expect.objectContaining({ value: 'Vireo Robotics' })]]);
     } else {
       // Below values a call carries no arguments, so only what the frame set is named.
       expect(scope).toEqual([]);

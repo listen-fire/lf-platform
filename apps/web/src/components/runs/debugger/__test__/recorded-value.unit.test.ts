@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { RecordedValueText, cutWords, previewOf } from "../recorded-value";
-import { valuesNotice } from "../run-debugger";
+import { leftOutNotice, valuesNotice } from "../run-debugger";
 import { recordLabel } from "../panels";
 
 const html = (value: Parameters<typeof RecordedValueText>[0]["value"]) => renderToStaticMarkup(createElement(RecordedValueText, { value }));
@@ -10,6 +10,12 @@ const html = (value: Parameters<typeof RecordedValueText>[0]["value"]) => render
 describe("RecordedValueText", () => {
   it("says a missing value was not kept", () => {
     expect(html(null)).toContain("values not kept");
+  });
+
+  it("says the run's value limit ran out, apart from a value not kept", () => {
+    const leftOut = html({ leftOut: "value_limit" });
+    expect(leftOut).toContain("the run&#x27;s value limit (4 MB) ran out before this step");
+    expect(leftOut).not.toContain("values not kept");
   });
 
   it("says why a value was not recorded", () => {
@@ -66,6 +72,14 @@ describe("the values notice", () => {
       "This team's automations run in a cloud lf, which keeps no step values.",
     );
     expect(valuesNotice({ values: "kept", valuesDays: null, recordingReason: "team_setting" })).toBeNull();
+  });
+});
+
+describe("the value limit's notice", () => {
+  it("says how many steps kept no values, and nothing when none", () => {
+    expect(leftOutNotice(0)).toBeNull();
+    expect(leftOutNotice(1)).toBe("The run's value limit (4 MB) ran out: 1 step kept no values.");
+    expect(leftOutNotice(1203)).toBe("The run's value limit (4 MB) ran out: 1,203 steps kept no values.");
   });
 });
 

@@ -15,8 +15,10 @@ import {
   stackAt,
   stepOut,
   stepOver,
+  valuesLeftOut,
   writesUpTo,
 } from "platform-constants/run_steps";
+import { STEP_VALUE_BYTES_WORDS } from "platform-constants/step_values";
 
 import { CodeView } from "./code-view";
 import { CallStack, Panel, ScopeList, ThisStep, WritesSoFar } from "./panels";
@@ -37,6 +39,13 @@ export function valuesNotice(page: Pick<DebuggerPage, "values" | "valuesDays" | 
     case "kept":
       return page.recordingReason === "author_test" ? "This run was started as a test, so it keeps its step values." : null;
   }
+}
+
+/** The line that says the run's value limit ran out, and how many steps
+ *  it left without their values; none when it never ran out. */
+export function leftOutNotice(steps: number): string | null {
+  if (steps === 0) return null;
+  return `The run's value limit (${STEP_VALUE_BYTES_WORDS}) ran out: ${steps.toLocaleString("en-US")} step${steps === 1 ? "" : "s"} kept no values.`;
 }
 
 function inField(target: EventTarget | null): boolean {
@@ -94,6 +103,7 @@ export function RunDebugger(props: { page: DebuggerPage; now: Date }) {
   const stack = stackAt(steps, at, page.firedFunction);
   const frameName = stack[0]?.name ?? page.firedFunction;
   const notice = valuesNotice(page);
+  const leftOut = useMemo(() => leftOutNotice(valuesLeftOut(page.trace)), [page.trace]);
   const failedStep = failed === null ? null : steps[failed];
   const landedBeforeFailure = failed === null ? 0 : writesUpTo(steps, failed).filter((w) => w.outcome === "landed").length;
   const thisWrite = writes.filter((w) => w.step === at).at(-1) ?? null;
@@ -155,6 +165,7 @@ export function RunDebugger(props: { page: DebuggerPage; now: Date }) {
         </div>
         <div className="min-w-0 border-t border-line bg-white @[900px]:border-l @[900px]:border-t-0">
           {notice !== null && <p className="border-b border-line px-3 py-2 text-[12px] text-dim">{notice}</p>}
+          {leftOut !== null && <p className="border-b border-line px-3 py-2 text-[12px] text-dim">{leftOut}</p>}
           <Panel title="This step">
             <ThisStep
               step={step}

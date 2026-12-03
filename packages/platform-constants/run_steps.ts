@@ -10,6 +10,8 @@
 // earlier in the run, because a resumed segment re-enters frames without new
 // `call` entries.
 
+import { STEP_VALUE_BYTES_WORDS } from './step_values';
+
 /** Where a step's statement is written (listen-fire `docs/contracts/run-trace.md`). */
 export interface TracePlace {
   file: string;
@@ -59,7 +61,7 @@ export interface DebugStep {
   depth: number;
   entries: Array<Record<string, unknown>>;
   title: string;
-  sets: Array<{ name: string; value: RecordedValue | null }>;
+  sets: Array<{ name: string; value: ShownValue }>;
   outcome?: boolean | WriteOutcome | 'failed';
   skipped?: { from: number; to: number };
 }
@@ -83,6 +85,25 @@ export function recordedValueOf(value: unknown): RecordedValue | null {
     ...(typeof value.unrecorded === 'string' ? { unrecorded: value.unrecorded } : {}),
   };
 }
+
+/** A value the run's value budget refused: the engine kept the step's place,
+ *  not its value. */
+export interface ValueLeftOut {
+  leftOut: 'value_limit';
+}
+
+/** What a name shows: the value the trace recorded, a value the budget
+ *  refused, or null where the run kept no values (values off, or deleted). */
+export type ShownValue = RecordedValue | ValueLeftOut | null;
+
+export function isLeftOut(value: ShownValue): value is ValueLeftOut {
+  return value !== null && 'leftOut' in value;
+}
+
+const LEFT_OUT: ValueLeftOut = { leftOut: 'value_limit' };
+
+/** What a value the budget refused says, wherever it is shown. */
+export const VALUE_LIMIT_RAN_OUT = `the run's value limit (${STEP_VALUE_BYTES_WORDS}) ran out before this step`;
 
 function isCut(cut: unknown): cut is { at: string; chars: number } | { at: string; items: number } {
   return isObject(cut) && typeof cut.at === 'string' && (typeof cut.chars === 'number' || typeof cut.items === 'number');
@@ -174,7 +195,10 @@ function outcomeOf(kind: StepKind, entries: Array<Record<string, unknown>>): Deb
   return undefined;
 }
 
-function finish(step: { place: TracePlace; address: string; entries: Array<Record<string, unknown>> }): DebugStep {
+function finish(
+  step: { place: TracePlace; address: string; entries: Array<Record<string, unknown>> },
+  refused: ReadonlySet<Record<string, unknown>>,
+): DebugStep {
   const kind = kindOf(step.entries);
   const frames = framesOf(step.address);
   const outcome = outcomeOf(kind, step.entries);
@@ -188,7 +212,7 @@ function finish(step: { place: TracePlace; address: string; entries: Array<Recor
     title: titleOf(kind, step.entries),
     sets: step.entries
       .filter((entry) => entry.kind === 'assign')
-      .map((entry) => ({ name: text(entry.name), value: recordedValueOf(entry.value) })),
+      .map((entry) => ({ name: text(entry.name), value: refused.has(entry) ? LEFT_OUT : recordedValueOf(entry.value) })),
     ...(outcome !== undefined ? { outcome } : {}),
   };
 }
@@ -197,7 +221,44 @@ function plural(n: number): string {
   return n.toLocaleString('en-US');
 }
 
+/**
+ * The `assign` entries whose value the run's value budget refused. The engine
+ * admits each entry's values whole or not at all, in trace order; a refused
+ * entry keeps its place, and the segment's last entry (`values_left_out`)
+ * counts the steps it refused (listen-fire `docs/contracts/run-trace.md`).
+ * The count alone cannot say which: a smaller value after a refusal can still
+ * fit. But at `values` an `assign` always carries its `value`, so a placed one
+ * without it, in a segment that says it left values out, is one the budget
+ * refused. A segment whose values the platform no longer keeps says nothing
+ * here: the run page drops its `values_left_out`, so a deleted value is never
+ * blamed on the budget.
+ */
+function refusedAssigns(trace: unknown[]): Set<Record<string, unknown>> {
+  const refused = new Set<Record<string, unknown>>();
+  let segment: { values: boolean; missing: Array<Record<string, unknown>> } = { values: false, missing: [] };
+  for (const raw of trace) {
+    if (!isObject(raw)) continue;
+    if (raw.kind === 'recording') segment = { values: raw.level === 'values', missing: [] };
+    if (raw.kind === 'assign' && segment.values && !('value' in raw) && placeOf(raw) !== null) segment.missing.push(raw);
+    if (raw.kind === 'values_left_out' && typeof raw.steps === 'number' && raw.steps > 0) {
+      for (const entry of segment.missing) refused.add(entry);
+      segment.missing = [];
+    }
+  }
+  return refused;
+}
+
+/** How many steps the run recorded without their values, for its budget. */
+export function valuesLeftOut(trace: unknown[]): number {
+  let steps = 0;
+  for (const raw of trace) {
+    if (isObject(raw) && raw.kind === 'values_left_out' && typeof raw.steps === 'number') steps += raw.steps;
+  }
+  return steps;
+}
+
 export function buildDebugSteps(input: { trace: unknown[]; firedFunction: string }): DebugStep[] {
+  const refused = refusedAssigns(input.trace);
   const steps: DebugStep[] = [
     { kind: 'start', place: null, address: '', frame: '', depth: 0, entries: [], title: `${input.firedFunction} starts`, sets: [] },
   ];
@@ -226,7 +287,7 @@ export function buildDebugSteps(input: { trace: unknown[]; firedFunction: string
   };
   const close = () => {
     if (open === null) return;
-    const step = finish(open);
+    const step = finish(open, refused);
     steps.push(step);
     const block = open.entries.find((entry) => entry.kind === 'block');
     if (block !== undefined && typeof block.recorded === 'number' && typeof block.positions === 'number' && block.recorded < block.positions) {
@@ -240,7 +301,8 @@ export function buildDebugSteps(input: { trace: unknown[]; firedFunction: string
     const address = typeof raw.address === 'string' ? raw.address : null;
     if (place === null || address === null) {
       // No statement calls the function a listen fires, so its `call` has no
-      // place; the start step is where its arguments belong.
+      // place; the start step is where its arguments belong. A segment's
+      // `values_left_out` has no place either: `refusedAssigns` has read it.
       if (raw.kind === 'call' && raw.frame === '') steps[0].entries.push(raw);
       continue;
     }
@@ -311,10 +373,10 @@ function isWithin(address: string, container: string): boolean {
  *  call's arguments (the fired function's too), then every name the frame
  *  set so far, a walk's alias only within its iteration. `fresh` marks what
  *  the current step set. */
-export function scopeAt(steps: DebugStep[], at: number): Array<{ name: string; value: RecordedValue | null; fresh: boolean }> {
+export function scopeAt(steps: DebugStep[], at: number): Array<{ name: string; value: ShownValue; fresh: boolean }> {
   const current = steps[at];
   if (current === undefined) return [];
-  const scope = new Map<string, { value: RecordedValue | null; fresh: boolean }>();
+  const scope = new Map<string, { value: ShownValue; fresh: boolean }>();
   const caller = callerOf(steps, current.frame, at);
   if (caller !== null) {
     for (const [name, value] of Object.entries(caller.args)) scope.set(name, { value: recordedValueOf(value), fresh: false });
@@ -401,8 +463,9 @@ export function writesUpTo(steps: DebugStep[], at: number): WriteSoFar[] {
 const SHORT = 48;
 
 /** A value in a few words, for the end of a code line. */
-export function shortValue(value: RecordedValue | null): string {
+export function shortValue(value: ShownValue): string {
   if (value === null) return 'values not kept';
+  if (isLeftOut(value)) return VALUE_LIMIT_RAN_OUT;
   if (value.unrecorded !== undefined) return value.unrecorded;
   const json = typeof value.value === 'string' ? JSON.stringify(value.value) : JSON.stringify(value.value) ?? 'null';
   return json.length > SHORT ? `${json.slice(0, SHORT - 1)}…` : json;
