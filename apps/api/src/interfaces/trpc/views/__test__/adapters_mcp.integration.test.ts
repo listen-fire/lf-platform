@@ -146,6 +146,24 @@ describe('MCP servers in the adapters view', () => {
     }
   });
 
+  it('answers not found, not a count, when the server is removed by someone else after refusing', async () => {
+    const servers = await import('../../../../services/translation_graph/adapters/mcp/servers');
+    const { getMcpServer } = servers;
+    // The existence check reads the server; the count after the refusal finds it gone.
+    const reads = jest.spyOn(servers, 'getMcpServer').mockImplementationOnce(getMcpServer).mockResolvedValueOnce(null);
+    const removals = jest.spyOn(servers, 'removeMcpServer');
+    try {
+      expect(await refusalOf(admin, (c) => c.removeMcpServer({ serverId }))).toMatchObject({ code: 'NOT_FOUND', message: 'No such MCP server.' });
+      expect(reads).toHaveBeenCalledTimes(2);
+      expect(await reads.mock.results[0]?.value).toEqual(expect.objectContaining({ id: serverId }));
+      expect(removals).toHaveBeenCalledTimes(1);
+      expect(await removals.mock.results[0]?.value).toBe('in-use');
+    } finally {
+      jest.restoreAllMocks();
+    }
+    expect(await listMcpServers(teamId)).toEqual([expect.objectContaining({ id: serverId, credentialIds })]);
+  });
+
   it('only an admin removes, and only once no credential uses it', async () => {
     expect(await refusalOf(bob, (c) => c.removeMcpServer({ serverId }))).toMatchObject({ code: 'FORBIDDEN' });
     expect(await refusalOf(admin, (c) => c.removeMcpServer({ serverId }))).toMatchObject({

@@ -144,11 +144,18 @@ async function listedFor(teamId: TeamId): Promise<Listed[]> {
 }
 
 function listItemOf(listed: Listed): AdapterListItem {
-  if (listed.origin === 'bundled') return itemOf(listed.manifest, 'built-in');
-  if (listed.origin === 'mcp') {
-    return { ...itemOf(listed.manifest, 'mcp'), slug: mcpServerSlug(listed.server.id), name: mcpServerName(listed.server.address), description: '' };
+  switch (listed.origin) {
+    case 'bundled':
+      return itemOf(listed.manifest, 'built-in');
+    case 'mcp':
+      return { ...itemOf(listed.manifest, 'mcp'), slug: mcpServerSlug(listed.server.id), name: mcpServerName(listed.server.address), description: '' };
+    case 'team':
+      return listed.manifest === undefined ? invalidItem(listed.row) : itemOf(listed.manifest, 'server');
+    default: {
+      const unreachable: never = listed;
+      return unreachable;
+    }
   }
-  return listed.manifest === undefined ? invalidItem(listed.row) : itemOf(listed.manifest, 'server');
 }
 
 /** The line is program text, so a module that needs a credential names the first the caller may use, or a placeholder. */
@@ -358,8 +365,10 @@ const adaptersRouter = (procedure: typeof trpc.procedure) => {
         const outcome = await removeMcpServer({ teamId, id: input.serverId });
         if (outcome === 'removed') return { removed: true };
         if (outcome === 'not-found') throw new TRPCError({ code: 'NOT_FOUND', message: 'No such MCP server.' });
-        const remaining = (await getMcpServer({ teamId, id: input.serverId }))?.credentialIds.length ?? 1;
-        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: `${remaining} credential(s) still use this server.` });
+        // Removed by someone else since the refusal: there is nothing left to count.
+        const remaining = await getMcpServer({ teamId, id: input.serverId });
+        if (remaining === null) throw new TRPCError({ code: 'NOT_FOUND', message: 'No such MCP server.' });
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: `${remaining.credentialIds.length} credential(s) still use this server.` });
       }),
   });
 };
