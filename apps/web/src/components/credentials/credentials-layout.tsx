@@ -7,11 +7,12 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 import { trpc } from '@/lib/trpc';
 import { usePageTitle } from '@/components/page-title';
-import { Button, PageHeader } from '@/components/ui';
+import { Button } from '@/components/ui';
+import { ListDetailLayout } from '@/components/list-detail/list-detail-layout';
 
 import { CredentialForm } from './credential-form';
 import { CredentialList } from './credential-list';
@@ -76,8 +77,8 @@ export function CredentialsLayout({ chosen }: { chosen: Chosen | null }) {
   const onItem = chosen !== null;
 
   return (
-    <div className="flex h-full flex-col">
-      <PageHeader
+    <>
+      <ListDetailLayout
         title="Credentials"
         actions={
           <Button variant="primary" size="sm" onClick={() => setAdding(true)}>
@@ -85,15 +86,8 @@ export function CredentialsLayout({ chosen }: { chosen: Chosen | null }) {
             New credential
           </Button>
         }
-      />
-      <div className="flex min-h-0 flex-1">
-        <div
-          className={`min-h-0 w-full flex-col min-[720px]:flex min-[720px]:w-[330px] min-[720px]:shrink-0 min-[720px]:border-r min-[720px]:border-gray-100 ${
-            // On a phone the list alone shows nothing as chosen.
-            onItem ? 'hidden' : 'flex max-[720px]:[&_[aria-current=true]]:bg-transparent'
-          }`}
-        >
-          {data === undefined ? (
+        list={
+          data === undefined ? (
             <div className="space-y-2 p-3">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="h-[60px] animate-pulse rounded-lg bg-gray-50" />
@@ -101,21 +95,13 @@ export function CredentialsLayout({ chosen }: { chosen: Chosen | null }) {
             </div>
           ) : (
             <CredentialList data={data} selectedId={shown === null ? null : chosenId(shown)} hrefFor={hrefFor} />
-          )}
-        </div>
-        <div className={`min-w-0 flex-1 overflow-y-auto ${onItem ? 'block' : 'hidden min-[720px]:block'}`}>
-          {onItem && (
-            <div className="px-3.5 pt-3.5 min-[720px]:hidden">
-              <Button type="button" size="sm" onClick={() => router.push('/credentials')}>
-                <ChevronLeft className="h-3.5 w-3.5" />
-                Credentials
-              </Button>
-            </div>
-          )}
-          {shown === null ? data === undefined && <SkeletonPane /> : <Pane chosen={shown} />}
-        </div>
-      </div>
+          )
+        }
+        pane={shown === null ? data === undefined && <SkeletonPane /> : <Pane chosen={shown} />}
+        onItem={onItem}
+        back={{ href: '/credentials', label: 'Credentials' }}
+      />
       <CredentialForm open={adding} onClose={() => setAdding(false)} onSaved={(id) => router.push(`/credentials/${id}`)} />
-    </div>
+    </>
   );
 }

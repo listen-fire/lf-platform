@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
 
+import { ListSearch } from '@/components/list-detail/list-search';
 import { CredentialRow } from './credential-row';
 import { FilterPopover } from './filter-popover';
 import {
@@ -48,16 +48,12 @@ export function CredentialList({
     <div className="flex min-h-0 flex-col">
       <div className="border-b border-gray-50 px-3 pb-1.5 pt-2.5">
         <div className="flex gap-1.5">
-          <label className="flex flex-1 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-gray-400 focus-within:border-gray-400">
-            <Search className="h-3.5 w-3.5 shrink-0" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, system, account, person"
-              aria-label="Search credentials"
-              className="w-full bg-transparent py-1.5 text-[12.5px] text-gray-900 outline-none placeholder:text-gray-400"
-            />
-          </label>
+          <ListSearch
+            value={query}
+            onChange={setQuery}
+            placeholder="Search name, system, account, person"
+            label="Search credentials"
+          />
           <FilterPopover filters={filters} onChange={setFilters} anyLocked={hasLockedRow(items)} />
         </div>
         {narrowed && (
