@@ -130,6 +130,35 @@ describe('refreshing a module', () => {
     expect(row?.manifest_fetched_at).not.toBeNull();
   });
 
+  it('keeps the name, handbook chapter and icon a row typed by hand carries', async () => {
+    const typed = {
+      displayName: 'Word tools',
+      handbookSection: { title: 'Words', content: 'How to write with the words module.' },
+      vocabulary: { icon: { d: 'M0 0h24v24H0z' } },
+    };
+    await installRemoteAdapterFromManifest({
+      teamId,
+      manifest: RemoteAdapterManifestInput.parse({
+        protocolVersion: 2,
+        adapterType: 'words',
+        baseUrl: server.baseUrl,
+        authStrategy: { kind: 'bearer' },
+        supportedTriggers: [],
+        runtimeCapabilities: { traversal: { incoming: false, edgeProperties: false }, resources: false },
+        methods: [],
+        ...typed,
+      }),
+    });
+    const { credentialsId } = await mintRemoteCredential({ teamId, adapterType: 'words', displayName: 'Word tools', secret: FAKE_PLUGIN_TOKEN, use: TEAM });
+    await linkRemoteAdapterCredential({ teamId, adapterType: 'words', credentialsId });
+
+    await refreshModule({ teamId, slug: 'words' });
+
+    const row = await getRemoteAdapter({ teamId, adapterType: 'words' });
+    expect(row?.manifest).toMatchObject({ ...typed, plugins: { package: '@acme/words' } });
+    expect(row?.manifest_fetched_at).not.toBeNull();
+  });
+
   it('refuses a slug the server changed, and leaves the row', async () => {
     await installModuleByAddress({ teamId, userId, server, use: TEAM });
     const before = await getRemoteAdapter({ teamId, adapterType: 'words' });

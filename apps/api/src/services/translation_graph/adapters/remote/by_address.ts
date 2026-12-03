@@ -130,17 +130,23 @@ export async function previewModule(input: { teamId: TeamId; server: ServerAddre
   return { ok: true, offer: offerOf(read.manifest), problems: moduleProblems(read.manifest, { held: await heldBy(input.teamId) }) };
 }
 
+/** What a person typed about a module rather than read from its server: its
+ *  name, its handbook chapter and its icon. The wire carries none of them, so
+ *  a refresh keeps them from the stored row. */
+const TypedByHand = RemoteAdapterManifestFile.pick({ displayName: true, handbookSection: true, vocabulary: true });
+type TypedByHand = z.infer<typeof TypedByHand>;
+
 /** The file a read manifest is stored as: the server's own answer, at the
  *  address it was read from. Keys the file schema does not know are dropped. */
 export function installableManifest(
   wire: WireManifestResultShape,
-  at: { baseUrl: string; authStrategy: ServerAddress['authStrategy']; displayName?: string },
+  at: { baseUrl: string; authStrategy: ServerAddress['authStrategy']; typed?: TypedByHand },
 ): RemoteAdapterManifestInput {
   return RemoteAdapterManifestInput.parse({
     ...wire,
     baseUrl: at.baseUrl,
     authStrategy: at.authStrategy,
-    ...(at.displayName !== undefined ? { displayName: at.displayName } : {}),
+    ...at.typed,
   });
 }
 
@@ -176,7 +182,7 @@ export async function installModuleByAddress(input: {
     manifest: installableManifest(read.manifest, {
       baseUrl: input.server.baseUrl,
       authStrategy: input.server.authStrategy,
-      ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+      ...(input.displayName !== undefined ? { typed: { displayName: input.displayName } } : {}),
     }),
     secret: input.server.secret,
     use: input.use,
@@ -204,15 +210,14 @@ async function readHeld(input: { teamId: TeamId; slug: string }, seams: ReadSeam
   return { ok: true, row, credentialsId, read };
 }
 
-const StoredDisplayName = z.object({ displayName: z.string().optional() });
-
-/** What a refresh would store: the server's answer now, at the module's own address and name. */
+/** What a refresh would store: the server's answer now, at the module's own
+ *  address, keeping what was typed about it by hand. */
 function refreshedManifest(row: RemoteAdapterRow, wire: WireManifestResultShape): RemoteAdapterManifestFile {
-  const displayName = StoredDisplayName.safeParse(row.manifest);
+  const typed = TypedByHand.safeParse(row.manifest);
   const manifest = installableManifest(wire, {
     baseUrl: row.base_url,
     authStrategy: RemoteAdapterManifestFile.shape.authStrategy.parse(row.auth_strategy),
-    ...(displayName.success && displayName.data.displayName !== undefined ? { displayName: displayName.data.displayName } : {}),
+    ...(typed.success ? { typed: typed.data } : {}),
   });
   return { ...manifest, protocolVersion: wire.protocolVersion };
 }
@@ -255,8 +260,9 @@ export async function previewRemoval(input: { teamId: TeamId; slug: string; audi
   };
 }
 
-/** Store what the module's server answers now, at the module's own address,
- *  connection and name. A refused refresh leaves the stored row as it was. */
+/** Store what the module's server answers now, at the module's own address
+ *  and connection, keeping what was typed about it by hand. A refused refresh
+ *  leaves the stored row as it was. */
 export async function refreshModule(input: { teamId: TeamId; slug: string }, seams: ReadSeams = {}): Promise<void> {
   const held = await readHeld(input, seams);
   if (!held.ok) throw new ModuleRefused({ failure: held.failure });
