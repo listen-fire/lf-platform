@@ -7,12 +7,13 @@ import { unitIsMounted } from "@/lib/capabilities";
 import { useCapabilities } from "@/lib/capabilities-provider";
 import { trpc } from "@/lib/trpc";
 import { NodeIcon } from "./node-icon";
-import { groupResults } from "./global-search-groups";
+import { catalogHits, groupResults } from "./global-search-groups";
 
 // A handful: this is a jump to the right file, not a code search page.
 const CODE_GROUP_LIMIT = 5;
 // One letter matches nearly every line, which tells the person nothing.
 const CODE_MIN_CHARS = 2;
+const CATALOG_STALE_MS = 60_000;
 // Each keystroke past the debounce reads every readable automation; a query
 // longer than any real snippet is never a useful one.
 export const QUERY_MAX_CHARS = 200;
@@ -52,11 +53,28 @@ function SearchModal({ onClose }: { onClose: () => void }) {
       enabled: debouncedQuery.length >= CODE_MIN_CHARS && unitIsMounted("automations", capabilities),
     },
   );
+  // The three lists are small and the same for every keystroke, so they are
+  // read once and matched here.
+  const catalogEnabled = debouncedQuery.length > 0 && unitIsMounted("automations", capabilities);
+  const catalogOptions = { enabled: catalogEnabled, staleTime: CATALOG_STALE_MS };
+  const credentialList = trpc.views.credentials.list.useQuery(undefined, catalogOptions);
+  const adapterList = trpc.views.adapters.list.useQuery(undefined, catalogOptions);
+  const pluginList = trpc.views.plugins.list.useQuery(undefined, catalogOptions);
   const isFetching = nodeSearch.isFetching || codeSearch.isFetching;
 
   const groups = useMemo(
-    () => groupResults(nodeSearch.data ?? [], debouncedQuery.length >= CODE_MIN_CHARS ? (codeSearch.data ?? []) : []),
-    [nodeSearch.data, codeSearch.data, debouncedQuery],
+    () =>
+      groupResults({
+        nodes: nodeSearch.data ?? [],
+        code: debouncedQuery.length >= CODE_MIN_CHARS ? (codeSearch.data ?? []) : [],
+        catalog: catalogHits({
+          query: debouncedQuery,
+          credentials: credentialList.data,
+          adapters: adapterList.data,
+          plugins: pluginList.data,
+        }),
+      }),
+    [nodeSearch.data, codeSearch.data, credentialList.data, adapterList.data, pluginList.data, debouncedQuery],
   );
   const items = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
 
@@ -174,6 +192,11 @@ function SearchModal({ onClose }: { onClose: () => void }) {
                                 {entry.hit.displayValue ?? entry.hit.nodeId.slice(0, 8)}
                               </span>
                             </>
+                          ) : entry.kind === "catalog" ? (
+                            <span className="min-w-0 flex-1 truncate text-[14px] text-gray-900">
+                              {entry.hit.name}
+                              {entry.hit.detail !== null && <span className="ml-2 text-gray-400">{entry.hit.detail}</span>}
+                            </span>
                           ) : (
                             <>
                               <FileCode size={16} className="shrink-0 text-gray-400" />
