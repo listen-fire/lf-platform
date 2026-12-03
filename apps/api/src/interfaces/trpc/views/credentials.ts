@@ -448,7 +448,11 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
     /** One built-in channel's detail pane. */
     builtInDetail: userProcedure
       .input(z.object({ channel: z.enum(['email', 'whatsapp']) }))
-      .query(({ input }): Promise<BuiltInDetail> => builtInDetail(currentContext().user.teamId as TeamId, input.channel)),
+      .query(async ({ input }): Promise<BuiltInDetail> => {
+        const detail = await builtInDetail(currentContext().user.teamId as TeamId, input.channel);
+        if (detail === undefined) throw new TRPCError({ code: 'NOT_FOUND', message: 'Not found' });
+        return detail;
+      }),
 
     /** Every service the credential form can connect, each with the description the form is built from. */
     services: userProcedure.query(

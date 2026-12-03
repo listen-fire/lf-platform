@@ -26,6 +26,7 @@ import { seenOnlyBy } from '../access/decide';
 import { StatementStore } from '../access/statement';
 import { builtInAddress, channelOfTrigger, programUsage, seenConnections } from '../connections/connection_usage';
 import { movementsImportingCredential } from '../connections/credential_dependents';
+import { builtInChannelUsable } from '../usable_built_ins';
 import { listRemoteAdapters } from '../translation_graph/adapters/remote/store';
 import { memberLabels } from './connect_link';
 import { describeStoredCredential, type ConnectHow, type ServiceDescription } from './service_description';
@@ -284,10 +285,11 @@ export async function credentialRows(teamId: TeamId): Promise<CredentialRowFacts
 
 /** The deployment's own channels, which no credential row stands behind. */
 export function builtInRows(): BuiltInRowFacts[] {
-  return [
+  const rows: BuiltInRowFacts[] = [
     { channel: 'email', system: 'Email', identity: builtInAddress('email'), how: 'built-in', users: { kind: 'team' } },
     { channel: 'whatsapp', system: 'WhatsApp', identity: builtInAddress('whatsapp'), how: 'built-in', users: { kind: 'team' } },
   ];
+  return rows.filter((row) => builtInChannelUsable(row.channel));
 }
 
 // The shown fields: every required one, and an optional one only once it holds
@@ -473,10 +475,10 @@ const CHANNEL_KIND: Readonly<Record<BuiltInChannelName, string>> = {
   whatsapp: 'INBOUND_WHATSAPP',
 };
 
-/** One built-in channel, with the automations the caller may read that listen on it. */
-export async function builtInDetail(teamId: TeamId, channel: BuiltInChannelName): Promise<BuiltInDetail> {
+/** One built-in channel, with the automations the caller may read that listen on it. Undefined for a channel this deployment cannot use. */
+export async function builtInDetail(teamId: TeamId, channel: BuiltInChannelName): Promise<BuiltInDetail | undefined> {
   const facts = builtInRows().find((row) => row.channel === channel);
-  if (facts === undefined) throw new Error(`No built-in channel ${channel}.`);
+  if (facts === undefined) return undefined;
   const triggers = await getAutomationsQb(['trigger'])
     .selectFrom('trigger')
     .where('team_id', '=', teamId)

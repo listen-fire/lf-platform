@@ -155,7 +155,7 @@ export function CredentialPane({ id }: { id: string }) {
 
 export function BuiltInPane({ channel }: { channel: BuiltInDetail['channel'] }) {
   const { data, error } = trpc.views.credentials.builtInDetail.useQuery({ channel });
-  if (error) return <PaneMessage text="Couldn't load this channel" />;
+  if (error) return <PaneMessage text={error.data?.code === 'NOT_FOUND' ? 'Not found' : "Couldn't load this channel"} />;
   if (data === undefined) return <SkeletonPane />;
   return <BuiltInDetailView detail={data} />;
 }

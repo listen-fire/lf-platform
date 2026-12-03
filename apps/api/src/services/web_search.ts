@@ -37,7 +37,7 @@ export function resolveWebSearchProvider(env: NodeJS.ProcessEnv = process.env): 
 // The SERP zone is provisioned separately from the Web Unlocker zone the page
 // scraper uses (see scraper.ts's `missingBrightDataVars`) — a Bright Data
 // account keeps one zone per product. The access token is shared.
-function missingBrightDataSerpVars(env: NodeJS.ProcessEnv = process.env): string[] {
+export function missingBrightDataSerpVars(env: NodeJS.ProcessEnv = process.env): string[] {
   return ['BRIGHT_DATA_ACCESS_TOKEN', 'BRIGHT_DATA_SERP_ZONE'].filter((name) => !env[name]);
 }
 

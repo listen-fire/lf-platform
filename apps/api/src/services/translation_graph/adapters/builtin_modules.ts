@@ -117,8 +117,10 @@ export interface ModuleLineHost {
   /** The platform's own OAuth app at the provider. With one, an `oauth2`
    *  credential is refreshed by the platform before it reaches the module,
    *  at the token URL the module declares unless the app names its own (the
-   *  dev loop's fake OAuth provider). */
-  hostApp?: () => HostOAuthApp | undefined;
+   *  dev loop's fake OAuth provider). Reads `env` (default the process's) so
+   *  the catalog can ask whether the app is registered on a given
+   *  environment. */
+  hostApp?: (env?: NodeJS.ProcessEnv) => HostOAuthApp | undefined;
   /** The install's credential, when reading the stored payload is not
    *  enough. Default: the stored credential, read the way `storedAs` says
    *  and refreshed with `hostApp`. */
@@ -300,7 +302,7 @@ export const BUILTIN_MODULES: BuiltinModuleTable = {
     },
     // The connect flow stores `{ accessToken, refreshToken, accessTokenExpiresAt }`.
     storedAs: renamedPayloadShape({ accessToken: 'access_token', refreshToken: 'refresh_token', accessTokenExpiresAt: 'expires_at' }),
-    hostApp: () => oauthAppFromEnv({ clientId: 'AIRTABLE_CLIENT_ID', clientSecret: 'AIRTABLE_CLIENT_SECRET' }),
+    hostApp: (env) => oauthAppFromEnv({ clientId: 'AIRTABLE_CLIENT_ID', clientSecret: 'AIRTABLE_CLIENT_SECRET' }, env),
     files: (install) => platformModuleFiles({ teamId: install.teamId, module: '@lf/airtable' }),
   },
   attio: {
@@ -314,7 +316,7 @@ export const BUILTIN_MODULES: BuiltinModuleTable = {
       return attioModule;
     },
     storedAs: renamedPayloadShape({ accessToken: 'access_token' }),
-    hostApp: () => oauthAppFromEnv({ clientId: 'ATTIO_CLIENT_ID', clientSecret: 'ATTIO_CLIENT_SECRET' }),
+    hostApp: (env) => oauthAppFromEnv({ clientId: 'ATTIO_CLIENT_ID', clientSecret: 'ATTIO_CLIENT_SECRET' }, env),
     files: (install) => platformModuleFiles({ teamId: install.teamId, module: '@lf/attio' }),
   },
   google_sheets: {
