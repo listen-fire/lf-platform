@@ -1,7 +1,7 @@
-// The hourly sweep deletes step values past the team's days, and a listener's
-// runs' values once the team keeps none. A run an author started to test keeps
-// its values for the team's days whatever the setting. The runs' steps stay
-// exactly as they were.
+// The hourly sweep deletes step values past the run's days, and a listener's
+// runs' values once the team keeps none. A run's days are the team's, cut to 7
+// for a run that succeeded. A run an author started to test keeps its values
+// for its days whatever the setting. The runs' steps stay exactly as they were.
 
 import { randomUUID } from 'node:crypto';
 
@@ -27,7 +27,7 @@ async function team(setting: { keep: boolean; days: 7 | 30 | 90 } | null): Promi
 /** A run with one segment's values, recorded `age` ms before NOW. */
 async function keptValues(
   teamId: TeamId,
-  input: { age: number; reason: 'team_setting' | 'author_test' },
+  input: { age: number; reason: 'team_setting' | 'author_test'; status?: 'success' | 'failed' | 'parked' | 'running' },
 ): Promise<string> {
   const runId = randomUUID() as TriggerRunId;
   await getAutomationsQb(['trigger_run'])
@@ -37,7 +37,7 @@ async function keptValues(
       team_id: teamId,
       trigger_id: 'trigger:sweep',
       trigger_type: 'webhook',
-      status: 'success',
+      status: input.status ?? 'success',
       trace_level: 'values',
       recording_reason: input.reason,
       steps: JSON.stringify([{ valuesKey: 'k', diagnostics: { trace: [{ kind: 'statement' }] } }]),
@@ -91,8 +91,8 @@ describe('sweepStepValues', () => {
     const noSettingListener = await keptValues(noSetting, { age: 60 * 60 * 1000, reason: 'team_setting' });
     // An author's test keeps its values for the team's days, setting off or not.
     const offTest = await keptValues(off, { age: 60 * 60 * 1000, reason: 'author_test' });
-    const offOldTest = await keptValues(off, { age: 31 * DAY, reason: 'author_test' });
-    const noSettingTest = await keptValues(noSetting, { age: 29 * DAY, reason: 'author_test' });
+    const offOldTest = await keptValues(off, { age: 31 * DAY, reason: 'author_test', status: 'failed' });
+    const noSettingTest = await keptValues(noSetting, { age: 29 * DAY, reason: 'author_test', status: 'failed' });
 
     const all = [eightDaysOld, oneDayOld, offListener, noSettingListener, offTest, offOldTest, noSettingTest];
     const stepsBefore = await stepsOf(all);
@@ -102,5 +102,29 @@ describe('sweepStepValues', () => {
     expect((await remaining(all)).sort()).toEqual([oneDayOld, offTest, noSettingTest].sort());
     expect(deleted).toBeGreaterThanOrEqual(4);
     expect(await stepsOf(all)).toEqual(stepsBefore);
+  });
+
+  it("keeps a succeeded run's values 7 days, and a failed or unsettled run's for the team's days", async () => {
+    const keepsThirty = await team({ keep: true, days: 30 });
+    const keepsSeven = await team({ keep: true, days: 7 });
+    const eightDays = 8 * DAY;
+
+    const succeeded = await keptValues(keepsThirty, { age: eightDays, reason: 'team_setting', status: 'success' });
+    const succeededRecently = await keptValues(keepsThirty, { age: 6 * DAY, reason: 'team_setting', status: 'success' });
+    const failed = await keptValues(keepsThirty, { age: eightDays, reason: 'team_setting', status: 'failed' });
+    const failedLongAgo = await keptValues(keepsThirty, { age: 31 * DAY, reason: 'team_setting', status: 'failed' });
+    // Parked (waiting, or paused at a limit) and running runs have not failed,
+    // nor succeeded: they keep the team's days until they settle.
+    const parked = await keptValues(keepsThirty, { age: eightDays, reason: 'team_setting', status: 'parked' });
+    const running = await keptValues(keepsThirty, { age: eightDays, reason: 'team_setting', status: 'running' });
+    // An author's test that succeeded is cut to 7 days too.
+    const succeededTest = await keptValues(keepsThirty, { age: eightDays, reason: 'author_test', status: 'success' });
+    // The cut only shortens: a team that chose 7 days keeps a failed run 7 days.
+    const failedOnSeven = await keptValues(keepsSeven, { age: eightDays, reason: 'team_setting', status: 'failed' });
+
+    const all = [succeeded, succeededRecently, failed, failedLongAgo, parked, running, succeededTest, failedOnSeven];
+    await sweepStepValues({ now: NOW });
+
+    expect((await remaining(all)).sort()).toEqual([succeededRecently, failed, parked, running].sort());
   });
 });

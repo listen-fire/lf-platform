@@ -9,6 +9,8 @@
 // Everything else the event or a connected system put on the trace stays out:
 // the recorder never stored it.
 
+import { valueDaysOf } from 'platform-constants/step_values';
+
 import type { TriggerRunId } from '../../generated/kysely/automations/TriggerRun';
 import { getAutomationsQb } from '../../lib/kysely';
 import { readStepValues, type RecordingReason } from '../step_values/setting';
@@ -41,7 +43,8 @@ export type RunPage =
       ranVersion: number | null;
       firedFunction: string;
       values: ValuesState;
-      /** The team's days, for "deleted after N days". */
+      /** The run's days (the team's, cut to 7 for a run that succeeded), for
+       *  "deleted after N days". */
       valuesDays: number | null;
       /** The rule that chose the run's level; null on a run that names none. */
       recordingReason: RecordingReason | null;
@@ -218,7 +221,10 @@ export async function runPage(input: {
     ranVersion,
     firedFunction: firedFunctionOf(row.steps),
     values,
-    valuesDays: values === 'deleted' ? (await readStepValues(input.teamId)).days : null,
+    valuesDays:
+      values === 'deleted'
+        ? valueDaysOf({ succeeded: run.outcome === 'succeeded', teamDays: (await readStepValues(input.teamId)).days })
+        : null,
     recordingReason: isRecordingReason(row.recording_reason) ? row.recording_reason : null,
     event,
     files: await fileTexts({
