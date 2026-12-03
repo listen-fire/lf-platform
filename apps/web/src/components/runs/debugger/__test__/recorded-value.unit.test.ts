@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { RecordedValueText, cutWords, previewOf } from "../recorded-value";
 import { leftOutNotice, valuesNotice } from "../run-debugger";
-import { recordLabel } from "../panels";
+import { WritesSoFar, recordLabel } from "../panels";
 
 const html = (value: Parameters<typeof RecordedValueText>[0]["value"]) => renderToStaticMarkup(createElement(RecordedValueText, { value }));
 
@@ -16,6 +16,13 @@ describe("RecordedValueText", () => {
     const leftOut = html({ leftOut: "value_limit" });
     expect(leftOut).toContain("the run&#x27;s value limit (4 MB) ran out before this step");
     expect(leftOut).not.toContain("values not kept");
+  });
+
+  it("says beside a graph that some writes into it are not shown", () => {
+    const shown = renderToStaticMarkup(
+      createElement(RecordedValueText, { value: { value: { entries: [] } }, note: "some writes into it are not shown here" }),
+    );
+    expect(shown).toContain("some writes into it are not shown here");
   });
 
   it("says why a value was not recorded", () => {
@@ -88,5 +95,24 @@ describe("a write's record", () => {
   it("is named by its type, and by its id only when values are kept", () => {
     expect(recordLabel(record, false)).toBe("Message (slack)");
     expect(recordLabel(record, true)).toBe("Message (slack) msg-1");
+  });
+});
+
+describe("the writes so far", () => {
+  const write = (into: { name: string; path: string[] } | null) => ({
+    step: 1,
+    file: "sha256:root",
+    line: 4,
+    outcome: "not_landed" as const,
+    into,
+    values: null,
+    record: null,
+  });
+  const html = (into: { name: string; path: string[] } | null) =>
+    renderToStaticMarkup(createElement(WritesSoFar, { writes: [write(into)], showIds: false, onGoto: () => {} }));
+
+  it("says a write into the run's own graph was written, and one to a system did not land", () => {
+    expect(html({ name: "bag", path: ["entries"] })).toContain(">written<");
+    expect(html(null)).toContain(">not landed<");
   });
 });

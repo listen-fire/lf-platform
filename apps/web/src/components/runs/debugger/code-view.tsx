@@ -67,7 +67,7 @@ function Withheld(props: CodeViewProps) {
 export function CodeView(props: CodeViewProps) {
   const pane = useRef<HTMLDivElement>(null);
   const tokens = useMemo(() => (props.text === null ? [] : tokenizeDocument(props.text)), [props.text]);
-  const [hover, setHover] = useState<{ name: string; value: ShownValue; left: number; top: number } | null>(null);
+  const [hover, setHover] = useState<{ name: string; value: ShownValue; note?: string; left: number; top: number } | null>(null);
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The popover sits against the name, so a short grace lets the pointer cross onto it.
   const cancelLeave = () => {
@@ -167,7 +167,7 @@ export function CodeView(props: CodeViewProps) {
           className="fixed z-20 max-h-60 w-max max-w-[420px] overflow-auto rounded-md border border-line bg-white px-2.5 py-1.5 font-mono text-[12px] leading-[1.5] text-ink shadow-md"
         >
           <span className="mb-0.5 block font-sans text-[11.5px] text-dim">{hover.name}</span>
-          <RecordedValueText value={hover.value} />
+          <RecordedValueText value={hover.value} note={hover.note} />
         </div>
       )}
     </div>

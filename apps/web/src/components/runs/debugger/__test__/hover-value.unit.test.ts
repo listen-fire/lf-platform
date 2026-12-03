@@ -7,6 +7,7 @@ const scope = [
   { name: "Subject", value: { value: "shadow" } },
   { name: "n", value: null },
   { name: "big", value: { leftOut: "value_limit" as const } },
+  { name: "bag", value: { value: { entries: [] } }, note: "some writes into it are not shown here" },
 ];
 
 function hoverAt(line: string, word: string, nth = 0) {
@@ -26,6 +27,10 @@ describe("hovering a name in the code", () => {
 
   it("shows a name whose value the run's value limit left out, as such", () => {
     expect(hoverAt("x = big", "big")).toEqual({ name: "big", value: { leftOut: "value_limit" } });
+  });
+
+  it("shows what a graph's value cannot show", () => {
+    expect(hoverAt("x = bag", "bag")).toEqual({ name: "bag", value: { value: { entries: [] } }, note: "some writes into it are not shown here" });
   });
 
   it("shows nothing for a name not in scope", () => {

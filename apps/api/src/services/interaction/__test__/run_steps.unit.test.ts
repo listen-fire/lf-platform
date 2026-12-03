@@ -215,3 +215,204 @@ describe('shortValue', () => {
     expect(shortValue({ value: { a: 1 } })).toBe('{"a":1}');
   });
 });
+
+// Traces as listen-fire 0.16.4 records a graph the run builds
+// (docs/contracts/run-trace.md): a write into it names it (`into`), and the
+// run page joins each write to its stored record, whose action says whether it
+// made a landing. Shapes taken from `listen-fire run --record values`.
+describe('a graph the run built', () => {
+  const local = (action: string, values: Record<string, unknown>) => ({ target: 'local:entries', action, externalId: null, committed: false, values });
+  const write = (address: string, line: number, into: { name: string; path: string[] }, values: Record<string, unknown>, action = 'create') => ({
+    kind: 'write',
+    outcome: 'not_landed',
+    writeIndex: 0,
+    into,
+    values: { value: values },
+    record: local(action, values),
+    address,
+    place: at(line),
+  });
+  const set = (name: string, value: unknown, address: string, line: number) => ({ kind: 'assign', name, value: { value }, address, place: at(line) });
+  const bag = { name: 'bag', path: ['entries'] };
+  const valueIn = (steps: ReturnType<typeof buildDebugSteps>, index: number, name: string) => scopeAt(steps, index).find((entry) => entry.name === name);
+
+  // bag = node { entries: <Item> }; land = (s) => { h = write bag-[:entries]-> { name: s } }; map(items, land)
+  const filled = [
+    { kind: 'recording', level: 'values', files: [] },
+    statement('s0', 8),
+    set('bag', { entries: [] }, 's0', 8),
+    statement('s1', 9),
+    set('land', null, 's1', 9),
+    statement('s2', 12),
+    ...['a', 'b', 'c'].flatMap((name, i) => [
+      set('s', name, `s2.c0.i${i}`, 12),
+      statement(`s2.c0.i${i}.s0`, 10),
+      write(`s2.c0.i${i}.s0`, 10, bag, { name }),
+      set('h', { name }, `s2.c0.i${i}.s0`, 10),
+    ]),
+    statement('s3', 13),
+  ];
+
+  it('holds what a function the frame called wrote into it', () => {
+    const steps = buildDebugSteps({ trace: filled, firedFunction: 'go' });
+    const end = steps.length - 1;
+    expect(valueIn(steps, end, 'bag')).toEqual({ name: 'bag', value: { value: { entries: [{ name: 'a' }, { name: 'b' }, { name: 'c' }] } }, fresh: false });
+    // As bound, before any write.
+    expect(valueIn(steps, steps.findIndex((step) => step.address === 's1'), 'bag')?.value).toEqual({ value: { entries: [] } });
+    // The step's own data is never written into.
+    expect(steps[1].sets[0].value).toEqual({ value: { entries: [] } });
+  });
+
+  it("says written, not 'not landed', for a write into it", () => {
+    const steps = buildDebugSteps({ trace: filled, firedFunction: 'go' });
+    const first = steps.findIndex((step) => step.kind === 'write');
+    expect(steps[first].title).toBe('Writes into bag: written');
+    expect(linesRan(steps, first, 'sha256:root').get(10)?.inline).toBe('h = {"name":"a"}');
+    expect(writesUpTo(steps, first).map((w) => [w.outcome, w.into])).toEqual([['not_landed', bag]]);
+  });
+
+  it('a write to a connected system keeps its wording', () => {
+    const steps = buildDebugSteps({
+      trace: [statement('s0', 2), { kind: 'write', outcome: 'not_landed', address: 's0', place: at(2), record: { target: 'slack:message', action: 'create', values: {} } }],
+      firedFunction: 'go',
+    });
+    expect(steps[1].title).toBe('Writes a message: not landed');
+    expect(linesRan(steps, 1, 'sha256:root').get(2)?.inline).toBe('not landed');
+  });
+
+  // bag = …; h = write bag-[:entries]-> { name: "a" }; write h { name: "b" };
+  // write bag-[:entries]-> { name: "c" }; bag-[e:entries]-> { write e { name: "z" } }
+  const updated = [
+    { kind: 'recording', level: 'values', files: [] },
+    statement('s0', 6),
+    set('bag', { entries: [] }, 's0', 6),
+    statement('s1', 7),
+    write('s1', 7, bag, { name: 'a' }),
+    set('h', { name: 'a' }, 's1', 7),
+    statement('s2', 8),
+    write('s2', 8, { name: 'h', path: [] }, { name: 'b' }, 'update'),
+    statement('s3', 9),
+    write('s3', 9, bag, { name: 'c' }),
+    statement('s4', 10),
+    { kind: 'block', root: 'bag-[e:entries]->', positions: 2, recorded: 2, address: 's4', place: at(10) },
+    set('e', { name: 'b' }, 's4.i0', 10),
+    statement('s4.i0.s0', 11),
+    write('s4.i0.s0', 11, { name: 'e', path: [] }, { name: 'z' }, 'update'),
+    set('e', { name: 'c' }, 's4.i1', 10),
+    statement('s4.i1.s0', 11),
+    write('s4.i1.s0', 11, { name: 'e', path: [] }, { name: 'z' }, 'update'),
+    statement('s5', 14),
+  ];
+
+  it('merges a landing updated in place, in the graph and in the name that holds it', () => {
+    const steps = buildDebugSteps({ trace: updated, firedFunction: 'go' });
+    const index = (address: string) => steps.findIndex((step) => step.address === address);
+    const s2 = index('s2');
+    expect(steps[s2].title).toBe('Writes into h: written');
+    expect(valueIn(steps, s2, 'bag')).toEqual({ name: 'bag', value: { value: { entries: [{ name: 'b' }] } }, fresh: true });
+    expect(valueIn(steps, s2, 'h')).toEqual({ name: 'h', value: { value: { name: 'b' } }, fresh: true });
+    expect(valueIn(steps, index('s3'), 'bag')?.value).toEqual({ value: { entries: [{ name: 'b' }, { name: 'c' }] } });
+    // Inside the walk: the alias and the graph both change.
+    const firstPass = index('s4.i0.s0');
+    expect(valueIn(steps, firstPass, 'e')?.value).toEqual({ value: { name: 'z' } });
+    expect(valueIn(steps, firstPass, 'bag')?.value).toEqual({ value: { entries: [{ name: 'z' }, { name: 'c' }] } });
+    // After it: both landings changed, and so did `h`, the first one.
+    const end = steps.length - 1;
+    expect(valueIn(steps, end, 'bag')?.value).toEqual({ value: { entries: [{ name: 'z' }, { name: 'z' }] } });
+    expect(valueIn(steps, end, 'h')?.value).toEqual({ value: { name: 'z' } });
+    expect(scopeAt(steps, end).some((entry) => entry.note !== undefined)).toBe(false);
+  });
+
+  it('never guesses which of two equal landings changed', () => {
+    const twins = [
+      { kind: 'recording', level: 'values', files: [] },
+      statement('s0', 2),
+      set('bag', { entries: [{ name: 'a' }, { name: 'a' }] }, 's0', 2),
+      statement('s1', 3),
+      { kind: 'block', root: 'bag-[e:entries]->', positions: 2, recorded: 2, address: 's1', place: at(3) },
+      set('e', { name: 'a' }, 's1.i0', 3),
+      statement('s1.i0.s0', 4),
+      write('s1.i0.s0', 4, { name: 'e', path: [] }, { name: 'z' }, 'update'),
+      statement('s2', 5),
+    ];
+    const steps = buildDebugSteps({ trace: twins, firedFunction: 'go' });
+    expect(valueIn(steps, steps.length - 1, 'bag')).toEqual({
+      name: 'bag',
+      value: { value: { entries: [{ name: 'a' }, { name: 'a' }] } },
+      fresh: false,
+      note: 'some writes into it are not shown here',
+    });
+  });
+
+  const oneWrite = (into: { name: string; path: string[] }, action: string, bound: unknown = { entries: [] }) => {
+    const steps = buildDebugSteps({
+      trace: [statement('s0', 2), set('bag', bound, 's0', 2), statement('s1', 3), write('s1', 3, into, { name: 'a' }, action), statement('s2', 4)],
+      firedFunction: 'go',
+    });
+    return valueIn(steps, steps.length - 1, 'bag');
+  };
+
+  it('leaves the graph as it was, and says so, where a write cannot be shown exactly', () => {
+    const note = 'some writes into it are not shown here';
+    // A merge by `unique by` does not say which landing it merged into.
+    expect(oneWrite(bag, 'update')).toMatchObject({ value: { value: { entries: [] } }, note });
+    // A path of two edges: the landing at the first hop is not on the trace.
+    expect(oneWrite({ name: 'bag', path: ['entries', 'tags'] }, 'create')).toMatchObject({ value: { value: { entries: [] } }, note });
+    // A record recorded without its edges has no list to add to.
+    expect(oneWrite(bag, 'create', { title: 'x' })).toMatchObject({ value: { value: { title: 'x' } }, note });
+  });
+
+  it('a write that changed nothing changes nothing', () => {
+    expect(oneWrite(bag, 'noop')).toEqual({ name: 'bag', value: { value: { entries: [] } }, fresh: false });
+  });
+
+  it('counts a landing past a list the trace cut, without drawing it', () => {
+    const steps = buildDebugSteps({
+      trace: [
+        statement('s0', 2),
+        { kind: 'assign', name: 'bag', value: { value: { entries: [{ name: '0' }] }, cuts: [{ at: '/entries', items: 21 }] }, address: 's0', place: at(2) },
+        statement('s1', 3),
+        write('s1', 3, bag, { name: 'a' }),
+      ],
+      firedFunction: 'go',
+    });
+    expect(valueIn(steps, steps.length - 1, 'bag')?.value).toEqual({ value: { entries: [{ name: '0' }] }, cuts: [{ at: '/entries', items: 22 }] });
+  });
+
+  it('a name another frame binds is that frame’s graph, not this one', () => {
+    const steps = buildDebugSteps({
+      trace: [
+        statement('s0', 2),
+        set('bag', { entries: [] }, 's0', 2),
+        statement('s1', 3),
+        { kind: 'call', callee: 'fill', frame: 's1.c0', args: { bag: { value: { entries: [] } } }, address: 's1', place: at(3) },
+        statement('s1.c0.s0', 8),
+        write('s1.c0.s0', 8, bag, { name: 'a' }),
+        statement('s2', 4),
+      ],
+      firedFunction: 'go',
+    });
+    expect(valueIn(steps, steps.length - 1, 'bag')?.value).toEqual({ value: { entries: [] } });
+  });
+
+  it('says some writes are not shown after a walk whose passes past the recorded ones wrote too', () => {
+    const steps = buildDebugSteps({
+      trace: [
+        statement('s0', 2),
+        set('bag', { entries: [] }, 's0', 2),
+        statement('s1', 3),
+        { kind: 'block', root: 'items', positions: 30, recorded: 1, address: 's1', place: at(3) },
+        statement('s1.i0.s0', 4),
+        write('s1.i0.s0', 4, bag, { name: 'a' }),
+        statement('s2', 5),
+      ],
+      firedFunction: 'go',
+    });
+    const inside = steps.findIndex((step) => step.address === 's1.i0.s0');
+    expect(valueIn(steps, inside, 'bag')).not.toHaveProperty('note');
+    expect(valueIn(steps, steps.length - 1, 'bag')).toMatchObject({
+      value: { value: { entries: [{ name: 'a' }] } },
+      note: 'some writes into it are not shown here',
+    });
+  });
+});

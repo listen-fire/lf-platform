@@ -46,7 +46,8 @@ export function previewOf(text: string): { preview: string; cut: boolean } {
   return { preview: head.length > PREVIEW_CHARS ? head.slice(0, PREVIEW_CHARS) : head, cut: true };
 }
 
-export function RecordedValueText({ value }: { value: ShownValue }) {
+/** `note` says what the value cannot show (a graph missing some writes). */
+export function RecordedValueText({ value, note }: { value: ShownValue; note?: string }) {
   const [open, setOpen] = useState(false);
   if (value === null) return <span className="italic text-faint">{NOT_KEPT}</span>;
   if (isLeftOut(value)) return <span className="italic text-faint">{VALUE_LIMIT_RAN_OUT}</span>;
@@ -72,6 +73,7 @@ export function RecordedValueText({ value }: { value: ShownValue }) {
           {words}
         </span>
       ))}
+      {note !== undefined && <span className="block font-sans text-[11.5px] text-faint">{note}</span>}
     </span>
   );
 }

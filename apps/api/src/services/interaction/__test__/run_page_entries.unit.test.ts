@@ -52,4 +52,19 @@ describe('placedEntries', () => {
     expect(deleted.some((entry) => (entry as { kind: string }).kind === 'values_left_out')).toBe(false);
     expect(scopeAt(buildDebugSteps({ trace: deleted, firedFunction: 'go' }), 1)).toEqual([{ name: 'big', value: null, fresh: true }]);
   });
+
+  it("keeps a write's into at the places level, and joins its record", () => {
+    const stored = [
+      { kind: 'recording', level: 'values', files: [] },
+      { kind: 'statement', address: 's0', place: at },
+      { kind: 'write', outcome: 'not_landed', writeIndex: 0, into: { name: 'bag', path: ['entries'] }, values: { value: { name: 'a' } }, address: 's0', place: at },
+    ];
+    const { places, values } = splitValues(stored);
+    // A name, not data: it stays on the run's steps even with values off.
+    expect(places[2]).toEqual({ kind: 'write', outcome: 'not_landed', writeIndex: 0, into: { name: 'bag', path: ['entries'] }, address: 's0', place: at });
+    const plan = { adapterType: 'local', recordType: 'entries', outcome: 'create', committed: false, writtenValues: { name: 'a' } };
+    const trace = placedEntries({ valuesKey: null, entries: places, valuesKept: false, writes: [plan] }, false);
+    expect(trace[2]).toMatchObject({ into: { name: 'bag', path: ['entries'] }, record: { target: 'local:entries', action: 'create', values: { name: 'a' } } });
+    expect(buildDebugSteps({ trace, firedFunction: 'go' })[1].title).toBe('Writes into bag: written');
+  });
 });
