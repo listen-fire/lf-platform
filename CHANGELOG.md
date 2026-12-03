@@ -17,6 +17,10 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+## [0.16.11] - 2026-12-03
+
+The Adapters and Plugins pages are a reference for writing automations, and each MCP server is its own adapter. One additive migration and one new deploy step, `group_mcp_credentials.js`, after the access statements: see `deploy/UPGRADING.md`. If MCP connections are on, check your MCP addresses before upgrading (below).
+
 - **Each MCP server is a team record, with each person's credential under it.** One additive migration (`automations.mcp_server`, and `mcp_server_id` on `external_service_credentials`) and one new deploy step after the access statements, `node build/scripts/group_mcp_credentials.js`, which puts each existing MCP credential under its server by address (the address without its query string, which can carry a key). The step decrypts credentials, so it needs `ENCRYPTION_MASTER_KEY` and `ENCRYPTION_SALT_BASE64` wherever it runs; compose and Render's pre-deploy command already have them. After a rolling deploy, run it once more by hand (`up.sh` does). Programs that say ``connect `@lf/mcp` using X`` are unchanged.
 - **Upgrading with MCP connections on: check your MCP addresses first.** The grouping step gives every existing MCP credential a server entry, private credentials included. Everyone on the team then sees each server's address without its query string, and who added it. Some services put the key in the address's path (for example `…/s/<key>/mcp`); such a key would show as the server's name. Before upgrading, look at your MCP credentials' addresses, and move any key in a path into the token field or replace the credential. Installations with MCP connections off are not affected.
 - **The Adapters and Plugins pages are a reference for writing automations.** An adapter's page shows what it listens for and what it reads and writes, or which tools an MCP server offers, read live through a credential you pick. It also shows how to use it in an automation, its credentials, and which automations use it. A package's page shows each call as it is written in the language, with its arguments and what it gives back. Refresh and Remove are in a ⋯ menu at the top right.
@@ -2449,7 +2453,8 @@ Releases before v0.11 are kept one file per minor line, newest first:
 - [v0.2.x](docs/changelog/v0.2.md) (v0.2.0)
 - [v0.1.x](docs/changelog/v0.1.md) (v0.1.0 to v0.1.2)
 
-[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.10...HEAD
+[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.11...HEAD
+[0.16.11]: https://github.com/listen-fire/lf-platform/compare/v0.16.10...v0.16.11
 [0.16.10]: https://github.com/listen-fire/lf-platform/compare/v0.16.9...v0.16.10
 [0.16.9]: https://github.com/listen-fire/lf-platform/compare/v0.16.8...v0.16.9
 [0.16.8]: https://github.com/listen-fire/lf-platform/compare/v0.16.7...v0.16.8
