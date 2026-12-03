@@ -5,6 +5,7 @@
 
 import { protocolMinorOf, type WireManifestResultShape } from 'engine-contracts';
 import { z } from 'zod';
+import { pluginProgramName } from 'movement-engine/public/plugins';
 
 import type { TeamId } from '../../../../generated/kysely/core/Team';
 import type { UserId } from '../../../../generated/kysely/core/User';
@@ -75,7 +76,7 @@ function readOptions(teamId: TeamId, seams: ReadSeams) {
   };
 }
 
-const StoredPackage = z.object({ plugins: z.object({ package: z.string() }).optional() });
+const StoredPackage = z.object({ plugins: z.object({ package: z.string(), plugins: z.array(z.object({ name: z.string() })).optional() }).optional() });
 
 /** The team's rows by what a new module is held against. A row whose manifest
  *  no longer parses still holds its slug. */
@@ -83,7 +84,11 @@ async function heldBy(teamId: TeamId): Promise<HeldModule[]> {
   const rows = await listRemoteAdapters({ teamId });
   return rows.map((row) => {
     const stored = StoredPackage.safeParse(row.manifest);
-    return { slug: row.adapter_type, packageTag: stored.success ? (stored.data.plugins?.package ?? null) : null };
+    return {
+      slug: row.adapter_type,
+      packageTag: stored.success ? (stored.data.plugins?.package ?? null) : null,
+      pluginNames: stored.success ? (stored.data.plugins?.plugins ?? []).map((plugin) => pluginProgramName(plugin.name)) : [],
+    };
   });
 }
 

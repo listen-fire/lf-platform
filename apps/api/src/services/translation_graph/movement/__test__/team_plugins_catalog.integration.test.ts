@@ -21,6 +21,8 @@ jest.mock('../../../../interfaces/access_route', () => ({
   connectionUnseen: async () => false,
 }));
 
+import { getRemoteAdapter, upsertRemoteAdapter } from '../../adapters/remote/store';
+import { forgetTeamPlugins } from '../../adapters/remote/team_plugins';
 import { installModuleByAddress, removeModule } from '../../adapters/remote/by_address';
 import { validateMovementForTeam } from '../authoring';
 import { movementCatalogSnapshotForTeam, runCatalogSnapshotForTeam } from '../catalog';
@@ -105,6 +107,38 @@ describe("a team's installed plugins in its catalogs", () => {
     expect(v.catalogNotes.join('\n')).toContain(
       'Team plugins need the current language release: @acme/words is installed for this team, and this automation is pinned to 0.15.3. Upgrade it to use them.',
     );
+  });
+
+  it('a stored package that serves a platform plugin name is left out, and the platform keeps the bare import', async () => {
+    const clashing = await newTeam('team-plugins-clash');
+    try {
+      await installModuleByAddress({
+        teamId: clashing,
+        userId: randomUUID() as UserId,
+        server: { baseUrl: words.baseUrl, authStrategy: { kind: 'bearer' }, secret: FAKE_PLUGIN_TOKEN },
+        use: [{ kind: 'team' }],
+      });
+      const row = await getRemoteAdapter({ teamId: clashing, adapterType: 'words' });
+      const stored = row?.manifest as { plugins: { plugins: Array<{ name: string }> } } | undefined;
+      if (row === null || stored === undefined) throw new Error('the words module is installed');
+      const [first, ...rest] = stored.plugins.plugins;
+      // Typed by hand, past the install's check.
+      await upsertRemoteAdapter({
+        teamId: clashing,
+        manifest: { ...stored, adapterType: 'web2', plugins: { ...stored.plugins, package: '@acme/web2', plugins: [{ ...first, name: 'fetch_url' }, ...rest] } },
+      });
+      forgetTeamPlugins(clashing);
+      const bare = 'import { fetchUrl } from plugins\nfunction fetchPage(go: <manual-[:Invocations]->>) {\n  return fetchUrl("https://example.com")\n}\nlisten to manual-[:Invocations]-> fire fetchPage\n';
+      const checked = await validateMovementForTeam({ teamId: clashing, source: bare, audience });
+      expect(checked.diagnostics.filter(isError)).toEqual([]);
+      expect(checked.catalogNotes.join('\n')).toContain(
+        `@acme/web2: module "web2" is left out, because its plugin "fetch_url" is already served by Listen-Fire's own plugins; rename it on the server.`,
+      );
+      const run = await runCatalogSnapshotForTeam(clashing, { source: bare, imports: 'live', audience: RUN });
+      expect(run.snapshot.plugins['@acme/web2/fetch_url']).toBeUndefined();
+    } finally {
+      await cleanupTeam(clashing);
+    }
   });
 
   it('is gone once the module is removed', async () => {

@@ -11,6 +11,7 @@ import type { TeamId } from '../../../../generated/kysely/core/Team';
 
 import { RemoteAdapterManifestFile } from './manifest';
 import { isReservedPackage } from './module_checks';
+import { platformPluginProgramNames } from './platform_plugin_names';
 import { pluginSpecsRefusal, teamPluginSpecsOf } from './plugin_specs_check';
 import { listRemoteAdapters, type RemoteAdapterRow } from './store';
 
@@ -51,8 +52,10 @@ export interface SkippedPackage {
   /** `specs-refused`: this release's checker cannot read its specs.
    *  `package-held`: an earlier module (by slug) already serves the package.
    *  `package-reserved`: the tag is Listen-Fire's own (a row stored by hand
-   *  skipped the install's check). */
-  kind: 'specs-refused' | 'package-held' | 'package-reserved';
+   *  skipped the install's check).
+   *  `name-taken`: a plugin's program name is one the platform or an earlier
+   *  module already serves, which would make its bare import ambiguous. */
+  kind: 'specs-refused' | 'package-held' | 'package-reserved' | 'name-taken';
   reason: string;
 }
 
@@ -79,12 +82,22 @@ export function modulesUnder(rows: readonly RemoteAdapterRow[], override: Module
 // The checker's verdict on a stored row's specs changes only when the row does.
 const refusals = new LRUCache<string, { refusal: string | undefined }>({ max: 1000 });
 
+/** The checker's refusal, or the reason it threw: one package's specs must
+ *  never fail the read of the team's others. */
+function refusalNamed(specs: Record<string, PluginSpec>): string | undefined {
+  try {
+    return pluginSpecsRefusal(specs);
+  } catch (error) {
+    return `the check failed (${error instanceof Error ? error.message : String(error)})`;
+  }
+}
+
 function refusalOf(specs: Record<string, PluginSpec>, row: RemoteAdapterRow | null): string | undefined {
-  if (row === null) return pluginSpecsRefusal(specs);
+  if (row === null) return refusalNamed(specs);
   const key = `${row.id}:${row.updated_at.toISOString()}`;
   const known = refusals.get(key);
   if (known !== undefined) return known.refusal;
-  const refusal = pluginSpecsRefusal(specs);
+  const refusal = refusalNamed(specs);
   refusals.set(key, { refusal });
   return refusal;
 }
@@ -98,6 +111,9 @@ export function teamPluginSetOf(rows: readonly RemoteAdapterRow[], options: { ov
   const owners = new Map<string, TeamPluginOwner>();
   const packages: TeamPluginPackage[] = [];
   const skipped: SkippedPackage[] = [];
+  // Program names in use, with who serves them; the platform keeps its names.
+  const taken = new Map<string, string>();
+  for (const name of platformPluginProgramNames()) taken.set(name, "Listen-Fire's own plugins");
   for (const module of modulesUnder(rows, options.override)) {
     const parsed = RemoteAdapterManifestFile.safeParse(module.manifest);
     if (!parsed.success || parsed.data.plugins === undefined) continue;
@@ -112,6 +128,18 @@ export function teamPluginSetOf(rows: readonly RemoteAdapterRow[], options: { ov
       skipped.push({ slug: module.slug, package: declared.package, kind: 'package-held', reason: `your module "${holder.slug}" already serves it` });
       continue;
     }
+    const clash = declared.plugins
+      .map((plugin) => ({ name: pluginProgramName(plugin.name), holder: taken.get(pluginProgramName(plugin.name)) }))
+      .find((entry) => entry.holder !== undefined);
+    if (clash !== undefined) {
+      skipped.push({
+        slug: module.slug,
+        package: declared.package,
+        kind: 'name-taken',
+        reason: `its plugin "${clash.name}" is already served by ${clash.holder}; rename it on the server`,
+      });
+      continue;
+    }
     const packageSpecs = teamPluginSpecsOf(declared);
     const refusal = refusalOf(packageSpecs, module.row);
     if (refusal !== undefined) {
@@ -120,6 +148,7 @@ export function teamPluginSetOf(rows: readonly RemoteAdapterRow[], options: { ov
     }
     Object.assign(specs, packageSpecs);
     for (const plugin of declared.plugins) {
+      taken.set(pluginProgramName(plugin.name), `your module "${module.slug}"`);
       owners.set(pluginKey(declared.package, pluginProgramName(plugin.name)), {
         slug: module.slug,
         wireName: plugin.name,
@@ -151,7 +180,9 @@ export function teamPluginSet(teamId: TeamId, options: { override?: ModuleOverri
   if (cached !== undefined) return cached;
   const reading = listRemoteAdapters({ teamId }).then((rows) => teamPluginSetOf(rows));
   teamSets.set(teamId, reading);
-  reading.catch(() => teamSets.delete(teamId));
+  reading.catch(() => {
+    if (teamSets.get(teamId) === reading) teamSets.delete(teamId);
+  });
   return reading;
 }
 

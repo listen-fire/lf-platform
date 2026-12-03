@@ -244,6 +244,7 @@ async function teamPluginsNoted(teamId: TeamId, options: { notes: string[]; over
         break;
       case 'package-held':
       case 'package-reserved':
+      case 'name-taken':
         options.notes.push(`${skipped.package}: module "${skipped.slug}" is left out, because ${skipped.reason}.`);
         break;
       default:

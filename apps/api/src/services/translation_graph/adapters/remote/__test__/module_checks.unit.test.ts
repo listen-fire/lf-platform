@@ -57,7 +57,7 @@ describe('moduleProblems', () => {
   });
 
   it('refuses a slug the team holds', () => {
-    const problems = moduleProblems(words, { held: [{ slug: 'words', packageTag: null }] });
+    const problems = moduleProblems(words, { held: [{ slug: 'words', packageTag: null, pluginNames: [] }] });
     expect(problems).toContainEqual({ kind: 'slug-installed', message: 'Your team already has a module called "words". Refresh it from its page instead.' });
   });
 
@@ -70,12 +70,12 @@ describe('moduleProblems', () => {
   });
 
   it('refuses a tag another install holds', () => {
-    const problems = moduleProblems(words, { held: [{ slug: 'other', packageTag: '@acme/words' }] });
+    const problems = moduleProblems(words, { held: [{ slug: 'other', packageTag: '@acme/words', pluginNames: [] }] });
     expect(problems).toContainEqual({ kind: 'package-taken', message: 'Your module "other" already serves plugins under "@acme/words".' });
   });
 
   it('compares held tags exactly', () => {
-    expect(kinds(moduleProblems(words, { held: [{ slug: 'other', packageTag: '@ACME/words' }] }))).not.toContain('package-taken');
+    expect(kinds(moduleProblems(words, { held: [{ slug: 'other', packageTag: '@ACME/words', pluginNames: [] }] }))).not.toContain('package-taken');
   });
 
   it('refuses a spec the checker cannot read', () => {
@@ -93,6 +93,38 @@ describe('moduleProblems', () => {
     expect(kinds(moduleProblems({ ...words, kind: 'core', slot: 'models' }, { held: [] }))).toContain('core-module');
   });
 
+  describe('a plugin name another plugin already answers to', () => {
+    /** The first plugin renamed, as a server's author would spell it. */
+    function withFirstPluginNamed(manifest: WireManifestResultShape, name: string): WireManifestResultShape {
+      if (manifest.plugins === undefined) throw new Error('the words manifest declares plugins');
+      const [first, ...rest] = manifest.plugins.plugins;
+      if (first === undefined) throw new Error('the words manifest declares a plugin');
+      return { ...manifest, plugins: { ...manifest.plugins, plugins: [{ ...first, name }, ...rest] } };
+    }
+
+    it("refuses a name the platform's plugins serve, naming it and who serves it", () => {
+      const problems = moduleProblems(withFirstPluginNamed(words, 'fetch_url'), { held: [] });
+      expect(problems).toEqual([
+        {
+          kind: 'plugin-name-taken',
+          message: `The plugin "fetch_url" is already served by Listen-Fire's own plugins, and a program may import a plugin by its name alone. Rename it on the server.`,
+        },
+      ]);
+    });
+
+    it('refuses a name another install serves, in either spelling', () => {
+      const held = [{ slug: 'other', packageTag: '@acme/other', pluginNames: ['is_short'] }];
+      const problems = moduleProblems(words, { held });
+      expect(problems.map((problem) => problem.kind)).toEqual(['plugin-name-taken']);
+      expect(problems[0]?.message).toContain('your module "other"');
+    });
+
+    it('does not hold the refreshed module against itself', () => {
+      const held = [{ slug: 'words', packageTag: '@acme/words', pluginNames: ['initials', 'is_short'] }];
+      expect(moduleProblems(words, { held, refreshing: 'words' })).toEqual([]);
+    });
+  });
+
   describe('on refresh', () => {
     it('refuses a slug that changed', () => {
       const problems = moduleProblems({ ...words, adapterType: 'letters' }, { held: [], refreshing: 'words' });
@@ -100,7 +132,7 @@ describe('moduleProblems', () => {
     });
 
     it('does not hold the module against itself', () => {
-      const held = [{ slug: 'words', packageTag: '@acme/words' }];
+      const held = [{ slug: 'words', packageTag: '@acme/words', pluginNames: [] }];
       expect(moduleProblems(words, { held, refreshing: 'words' })).toEqual([]);
     });
   });

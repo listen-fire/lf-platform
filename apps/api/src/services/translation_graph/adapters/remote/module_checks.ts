@@ -6,6 +6,9 @@
 import type { WireManifestResultShape } from 'engine-contracts';
 import { neverAsAny } from 'movement-lang';
 
+import { pluginProgramName } from 'movement-engine/public/plugins';
+
+import { platformPluginProgramNames } from './platform_plugin_names';
 import { pluginSpecsRefusal, teamPluginSpecsOf } from './plugin_specs_check';
 import { remoteSlugRefusal } from './slugs';
 
@@ -18,7 +21,7 @@ export function moduleKindOf(manifest: Pick<WireManifestResultShape, 'kind' | 'p
 }
 
 export type ModuleProblem = {
-  kind: 'slug-built-in' | 'slug-installed' | 'slug-changed' | 'package-reserved' | 'package-taken' | 'spec-refused' | 'plugins-need-sign-in' | 'core-module' | 'connection-name-taken';
+  kind: 'slug-built-in' | 'slug-installed' | 'slug-changed' | 'package-reserved' | 'package-taken' | 'plugin-name-taken' | 'spec-refused' | 'plugins-need-sign-in' | 'core-module' | 'connection-name-taken';
   message: string;
 };
 
@@ -26,6 +29,8 @@ export type ModuleProblem = {
 export interface HeldModule {
   slug: string;
   packageTag: string | null;
+  /** The program names its plugins answer to. */
+  pluginNames: readonly string[];
 }
 
 /** Package tags only Listen-Fire's own plugins may use, compared without case. */
@@ -74,6 +79,18 @@ export function moduleProblems(
     const holder = others.find((module) => module.packageTag === tag);
     if (holder !== undefined) {
       problems.push({ kind: 'package-taken', message: `Your module "${holder.slug}" already serves plugins under "${tag}".` });
+    }
+    const taken = new Map<string, string>();
+    for (const name of platformPluginProgramNames()) taken.set(name, "Listen-Fire's own plugins");
+    for (const module of others) for (const name of module.pluginNames) if (!taken.has(name)) taken.set(name, `your module "${module.slug}"`);
+    for (const plugin of manifest.plugins?.plugins ?? []) {
+      const holder = taken.get(pluginProgramName(plugin.name));
+      if (holder !== undefined) {
+        problems.push({
+          kind: 'plugin-name-taken',
+          message: `The plugin "${plugin.name}" is already served by ${holder}, and a program may import a plugin by its name alone. Rename it on the server.`,
+        });
+      }
     }
     const refusal = pluginSpecsRefusal(teamPluginSpecsOf(manifest.plugins));
     if (refusal !== undefined) problems.push({ kind: 'spec-refused', message: `This release can't read the plugin specs: ${refusal}` });

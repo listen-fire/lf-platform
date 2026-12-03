@@ -11,6 +11,20 @@ jest.mock('../store', () => ({
   listRemoteAdapters: (...args: unknown[]) => mockRows(...args),
 }));
 
+// A package named in `throwingPackages` has its spec check throw, as a wasm trap would.
+const throwingPackages = new Set<string>();
+jest.mock('../plugin_specs_check', () => {
+  const actual = jest.requireActual('../plugin_specs_check');
+  return {
+    ...actual,
+    pluginSpecsRefusal: (specs: Record<string, { package?: string }>) => {
+      const tag = Object.values(specs)[0]?.package;
+      if (tag !== undefined && throwingPackages.has(tag)) throw new Error('wasm trap');
+      return actual.pluginSpecsRefusal(specs);
+    },
+  };
+});
+
 import { teamAdapterManifestSet } from '../../team_manifests';
 import { installableManifest } from '../by_address';
 import { RemoteAdapterManifestFile } from '../manifest';
@@ -53,6 +67,15 @@ function withSpec(row: RemoteAdapterRow, change: Record<string, unknown>): Remot
   return { ...row, manifest: { ...manifest, plugins }, updated_at: new Date(1) };
 }
 
+/** The row with its first plugin renamed (as a hand-typed or earlier row can be). */
+function withFirstPluginNamed(row: RemoteAdapterRow, name: string): RemoteAdapterRow {
+  const manifest = manifestOf(row);
+  if (manifest.plugins === undefined) throw new Error('the row declares plugins');
+  const [first, ...rest] = manifest.plugins.plugins;
+  if (first === undefined) throw new Error('the row declares a plugin');
+  return { ...row, manifest: { ...manifest, plugins: { ...manifest.plugins, plugins: [{ ...first, name }, ...rest] } } };
+}
+
 beforeAll(async () => {
   server = await startFakePluginServer();
   const read = await readModuleManifest({ baseUrl: server.baseUrl, authStrategy: { kind: 'bearer' }, secret: FAKE_PLUGIN_TOKEN }, { teamId: TEAM });
@@ -60,12 +83,15 @@ beforeAll(async () => {
   const words = RemoteAdapterManifestFile.parse(installableManifest(read.manifest, { baseUrl: server.baseUrl, authStrategy: { kind: 'bearer' } }));
   wordsRow = rowOf(words);
   if (words.plugins === undefined) throw new Error('the words server declares plugins');
-  otherRow = rowOf({ ...words, adapterType: 'other', plugins: { ...words.plugins, package: '@acme/other' } });
+  // Its plugins answer to names of their own: a name another module serves is refused.
+  const renamed = words.plugins.plugins.map((plugin) => ({ ...plugin, name: plugin.name === 'initials' ? 'letters' : 'is-tiny' }));
+  otherRow = rowOf({ ...words, adapterType: 'other', plugins: { ...words.plugins, package: '@acme/other', plugins: renamed } });
 });
 
 afterAll(() => server.close());
 
 beforeEach(() => {
+  throwingPackages.clear();
   mockRows.mockReset();
   forgetTeamPlugins(TEAM);
 });
@@ -85,7 +111,39 @@ describe('teamPluginSetOf', () => {
     const set = teamPluginSetOf([wordsRow, withSpec(otherRow, { argTypes: { name: { kind: 'noSuchKind' } } })]);
     expect(set.skipped).toEqual([expect.objectContaining({ slug: 'other', package: '@acme/other', kind: 'specs-refused', reason: expect.any(String) })]);
     expect(set.specs['@acme/words/initials']).toBeDefined();
-    expect(set.specs['@acme/other/initials']).toBeUndefined();
+    expect(set.specs['@acme/other/letters']).toBeUndefined();
+  });
+
+  it('skips a package whose check throws, with a note, and keeps the rest', async () => {
+    throwingPackages.add('@acme/other');
+    const rows = [wordsRow, { ...otherRow, id: 'row-throws' as RemoteAdapterRow['id'] }];
+    const set = teamPluginSetOf(rows);
+    expect(set.skipped).toEqual([
+      expect.objectContaining({ slug: 'other', package: '@acme/other', kind: 'specs-refused', reason: 'the check failed (wasm trap)' }),
+    ]);
+    expect(set.specs['@acme/words/initials']).toBeDefined();
+    mockRows.mockResolvedValue(rows);
+    expect((await teamPluginSet(TEAM)).specs['@acme/words/initials']).toBeDefined();
+  });
+
+  it("skips a package whose plugin has a name the platform's plugins serve, and keeps the rest", () => {
+    const set = teamPluginSetOf([wordsRow, withFirstPluginNamed(otherRow, 'fetch_url')]);
+    expect(set.skipped).toEqual([
+      {
+        slug: 'other',
+        package: '@acme/other',
+        kind: 'name-taken',
+        reason: `its plugin "fetch_url" is already served by Listen-Fire's own plugins; rename it on the server`,
+      },
+    ]);
+    expect(set.specs['@acme/other/fetch_url']).toBeUndefined();
+    expect(set.specs['@acme/words/initials']).toBeDefined();
+  });
+
+  it('skips a package whose plugin has a name an earlier module serves', () => {
+    const clash = withFirstPluginNamed(otherRow, 'initials');
+    const set = teamPluginSetOf([wordsRow, clash]);
+    expect(set.skipped).toEqual([expect.objectContaining({ slug: 'other', kind: 'name-taken', reason: expect.stringContaining('your module "words"') })]);
   });
 
   it('skips a package an earlier module already serves', () => {
@@ -108,7 +166,7 @@ describe('teamPluginSetOf', () => {
 
   it('an override stands in for the stored manifest, or adds a module not stored', () => {
     const replaced = teamPluginSetOf([wordsRow], { override: { slug: 'words', manifest: manifestOf(otherRow) } });
-    expect(Object.keys(replaced.specs)).toEqual(expect.arrayContaining(['@acme/other/initials']));
+    expect(Object.keys(replaced.specs)).toEqual(expect.arrayContaining(['@acme/other/letters']));
     expect(replaced.specs['@acme/words/initials']).toBeUndefined();
 
     const added = teamPluginSetOf([wordsRow], { override: { slug: 'other', manifest: manifestOf(otherRow) } });
