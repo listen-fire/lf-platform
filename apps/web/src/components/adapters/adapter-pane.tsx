@@ -3,7 +3,7 @@
 // One adapter's detail pane. It reads the server; a hidden or unknown adapter
 // answers null and shows "Not found".
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { trpc } from '@/lib/trpc';
 import { Badge, Button } from '@/components/ui';
@@ -13,6 +13,7 @@ import { CredentialForm } from '@/components/credentials/credential-form';
 import { PaneBody } from '@/components/credentials/credential-detail';
 import { PaneMessage } from '@/components/credentials/credential-pane';
 import { Card, Row, SkeletonPane } from '@/components/credentials/detail-sections';
+import { ManageModule } from '@/components/modules/manage-module';
 
 import type { AdapterDetail } from './adapter-items';
 import { adapterIconType } from './adapter-list';
@@ -35,7 +36,7 @@ function Names({ names, empty = 'None' }: { names: string[]; empty?: string }) {
   );
 }
 
-export function AdapterDetailView({ detail, onConnect }: { detail: AdapterDetail; onConnect?: () => void }) {
+export function AdapterDetailView({ detail, onConnect, manage }: { detail: AdapterDetail; onConnect?: () => void; manage?: ReactNode }) {
   return (
     <PaneBody>
       <div className="mb-[18px] flex flex-wrap items-center gap-3.5">
@@ -104,6 +105,7 @@ export function AdapterDetailView({ detail, onConnect }: { detail: AdapterDetail
               <span className="text-amber-700">{detail.team.invalidReason}</span>
             </Row>
           )}
+          {manage !== undefined && <Row label="Manage">{manage}</Row>}
         </Card>
       )}
     </PaneBody>
@@ -112,6 +114,7 @@ export function AdapterDetailView({ detail, onConnect }: { detail: AdapterDetail
 
 export function AdapterPane({ slug }: { slug: string }) {
   const { data, error } = trpc.views.adapters.get.useQuery({ slug }, { enabled: slug !== '' });
+  const { data: listed } = trpc.views.adapters.list.useQuery();
   const [connecting, setConnecting] = useState(false);
 
   if (slug === '') return <PaneMessage text="Not found" />;
@@ -121,7 +124,11 @@ export function AdapterPane({ slug }: { slug: string }) {
 
   return (
     <>
-      <AdapterDetailView detail={data} onConnect={() => setConnecting(true)} />
+      <AdapterDetailView
+        detail={data}
+        onConnect={() => setConnecting(true)}
+        manage={data.team !== null && listed?.mayManage === true ? <ManageModule slug={data.slug} backTo="/adapters" /> : undefined}
+      />
       {data.connectRef !== null && (
         <CredentialForm open={connecting} onClose={() => setConnecting(false)} initial={data.connectRef} />
       )}

@@ -3,6 +3,7 @@
 // One package's detail pane. A hidden or unknown package answers null and
 // shows "Not found".
 
+import type { ReactNode } from 'react';
 import { Puzzle } from 'lucide-react';
 
 import { trpc } from '@/lib/trpc';
@@ -11,6 +12,7 @@ import { CodeSnippet } from '@/components/code-snippet';
 import { PaneBody } from '@/components/credentials/credential-detail';
 import { PaneMessage } from '@/components/credentials/credential-pane';
 import { Card, Row, SkeletonPane } from '@/components/credentials/detail-sections';
+import { ManageModule } from '@/components/modules/manage-module';
 
 import { skipNoteOf, type PluginAddress, type PluginDetail } from './plugin-items';
 
@@ -45,7 +47,7 @@ function PluginEntry({ plugin }: { plugin: PluginDetail['plugins'][number] }) {
   );
 }
 
-export function PluginDetailView({ detail }: { detail: PluginDetail }) {
+export function PluginDetailView({ detail, manage }: { detail: PluginDetail; manage?: ReactNode }) {
   const skip = skipNoteOf(detail);
   return (
     <PaneBody>
@@ -93,6 +95,7 @@ export function PluginDetailView({ detail }: { detail: PluginDetail }) {
               fetchedDate(detail.team.fetchedAt)
             )}
           </Row>
+          {manage !== undefined && <Row label="Manage">{manage}</Row>}
         </Card>
       )}
     </PaneBody>
@@ -100,6 +103,7 @@ export function PluginDetailView({ detail }: { detail: PluginDetail }) {
 }
 
 export function PluginPane({ address }: { address: PluginAddress }) {
+  const { data: listed } = trpc.views.plugins.list.useQuery();
   const { data, error } = trpc.views.plugins.get.useQuery(
     { package: address.package, ...(address.slug === null ? {} : { slug: address.slug }) },
     { enabled: address.package !== '' },
@@ -109,5 +113,10 @@ export function PluginPane({ address }: { address: PluginAddress }) {
   if (error) return <PaneMessage text="Couldn't load this plugin package" />;
   if (data === undefined) return <SkeletonPane />;
   if (data === null) return <PaneMessage text="Not found" />;
-  return <PluginDetailView detail={data} />;
+  return (
+    <PluginDetailView
+      detail={data}
+      manage={data.team !== null && listed?.mayManage === true ? <ManageModule slug={data.team.slug} backTo="/plugins" /> : undefined}
+    />
+  );
 }

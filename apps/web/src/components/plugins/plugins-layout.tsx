@@ -4,12 +4,15 @@
 // address naming one, a wide screen shows the first package and a phone the
 // list alone.
 
+import { useState } from 'react';
 import Link from 'next/link';
 
 import { trpc } from '@/lib/trpc';
 import { usePageTitle } from '@/components/page-title';
 import { ListDetailLayout } from '@/components/list-detail/list-detail-layout';
 import { SkeletonPane } from '@/components/credentials/detail-sections';
+import { Button } from '@/components/ui';
+import { AddYourOwnDialog } from '@/components/modules/add-your-own-dialog';
 
 import { PluginList } from './plugin-list';
 import { PluginPane } from './plugin-pane';
@@ -19,6 +22,7 @@ import { addressOf, sortedPlugins, type PluginAddress } from './plugin-items';
 export function PluginsLayout({ chosen }: { chosen: PluginAddress | null }) {
   usePageTitle('Plugins — Listen-Fire');
   const { data } = trpc.views.plugins.list.useQuery();
+  const [adding, setAdding] = useState(false);
 
   const first = data === undefined ? undefined : sortedPlugins(data.packages)[0];
   const shown = chosen ?? (first === undefined ? null : addressOf(first));
@@ -27,9 +31,19 @@ export function PluginsLayout({ chosen }: { chosen: PluginAddress | null }) {
     <ListDetailLayout
       title="Plugins"
       actions={
-        <Link href="/library?book=plugin-authoring" className="text-[12px] font-medium text-gray-600 hover:text-gray-900">
+        <>
+          <Link href="/library?book=plugin-authoring" className="text-[12px] font-medium text-gray-600 hover:text-gray-900">
           How to build one
         </Link>
+          {data?.mayManage === true && (
+            <>
+              <Button type="button" size="sm" onClick={() => setAdding(true)}>
+                Add your own
+              </Button>
+              <AddYourOwnDialog open={adding} onClose={() => setAdding(false)} from="plugins" mcpAvailable={false} />
+            </>
+          )}
+        </>
       }
       list={
         data === undefined ? (

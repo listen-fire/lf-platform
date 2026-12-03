@@ -3,12 +3,15 @@
 // The Adapters page: the list beside one adapter's detail. With no address
 // naming one, a wide screen shows the first adapter and a phone the list alone.
 
+import { useState } from 'react';
 import Link from 'next/link';
 
 import { trpc } from '@/lib/trpc';
 import { usePageTitle } from '@/components/page-title';
 import { ListDetailLayout } from '@/components/list-detail/list-detail-layout';
 import { SkeletonPane } from '@/components/credentials/detail-sections';
+import { Button } from '@/components/ui';
+import { AddYourOwnDialog } from '@/components/modules/add-your-own-dialog';
 
 import { AdapterList } from './adapter-list';
 import { AdapterPane } from './adapter-pane';
@@ -18,6 +21,7 @@ import { sortedAdapters } from './adapter-items';
 export function AdaptersLayout({ chosen }: { chosen: string | null }) {
   usePageTitle('Adapters — Listen-Fire');
   const { data } = trpc.views.adapters.list.useQuery();
+  const [adding, setAdding] = useState(false);
 
   const first = data === undefined ? undefined : sortedAdapters(data.items)[0];
   const shown = chosen ?? first?.slug ?? null;
@@ -26,9 +30,19 @@ export function AdaptersLayout({ chosen }: { chosen: string | null }) {
     <ListDetailLayout
       title="Adapters"
       actions={
-        <Link href="/library?book=adapter-authoring" className="text-[12px] font-medium text-gray-600 hover:text-gray-900">
+        <>
+          <Link href="/library?book=adapter-authoring" className="text-[12px] font-medium text-gray-600 hover:text-gray-900">
           How to build one
         </Link>
+          {data?.mayManage === true && (
+            <>
+              <Button type="button" size="sm" onClick={() => setAdding(true)}>
+                Add your own
+              </Button>
+              <AddYourOwnDialog open={adding} onClose={() => setAdding(false)} from="adapters" mcpAvailable={data.mcpAvailable} />
+            </>
+          )}
+        </>
       }
       list={
         data === undefined ? (
