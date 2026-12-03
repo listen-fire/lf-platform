@@ -46,7 +46,13 @@ export interface PluginPackageItem {
 export interface PluginPackageDetail extends PluginPackageItem {
   importLine: string;
   plugins: OfferedPlugin[];
-  team: { slug: string; baseUrl: string; fetchedAt: string | null } | null;
+  team: {
+    slug: string;
+    baseUrl: string;
+    fetchedAt: string | null;
+    /** When the team installed the module; null for a module whose install row is gone. */
+    addedOn: string | null;
+  } | null;
 }
 
 /** A package as the pages read it: its item, its specs (for the detail), and where a team's is served. */
@@ -73,6 +79,8 @@ function bundledPackages(): ListedPackage[] {
 
 const fetchedAtOf = (row: RemoteAdapterRow | undefined) => row?.manifest_fetched_at?.toISOString() ?? null;
 
+const addedOnOf = (row: RemoteAdapterRow | undefined) => row?.created_at.toISOString() ?? null;
+
 async function teamPackages(teamId: TeamId): Promise<ListedPackage[]> {
   const [set, rows] = await Promise.all([teamPluginSet(teamId), listRemoteAdapters({ teamId })]);
   const ready = set.packages.map(
@@ -89,7 +97,7 @@ async function teamPackages(teamId: TeamId): Promise<ListedPackage[]> {
         reason: null,
       },
       specs: held.specs,
-      team: { slug: held.slug, baseUrl: held.baseUrl, fetchedAt: held.fetchedAt?.toISOString() ?? null },
+      team: { slug: held.slug, baseUrl: held.baseUrl, fetchedAt: held.fetchedAt?.toISOString() ?? null, addedOn: addedOnOf(rows.find((row) => row.adapter_type === held.slug)) },
     }),
   );
   const unreadable = set.skipped.flatMap((skipped): ListedPackage[] => {
@@ -111,7 +119,7 @@ async function teamPackages(teamId: TeamId): Promise<ListedPackage[]> {
           reason: skipped.reason,
         },
         specs,
-        team: { slug: skipped.slug, baseUrl: parsed.data.baseUrl, fetchedAt: fetchedAtOf(row) },
+        team: { slug: skipped.slug, baseUrl: parsed.data.baseUrl, fetchedAt: fetchedAtOf(row), addedOn: addedOnOf(row) },
       },
     ];
   });

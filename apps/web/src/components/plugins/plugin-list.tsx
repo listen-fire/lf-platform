@@ -5,9 +5,8 @@ import Link from 'next/link';
 import { Puzzle } from 'lucide-react';
 
 import { ListSearch } from '@/components/list-detail/list-search';
-import { Badge } from '@/components/ui';
 
-import { pluginHref, chosenItem, pluginMatches, skipNoteOf, sortedPlugins, type PluginAddress, type PluginListItem } from './plugin-items';
+import { chosenItem, groupedPlugins, pluginHref, pluginMatches, skipNoteOf, sortedPlugins, type PluginAddress, type PluginListItem } from './plugin-items';
 
 function PluginRow({ item, selected }: { item: PluginListItem; selected: boolean }) {
   return (
@@ -22,7 +21,6 @@ function PluginRow({ item, selected }: { item: PluginListItem; selected: boolean
       <div className="min-w-0 flex-1 text-[12px]">
         <div className="flex items-center gap-1.5">
           <span className="min-w-0 truncate text-[13px] font-medium text-gray-900">{item.package}</span>
-          {item.origin === 'team' && <Badge tone="blue">Your team&apos;s</Badge>}
         </div>
         <div className="mt-0.5 truncate text-gray-500">
           {item.state === 'unreadable' ? (
@@ -36,10 +34,23 @@ function PluginRow({ item, selected }: { item: PluginListItem; selected: boolean
   );
 }
 
+function Group({ title, items, selectedItem }: { title: string; items: PluginListItem[]; selectedItem: PluginListItem | null }) {
+  if (items.length === 0) return null;
+  return (
+    <section>
+      <h2 className="px-4 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wide text-gray-400">{title}</h2>
+      {items.map((item) => (
+        <PluginRow key={`${item.package}/${item.slug ?? ''}`} item={item} selected={item === selectedItem} />
+      ))}
+    </section>
+  );
+}
+
 export function PluginList({ items, selected }: { items: PluginListItem[]; selected: PluginAddress | null }) {
   const [query, setQuery] = useState('');
   const sorted = useMemo(() => sortedPlugins(items), [items]);
   const shown = useMemo(() => sorted.filter((item) => pluginMatches(item, query)), [sorted, query]);
+  const groups = useMemo(() => groupedPlugins(shown), [shown]);
   const selectedItem = selected === null ? null : chosenItem(sorted, selected);
   const narrowed = query.trim() !== '';
 
@@ -64,9 +75,10 @@ export function PluginList({ items, selected }: { items: PluginListItem[]; selec
         {shown.length === 0 ? (
           <div className="px-4 py-6 text-center text-[13px] text-gray-400">No plugins match</div>
         ) : (
-          shown.map((item) => (
-            <PluginRow key={`${item.package}/${item.slug ?? ''}`} item={item} selected={item === selectedItem} />
-          ))
+          <>
+            <Group title="Built in" items={groups.builtIn} selectedItem={selectedItem} />
+            <Group title="Installed by your team" items={groups.team} selectedItem={selectedItem} />
+          </>
         )}
       </div>
     </div>

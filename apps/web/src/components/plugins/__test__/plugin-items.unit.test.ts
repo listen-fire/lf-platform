@@ -1,4 +1,4 @@
-import { addressOf, packageOfSegments, pluginHref, chosenItem, pluginMatches, skipNoteOf, sortedPlugins, type PluginListItem } from '../plugin-items';
+import { addressOf, groupedPlugins, packageOfSegments, pluginAddedLine, pluginHref, chosenItem, pluginMatches, skipNoteOf, sortedPlugins, type PluginListItem } from '../plugin-items';
 
 function item(overrides: Partial<PluginListItem>): PluginListItem {
   return {
@@ -73,5 +73,30 @@ describe('skipNoteOf', () => {
     const note = skipNoteOf({ kind: 'specs-refused', reason: 'bad type.' });
     expect(note?.label).toBe("Can't be read");
     expect(note?.text).toBe("This release can't read this module's plugin specs (bad type). Refresh it from its server.");
+  });
+});
+
+describe('pluginAddedLine', () => {
+  it('says where a package comes from', () => {
+    expect(pluginAddedLine({ origin: 'bundled', team: null })).toBe('Built in');
+    expect(pluginAddedLine({ origin: 'team', team: { slug: 'words', baseUrl: 'https://w', fetchedAt: null, addedOn: '2026-12-03T10:00:00.000Z' } })).toBe(
+      'Listen-Fire server · added on 3 Dec 2026',
+    );
+  });
+  it('leaves the date out when the install row has none', () => {
+    expect(pluginAddedLine({ origin: 'team', team: { slug: 'words', baseUrl: 'https://w', fetchedAt: null, addedOn: null } })).toBe('Listen-Fire server');
+  });
+});
+
+describe('groupedPlugins', () => {
+  it('splits built in packages from what the team installed, each sorted', () => {
+    const other = item({ package: '@lf/csv' });
+    const groups = groupedPlugins([webItem, twin, team, other]);
+    expect(groups.builtIn.map((i) => i.package)).toEqual(['@lf/csv', '@lf/web']);
+    expect(groups.team.map((i) => i.slug)).toEqual(['words', 'words2']);
+  });
+  it('leaves a group empty when nothing belongs in it', () => {
+    expect(groupedPlugins([webItem]).team).toEqual([]);
+    expect(groupedPlugins([team]).builtIn).toEqual([]);
   });
 });

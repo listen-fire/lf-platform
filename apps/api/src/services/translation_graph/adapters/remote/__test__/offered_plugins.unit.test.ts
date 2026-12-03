@@ -38,6 +38,10 @@ function probe() {
 }
 
 describe('offeredPlugins', () => {
+  it('spells each call with its arguments', () => {
+    expect(offeredPlugins(FAKE_WORDS_PACKAGE, specs).map((plugin) => plugin.signature)).toEqual(['words.initials(name)', 'words.isShort(text)']);
+  });
+
   it('shows each call in the language plugin name, a dashed name in camel case', () => {
     expect(offeredPlugins(FAKE_WORDS_PACKAGE, specs).map((plugin) => plugin.call)).toEqual(['words.initials', 'words.isShort']);
   });

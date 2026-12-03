@@ -127,3 +127,8 @@ export function pluginImportLine(packageTag: string): string {
 export function pluginCall(packageTag: string, plugin: { key: string; spec: PluginSpec }): string {
   return `${pluginAlias(packageTag)}.${pluginName(pluginProgramNameOf(plugin.key, plugin.spec))}`;
 }
+
+/** A plugin's call with its arguments, as a program writes it: `words.isShort(text)`. */
+export function pluginSignature(packageTag: string, plugin: { key: string; spec: PluginSpec }): string {
+  return `${pluginCall(packageTag, plugin)}(${plugin.spec.args.join(', ')})`;
+}

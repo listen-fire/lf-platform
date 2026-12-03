@@ -8,28 +8,30 @@ import { Puzzle } from 'lucide-react';
 
 import { trpc } from '@/lib/trpc';
 import { Badge } from '@/components/ui';
-import { CodeSnippet } from '@/components/code-snippet';
 import { PaneBody } from '@/components/credentials/credential-detail';
 import { PaneMessage } from '@/components/credentials/credential-pane';
-import { Card, Row, SkeletonPane } from '@/components/credentials/detail-sections';
+import { Card, Code, CopyButton, Row, SkeletonPane } from '@/components/credentials/detail-sections';
 import { ManageModule } from '@/components/modules/manage-module';
 
-import { skipNoteOf, type PluginAddress, type PluginDetail } from './plugin-items';
+import { pluginAddedLine, skipNoteOf, type PluginAddress, type PluginDetail } from './plugin-items';
 
-function fetchedDate(iso: string): string {
+function lastReadDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
 function PluginEntry({ plugin }: { plugin: PluginDetail['plugins'][number] }) {
   return (
     <Card>
-      <Row label={<span className="font-mono text-[12px] text-gray-900">{plugin.call}</span>} end={plugin.priced && <Badge tone="amber">Costs money to run</Badge>}>
-        {plugin.description !== null && <div className="text-gray-600">{plugin.description}</div>}
-      </Row>
-      <Row label="Arguments">
-        {plugin.args.length === 0 ? (
-          <span className="text-gray-400">None</span>
-        ) : (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3.5 pb-1 pt-[9px]">
+        <Code>{plugin.signature}</Code>
+        {plugin.priced && <Badge tone="amber">Costs money to run</Badge>}
+        <span className="ml-auto">
+          <CopyButton text={plugin.signature} />
+        </span>
+      </div>
+      {plugin.description !== null && <div className="px-3.5 pb-2 text-gray-600">{plugin.description}</div>}
+      {plugin.args.length > 0 && (
+        <Row label="Arguments">
           <div className="flex min-w-0 flex-col gap-0.5">
             {plugin.args.map((arg) => (
               <span key={arg.name} className="font-mono text-[12px] text-gray-700">
@@ -38,30 +40,38 @@ function PluginEntry({ plugin }: { plugin: PluginDetail['plugins'][number] }) {
               </span>
             ))}
           </div>
-        )}
-      </Row>
-      <Row label="Gives back">
-        {plugin.output === null ? <span className="text-gray-400">Nothing</span> : <span className="font-mono text-[12px] text-gray-700">{plugin.output}</span>}
-      </Row>
+        </Row>
+      )}
+      {plugin.output !== null && (
+        <Row label="Gives back">
+          <span className="font-mono text-[12px] text-gray-700">{plugin.output}</span>
+        </Row>
+      )}
     </Card>
   );
 }
 
-export function PluginDetailView({ detail, manage }: { detail: PluginDetail; manage?: ReactNode }) {
+export function PluginDetailView({ detail, menu }: { detail: PluginDetail; menu?: ReactNode }) {
   const skip = skipNoteOf(detail);
   return (
     <PaneBody>
-      <div className="mb-[18px] flex flex-wrap items-center gap-3.5">
-        <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center self-center rounded-[11px] bg-gray-100 text-gray-600 @[460px]:h-12 @[460px]:w-12">
+      <div className="mb-[18px] flex items-start gap-3.5">
+        <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-gray-100 text-gray-600 @[460px]:h-12 @[460px]:w-12">
           <Puzzle size={20} />
         </div>
-        <div className="min-w-[8rem] flex-1">
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
             <span className="truncate text-[15px] font-semibold text-gray-900 @[460px]:text-[17px]">{detail.package}</span>
-            {skip !== null && <Badge tone="amber">{skip.label}</Badge>}
+            {skip !== null && (
+              <span className="shrink-0">
+                <Badge tone="amber">{skip.label}</Badge>
+              </span>
+            )}
           </div>
           {detail.description !== null && <div className="mt-0.5 text-gray-500">{detail.description}</div>}
+          <div className="mt-0.5 text-[12px] text-gray-400">{pluginAddedLine(detail)}</div>
         </div>
+        {menu !== undefined && <div className="shrink-0">{menu}</div>}
       </div>
 
       {skip !== null && (
@@ -73,10 +83,9 @@ export function PluginDetailView({ detail, manage }: { detail: PluginDetail; man
       )}
 
       <Card>
-        <Row label="In a program">
-          <CodeSnippet code={detail.importLine} />
+        <Row label="Use it in an automation" end={<CopyButton text={detail.importLine} />}>
+          <Code>{detail.importLine}</Code>
         </Row>
-        <Row label="From">{detail.origin === 'team' ? 'Added by your team' : 'Bundled with Listen-Fire'}</Row>
       </Card>
 
       {detail.plugins.map((plugin) => (
@@ -84,19 +93,15 @@ export function PluginDetailView({ detail, manage }: { detail: PluginDetail; man
       ))}
 
       {detail.team !== null && (
-        <Card>
-          <Row label="Server">
+        <section>
+          <h2 className="mb-2 px-0.5 text-[13px] font-medium text-gray-500">Server</h2>
+          <Card>
+          <Row label="Address">
             <span className="min-w-0 break-all font-mono text-[12px] text-gray-700">{detail.team.baseUrl}</span>
           </Row>
-          <Row label="Read from its server">
-            {detail.team.fetchedAt === null ? (
-              <span className="text-gray-500">Typed by hand; never read from its server</span>
-            ) : (
-              fetchedDate(detail.team.fetchedAt)
-            )}
-          </Row>
-          {manage !== undefined && <Row label="Manage">{manage}</Row>}
-        </Card>
+          {detail.team.fetchedAt !== null && <Row label="Last read">{lastReadDate(detail.team.fetchedAt)}</Row>}
+          </Card>
+        </section>
       )}
     </PaneBody>
   );
@@ -116,7 +121,7 @@ export function PluginPane({ address }: { address: PluginAddress }) {
   return (
     <PluginDetailView
       detail={data}
-      manage={data.team !== null && listed?.mayManage === true ? <ManageModule slug={data.team.slug} backTo="/plugins" /> : undefined}
+      menu={data.team !== null && listed?.mayManage === true ? <ManageModule slug={data.team.slug} backTo="/plugins" /> : undefined}
     />
   );
 }

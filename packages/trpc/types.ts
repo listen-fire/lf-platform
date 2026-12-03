@@ -550,6 +550,8 @@ export type ServerReadFailure = {
 export interface OfferedPlugin {
     /** As a program calls it after the package's import line: `words.isShort`. */
     call: string;
+    /** The call with its arguments, as a program writes it: `words.isShort(text)`. */
+    signature: string;
     description: string | null;
     args: {
         name: string;
@@ -872,6 +874,8 @@ export interface PluginPackageDetail extends PluginPackageItem {
         slug: string;
         baseUrl: string;
         fetchedAt: string | null;
+        /** When the team installed the module; null for a module whose install row is gone. */
+        addedOn: string | null;
     } | null;
 }
 

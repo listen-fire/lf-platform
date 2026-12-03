@@ -20,6 +20,22 @@ export function sortedPlugins(items: PluginListItem[]): PluginListItem[] {
   return [...items].sort((a, b) => a.package.localeCompare(b.package) || (a.slug ?? '').localeCompare(b.slug ?? ''));
 }
 
+/** The list's two groups, as the adapters' list has: what ships with Listen-Fire, and what the team installed. */
+export function groupedPlugins(items: PluginListItem[]): { builtIn: PluginListItem[]; team: PluginListItem[] } {
+  const sorted = sortedPlugins(items);
+  return { builtIn: sorted.filter((item) => item.origin === 'bundled'), team: sorted.filter((item) => item.origin === 'team') };
+}
+
+function addedDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** Where a package comes from, quietly, under its name. */
+export function pluginAddedLine(detail: Pick<PluginDetail, 'origin' | 'team'>): string {
+  if (detail.origin === 'bundled' || detail.team === null) return 'Built in';
+  return detail.team.addedOn === null ? 'Listen-Fire server' : `Listen-Fire server \u00b7 added on ${addedDate(detail.team.addedOn)}`;
+}
+
 /** `@acme/words` becomes `/plugins/%40acme/words`; a team item adds its module, which tells it from a twin. */
 export function pluginHref(packageTag: string, slug: string | null = null): string {
   const path = `/plugins/${packageTag.split('/').map(encodeURIComponent).join('/')}`;

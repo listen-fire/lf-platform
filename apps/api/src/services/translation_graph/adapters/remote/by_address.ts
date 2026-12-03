@@ -18,7 +18,7 @@ import { getAutomationsQb } from '../../../../lib/kysely';
 import type { HostLookup } from '../../../../lib/net/public_address';
 import { publicFetch } from '../../../../lib/net/public_fetch';
 import type { CatalogAudience } from '../../movement/audience';
-import { pluginArgTypeText, pluginCall, pluginImportLine, pluginOutputText } from '../../movement/plugin_text';
+import { pluginArgTypeText, pluginCall, pluginImportLine, pluginOutputText, pluginSignature } from '../../movement/plugin_text';
 import { loadRemoteAdapterSecret } from '../resolve';
 import { installRemoteAdapterFromManifest } from './install';
 import { dependentAutomations, type Dependents } from './dependents';
@@ -32,6 +32,8 @@ import { forgetTeamPlugins } from './team_plugins';
 export interface OfferedPlugin {
   /** As a program calls it after the package's import line: `words.isShort`. */
   call: string;
+  /** The call with its arguments, as a program writes it: `words.isShort(text)`. */
+  signature: string;
   description: string | null;
   args: { name: string; type: string; required: boolean }[];
   output: string | null;
@@ -102,6 +104,7 @@ export function offeredPlugins(packageTag: string, specs: Record<string, PluginS
     const required = new Set(spec.requiredArgs ?? []);
     return {
       call: pluginCall(packageTag, { key, spec }),
+      signature: pluginSignature(packageTag, { key, spec }),
       description: spec.description ?? null,
       args: spec.args.map((name) => ({ name, type: pluginArgTypeText(spec.argTypes?.[name]), required: required.has(name) })),
       output: pluginOutputText(spec.output),
