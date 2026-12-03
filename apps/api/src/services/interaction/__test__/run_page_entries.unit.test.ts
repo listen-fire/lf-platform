@@ -65,7 +65,7 @@ describe('placedEntries', () => {
     const plan = { adapterType: 'local', recordType: 'entries', outcome: 'create', committed: false, writtenValues: { name: 'a' } };
     const trace = placedEntries({ valuesKey: null, entries: places, valuesKept: false, writes: [plan] }, false);
     expect(trace[2]).toMatchObject({ into: { name: 'bag', path: ['entries'] }, record: { target: 'local:entries', action: 'create', values: { name: 'a' } } });
-    expect(buildDebugSteps({ trace, firedFunction: 'go' })[1].title).toBe('Writes into bag: written');
+    expect(buildDebugSteps({ trace, firedFunction: 'go' })[1].title).toBe('Writes into bag');
   });
   it("keeps a collection built-in's count at the places level, so the debugger says what it did not record", () => {
     const stored = [

@@ -25,7 +25,7 @@ export const TURN_OFF_CONSEQUENCE =
 function periods(days: StepValueDays): string {
   return days <= SUCCEEDED_RUN_VALUE_DAYS
     ? `for ${days} days`
-    : `for ${SUCCEEDED_RUN_VALUE_DAYS} days when they succeed, and ${days} days when they fail`;
+    : `for ${SUCCEEDED_RUN_VALUE_DAYS} days when they succeed, and ${days} days otherwise`;
 }
 
 export function stepValuesSummary(keep: boolean, days: StepValueDays): string {

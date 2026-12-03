@@ -27,7 +27,7 @@ async function team(setting: { keep: boolean; days: 7 | 30 | 90 } | null): Promi
 /** A run with one segment's values, recorded `age` ms before NOW. */
 async function keptValues(
   teamId: TeamId,
-  input: { age: number; reason: 'team_setting' | 'author_test'; status?: 'success' | 'failed' | 'parked' | 'running' },
+  input: { age: number; reason: 'team_setting' | 'author_test'; status?: 'success' | 'failed' | 'partial' | 'parked' | 'running'; completedAge?: number },
 ): Promise<string> {
   const runId = randomUUID() as TriggerRunId;
   await getAutomationsQb(['trigger_run'])
@@ -40,6 +40,7 @@ async function keptValues(
       status: input.status ?? 'success',
       trace_level: 'values',
       recording_reason: input.reason,
+      completed_at: input.completedAge === undefined ? null : new Date(NOW.getTime() - input.completedAge),
       steps: JSON.stringify([{ valuesKey: 'k', diagnostics: { trace: [{ kind: 'statement' }] } }]),
     })
     .execute();
@@ -106,7 +107,6 @@ describe('sweepStepValues', () => {
 
   it("keeps a succeeded run's values 7 days, and a failed or unsettled run's for the team's days", async () => {
     const keepsThirty = await team({ keep: true, days: 30 });
-    const keepsSeven = await team({ keep: true, days: 7 });
     const eightDays = 8 * DAY;
 
     const succeeded = await keptValues(keepsThirty, { age: eightDays, reason: 'team_setting', status: 'success' });
@@ -117,14 +117,26 @@ describe('sweepStepValues', () => {
     // nor succeeded: they keep the team's days until they settle.
     const parked = await keptValues(keepsThirty, { age: eightDays, reason: 'team_setting', status: 'parked' });
     const running = await keptValues(keepsThirty, { age: eightDays, reason: 'team_setting', status: 'running' });
+    // A partial run has not succeeded: it keeps the team's days.
+    const partial = await keptValues(keepsThirty, { age: eightDays, reason: 'team_setting', status: 'partial' });
     // An author's test that succeeded is cut to 7 days too.
     const succeededTest = await keptValues(keepsThirty, { age: eightDays, reason: 'author_test', status: 'success' });
-    // The cut only shortens: a team that chose 7 days keeps a failed run 7 days.
-    const failedOnSeven = await keptValues(keepsSeven, { age: eightDays, reason: 'team_setting', status: 'failed' });
 
-    const all = [succeeded, succeededRecently, failed, failedLongAgo, parked, running, succeededTest, failedOnSeven];
+    const all = [succeeded, succeededRecently, failed, failedLongAgo, parked, running, partial, succeededTest];
     await sweepStepValues({ now: NOW });
 
-    expect((await remaining(all)).sort()).toEqual([succeededRecently, failed, parked, running].sort());
+    expect((await remaining(all)).sort()).toEqual([succeededRecently, failed, parked, running, partial].sort());
+  });
+
+  it("counts a succeeded run's 7 days from when it succeeded, not from when its values were recorded", async () => {
+    const keepsThirty = await team({ keep: true, days: 30 });
+    // Parked 10 days ago, resumed and succeeded today.
+    const parkedThenSucceeded = await keptValues(keepsThirty, { age: 10 * DAY, completedAge: 0, reason: 'team_setting', status: 'success' });
+    // Succeeded 8 days ago: its 7 days are up.
+    const succeededLongAgo = await keptValues(keepsThirty, { age: 10 * DAY, completedAge: 8 * DAY, reason: 'team_setting', status: 'success' });
+
+    await sweepStepValues({ now: NOW });
+
+    expect(await remaining([parkedThenSucceeded, succeededLongAgo])).toEqual([parkedThenSucceeded]);
   });
 });

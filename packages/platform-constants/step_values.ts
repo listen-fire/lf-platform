@@ -15,8 +15,9 @@ export function isStepValueDays(days: number): days is StepValueDays {
  *  bytes of the values' JSON text (Henry, 2026-12-03: 4 MB for every run). */
 export const STEP_VALUE_BYTES = 4 * 1024 * 1024;
 
-/** How long a run that succeeded keeps its values. A failed run keeps them for
- *  the team's days (Henry, 2026-12-03): it is the run someone debugs. */
+/** How long a run that succeeded keeps its values, counted from when it
+ *  succeeded (or the values' recording, if later). Every other run keeps them
+ *  for the team's days (Henry, 2026-12-03): a failed run is the one someone debugs. */
 export const SUCCEEDED_RUN_VALUE_DAYS = 7;
 
 /** How many days a run's values are kept: the team's days, cut to

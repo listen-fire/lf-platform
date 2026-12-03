@@ -29,14 +29,14 @@ describe("the step-values setting", () => {
     const off = card({ keep: false, days: 30 });
     expect(off).toContain("Off: runs keep where each step ran, not what it saw.");
     expect(off).toContain(
-      "Runs you start to test keep what each step saw either way, for 7 days when they succeed, and 30 days when they fail.",
+      "Runs you start to test keep what each step saw either way, for 7 days when they succeed, and 30 days otherwise.",
     );
     expect(off).toContain('aria-checked="false"');
   });
 
   it("says for how long an on team's runs keep what they saw", () => {
     const on = card({ keep: true, days: 90 });
-    expect(on).toContain("On: runs keep what each step saw for 7 days when they succeed, and 90 days when they fail, then delete it.");
+    expect(on).toContain("On: runs keep what each step saw for 7 days when they succeed, and 90 days otherwise, then delete it.");
     expect(on).toContain('aria-checked="true"');
     expect(on).toMatch(/aria-pressed="true"[^>]*>90 days/);
   });

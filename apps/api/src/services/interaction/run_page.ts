@@ -43,8 +43,8 @@ export type RunPage =
       ranVersion: number | null;
       firedFunction: string;
       values: ValuesState;
-      /** The run's days (the team's, cut to 7 for a run that succeeded), for
-       *  "deleted after N days". */
+      /** The run's days (the team's, cut to 7 for a run that succeeded; any other run
+       *  keeps the team's), for "deleted after N days". */
       valuesDays: number | null;
       /** The rule that chose the run's level; null on a run that names none. */
       recordingReason: RecordingReason | null;

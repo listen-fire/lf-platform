@@ -179,7 +179,7 @@ function titleOf(kind: StepKind, entries: Array<Record<string, unknown>>): strin
       const write = first('write');
       const into = intoOf(write);
       const outcome = isWriteOutcome(write?.outcome) ? writeShown(write.outcome, into).replace('_', ' ') : '';
-      if (into !== null) return `Writes into ${into.name}: ${outcome}`;
+      if (into !== null) return `Writes into ${into.name}`;
       const target = isObject(write?.record) ? text(write?.record.target) : '';
       // `slack:message` → `message`: the panel beside it names the record in full.
       const record = target.includes(':') ? target.slice(target.indexOf(':') + 1) : target;
@@ -494,13 +494,21 @@ function noteOf(held: Held): string | null {
 // holds the fields it wrote. Only what that makes exact is shown: anything
 // else leaves the graph as it was and says some writes are not shown.
 
+/** A record found in a list of a shown graph: the record itself, the graph
+ *  that holds it, and where in the graph it is. */
+interface Landing {
+  object: Record<string, unknown>;
+  held: Held;
+  path: Array<string | number>;
+}
+
 interface Replay {
   steps: DebugStep[];
   frame: string;
   at: number;
   scope: Map<string, Held>;
   /** Each binding of a landing already found in a shown graph, by `from`. */
-  landings: Map<string, Record<string, unknown>>;
+  landings: Map<string, Landing>;
 }
 
 /** A deep copy of plain data, which is all a trace holds. */
@@ -622,25 +630,54 @@ function rebuildWrite(replay: Replay, step: number, entry: Record<string, unknow
   // (`update`, by `unique by`) does not say which. A record recorded without
   // its edges (it reaches itself, or a field shares the edge's name) has no
   // list to add to. Each leaves the graph as it was.
-  const exact = into.path.length === 1 && writeRecordOf(entry.record)?.action === 'create' && fields !== null && Array.isArray(list);
-  if (!exact) {
+  const single = into.path.length === 1 && writeRecordOf(entry.record)?.action === 'create' && fields !== null;
+  const address = replay.steps[step].address;
+  // The name may be an alias of a landing in another shown graph
+  // (`c = g.companies[0]`), which the write changed as well.
+  const binding = bindingAt(replay, { name: into.name, write: step });
+  const landing = binding === null ? null : findLanding(replay, { binding, exclude: held });
+  if (single && fields !== null && Array.isArray(list)) {
+    appendToList({ recorded: graph.recorded, container: graph.fields, base: '', edge, fields });
+    held.written.push(address);
+    if (step === replay.at) held.fresh = true;
+  } else {
     held.stale = true;
-    return;
   }
-  const at = pointerStep(edge);
-  const cut = graph.recorded.cuts?.find((c) => c.at === at);
+  if (landing === null) return;
+  const shown = ownRecord(landing.held);
+  if (single && fields !== null && shown !== null && Array.isArray(landing.object[edge])) {
+    appendToList({ recorded: shown.recorded, container: landing.object, base: landing.path.map(pointerStep).join(''), edge, fields });
+    landing.held.written.push(address);
+    if (step === replay.at) landing.held.fresh = true;
+  } else {
+    landing.held.stale = true;
+  }
+}
+
+/** Puts a write's record at the end of the list on `edge` in `container`, a
+ *  record at `base` in the graph `recorded` shows. */
+function appendToList(input: {
+  recorded: RecordedValue;
+  container: Record<string, unknown>;
+  base: string;
+  edge: string;
+  fields: NonNullable<ReturnType<typeof writtenFields>>;
+}): void {
+  const { recorded, container, base, edge, fields } = input;
+  const list = container[edge];
+  if (!Array.isArray(list)) return;
+  const at = `${base}${pointerStep(edge)}`;
+  const cut = recorded.cuts?.find((c) => c.at === at);
   if (cut !== undefined && 'items' in cut) {
     // The list was cut to its first items: the new landing is past them.
     cut.items += 1;
-  } else {
-    const place = `${at}${pointerStep(list.length)}`;
-    list.push(fieldsCopy(fields.fields));
-    if (fields.cuts.length > 0) {
-      graph.recorded.cuts = [...(graph.recorded.cuts ?? []), ...fields.cuts.map((c) => ({ ...c, at: `${place}${c.at}` }))];
-    }
+    return;
   }
-  held.written.push(replay.steps[step].address);
-  if (step === replay.at) held.fresh = true;
+  const place = `${at}${pointerStep(list.length)}`;
+  list.push(fieldsCopy(fields.fields));
+  if (fields.cuts.length > 0) {
+    recorded.cuts = [...(recorded.cuts ?? []), ...fields.cuts.map((c) => ({ ...c, at: `${place}${c.at}` }))];
+  }
 }
 
 /** The binding of `name` a write at step `write` reads: the latest the write's
@@ -690,6 +727,28 @@ function reach(value: unknown, path: Array<string | number>): unknown {
   return here;
 }
 
+/** The landing a binding held, as the one record in a shown graph's lists
+ *  equal to it; null (and every graph holding a lookalike noted) where there
+ *  is none or more than one. Once found, later writes through the binding
+ *  reach it however it changed. */
+function findLanding(replay: Replay, input: { binding: { from: string; value: ShownValue }; exclude: Held | undefined }): Landing | null {
+  const cached = replay.landings.get(input.binding.from);
+  if (cached !== undefined) return cached;
+  const bound = wholeRecord(input.binding.value);
+  if (bound === null || !isObject(bound.value)) return null;
+  const like = landingsLike(replay, bound.value).filter((found) => found.held !== input.exclude);
+  if (like.length !== 1) {
+    for (const found of like) found.held.stale = true;
+    return null;
+  }
+  const graph = ownRecord(like[0].held);
+  const reached = graph === null ? undefined : reach(graph.fields, like[0].path);
+  if (!isObject(reached)) return null;
+  const landing = { object: reached, held: like[0].held, path: like[0].path };
+  replay.landings.set(input.binding.from, landing);
+  return landing;
+}
+
 /**
  * `write h { … }`: a landing on a graph the run built, updated in place. Its
  * written fields are merged into the landing where a shown graph holds it,
@@ -705,34 +764,26 @@ function rebuildInPlace(replay: Replay, input: { step: number; entry: Record<str
   const fields = writtenFields(input.entry);
   const binding = bindingAt(replay, { name: input.name, write: input.step });
   if (fields === null || binding === null) return;
+  const address = replay.steps[input.step].address;
   const own = replay.scope.get(input.name);
   if (own !== undefined && own.from === binding.from) {
     const record = ownRecord(own);
     if (record !== null) Object.assign(record.fields, fieldsCopy(fields.fields));
+    own.written.push(address);
     if (input.step === replay.at) own.fresh = true;
   }
-  let landing = replay.landings.get(binding.from);
-  if (landing === undefined) {
-    const bound = wholeRecord(binding.value);
-    if (bound === null || !isObject(bound.value)) return;
-    const like = landingsLike(replay, bound.value).filter((found) => found.held !== own);
-    if (like.length !== 1) {
-      for (const found of like) found.held.stale = true;
-      return;
-    }
-    const graph = ownRecord(like[0].held);
-    const reached = graph === null ? undefined : reach(graph.fields, like[0].path);
-    if (!isObject(reached)) return;
-    landing = reached;
-    replay.landings.set(binding.from, landing);
-  }
+  const found = findLanding(replay, { binding, exclude: own });
+  if (found === null) return;
+  const landing = found.object;
+  found.held.written.push(address);
   Object.assign(landing, fieldsCopy(fields.fields));
   for (const held of replay.scope.values()) {
     if (held === own) continue;
     // Another name bound to this landing, found by an earlier write through it.
-    if (replay.landings.get(held.from) === landing) {
+    if (replay.landings.get(held.from)?.object === landing) {
       const record = ownRecord(held);
       if (record !== null) Object.assign(record.fields, fieldsCopy(fields.fields));
+      held.written.push(address);
       if (input.step === replay.at) held.fresh = true;
       continue;
     }

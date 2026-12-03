@@ -266,7 +266,7 @@ describe('a graph the run built', () => {
   it("says written, not 'not landed', for a write into it", () => {
     const steps = buildDebugSteps({ trace: filled, firedFunction: 'go' });
     const first = steps.findIndex((step) => step.kind === 'write');
-    expect(steps[first].title).toBe('Writes into bag: written');
+    expect(steps[first].title).toBe('Writes into bag');
     expect(linesRan(steps, first, 'sha256:root').get(10)?.inline).toBe('h = {"name":"a"}');
     expect(writesUpTo(steps, first).map((w) => [w.outcome, w.into])).toEqual([['not_landed', bag]]);
   });
@@ -308,7 +308,7 @@ describe('a graph the run built', () => {
     const steps = buildDebugSteps({ trace: updated, firedFunction: 'go' });
     const index = (address: string) => steps.findIndex((step) => step.address === address);
     const s2 = index('s2');
-    expect(steps[s2].title).toBe('Writes into h: written');
+    expect(steps[s2].title).toBe('Writes into h');
     expect(valueIn(steps, s2, 'bag')).toEqual({ name: 'bag', value: { value: { entries: [{ name: 'b' }] } }, fresh: true });
     expect(valueIn(steps, s2, 'h')).toEqual({ name: 'h', value: { value: { name: 'b' } }, fresh: true });
     expect(valueIn(steps, index('s3'), 'bag')?.value).toEqual({ value: { entries: [{ name: 'b' }, { name: 'c' }] } });
@@ -341,6 +341,78 @@ describe('a graph the run built', () => {
       value: { value: { entries: [{ name: 'a' }, { name: 'a' }] } },
       fresh: false,
       note: 'some writes into it are not shown here',
+    });
+  });
+
+  // g = node { companies: <Company> }; c = g.companies[0]; write c-[:people]-> { name: 'p' }
+  const aliased = (companies: unknown[]) =>
+    buildDebugSteps({
+      trace: [
+        statement('s0', 2),
+        set('g', { companies }, 's0', 2),
+        statement('s1', 3),
+        set('c', companies[0], 's1', 3),
+        statement('s2', 4),
+        write('s2', 4, { name: 'c', path: ['people'] }, { name: 'p' }),
+        statement('s3', 5),
+      ],
+      firedFunction: 'go',
+    });
+
+  it("shows a write through an alias of a landing in another graph, in that graph too", () => {
+    const steps = aliased([{ name: 'x', people: [] }, { name: 'y', people: [] }]);
+    const end = steps.length - 1;
+    expect(valueIn(steps, end, 'c')?.value).toEqual({ value: { name: 'x', people: [{ name: 'p' }] } });
+    expect(valueIn(steps, end, 'g')).toEqual({
+      name: 'g',
+      value: { value: { companies: [{ name: 'x', people: [{ name: 'p' }] }, { name: 'y', people: [] }] } },
+      fresh: false,
+    });
+  });
+
+  it('says some writes are not shown on a graph where the alias could be any of several landings', () => {
+    const steps = aliased([{ name: 'x', people: [] }, { name: 'x', people: [] }]);
+    expect(valueIn(steps, steps.length - 1, 'g')).toEqual({
+      name: 'g',
+      value: { value: { companies: [{ name: 'x', people: [] }, { name: 'x', people: [] }] } },
+      fresh: false,
+      note: 'some writes into it are not shown here',
+    });
+  });
+
+  it('says some writes are not shown on the graph holding the landing where the write cannot be shown exactly', () => {
+    const steps = buildDebugSteps({
+      trace: [
+        statement('s0', 2),
+        set('g', { companies: [{ name: 'x', people: [] }] }, 's0', 2),
+        statement('s1', 3),
+        set('c', { name: 'x', people: [] }, 's1', 3),
+        statement('s2', 4),
+        write('s2', 4, { name: 'c', path: ['people'] }, { name: 'p' }, 'update'),
+        statement('s3', 5),
+      ],
+      firedFunction: 'go',
+    });
+    expect(valueIn(steps, steps.length - 1, 'g')).toMatchObject({ note: 'some writes into it are not shown here' });
+  });
+
+  it('says iterations not recorded on a graph an in-place write in a walk changed', () => {
+    const steps = buildDebugSteps({
+      trace: [
+        statement('s0', 2),
+        set('bag', { entries: [{ name: 'a' }] }, 's0', 2),
+        statement('s1', 3),
+        { kind: 'block', root: 'bag-[e:entries]->', positions: 30, recorded: 1, address: 's1', place: at(3) },
+        set('e', { name: 'a' }, 's1.i0', 3),
+        statement('s1.i0.s0', 4),
+        write('s1.i0.s0', 4, { name: 'e', path: [] }, { name: 'z' }, 'update'),
+        statement('s2', 5),
+      ],
+      firedFunction: 'go',
+    });
+    expect(valueIn(steps, steps.length - 1, 'bag')).toMatchObject({
+      value: { value: { entries: [{ name: 'z' }] } },
+      note: 'some writes into it are not shown here (iterations 2 to 30 not recorded)',
     });
   });
 
