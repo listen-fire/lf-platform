@@ -15,7 +15,7 @@ const OTHER: PluginQuestion = { plugin: '@lf-platform/team/is_member', args: ['b
 function cacheWith(options: { maxAgeSeconds?: number | undefined; now?: () => number; ready?: () => Promise<void>; maxKeptPerTeam?: number } = {}) {
   const { maxAgeSeconds, ...rest } = options;
   const age = 'maxAgeSeconds' in options ? maxAgeSeconds : 300;
-  return new PluginAnswerCache({ maxAgeSeconds: () => age, ...rest });
+  return new PluginAnswerCache({ maxAgeSeconds: async () => age, ...rest });
 }
 
 function counting(answer: PluginAnswer = { value: true }) {
@@ -88,6 +88,19 @@ describe('the platform answer cache', () => {
     now += 1_000;
     await cache.answers('team-1', [MEMBER], host.ask);
     expect(host.asked).toHaveLength(2);
+  });
+
+  it('asks the maximum age of the plugin for the team asking, since a team has plugins of its own', async () => {
+    const maxAgeSeconds = jest.fn(async (teamId: string) => (teamId === 'team-1' ? 300 : undefined));
+    const cache = new PluginAnswerCache({ maxAgeSeconds });
+    const host = counting();
+    await cache.answers('team-1', [MEMBER], host.ask);
+    await cache.answers('team-1', [MEMBER], host.ask);
+    await cache.answers('team-2', [MEMBER], host.ask);
+    await cache.answers('team-2', [MEMBER], host.ask);
+    expect(maxAgeSeconds).toHaveBeenCalledWith('team-1', MEMBER.plugin);
+    expect(maxAgeSeconds).toHaveBeenCalledWith('team-2', MEMBER.plugin);
+    expect(host.asked).toHaveLength(3);
   });
 
   it('keeps nothing of a plugin that declares no maximum age', async () => {

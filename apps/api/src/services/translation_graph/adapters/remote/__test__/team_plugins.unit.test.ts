@@ -100,8 +100,8 @@ describe('teamPluginSetOf', () => {
   it('keys each plugin by package and program name, owned by its install', () => {
     const set = teamPluginSetOf([wordsRow]);
     expect(Object.keys(set.specs)).toEqual(expect.arrayContaining(['@acme/words/initials', '@acme/words/is_short']));
-    expect(set.owners.get('@acme/words/is_short')).toEqual({ slug: 'words', wireName: 'is-short', pure: true });
-    expect(set.owners.get('@acme/words/initials')).toEqual({ slug: 'words', wireName: 'initials', pure: false });
+    expect(set.owners.get('@acme/words/is_short')).toEqual({ slug: 'words', wireName: 'is-short', pure: true, baseUrl: server.baseUrl });
+    expect(set.owners.get('@acme/words/initials')).toEqual({ slug: 'words', wireName: 'initials', pure: false, baseUrl: server.baseUrl });
     expect(set.packages).toEqual([
       expect.objectContaining({ slug: 'words', package: '@acme/words', baseUrl: server.baseUrl, fetchedAt: new Date(0) }),
     ]);

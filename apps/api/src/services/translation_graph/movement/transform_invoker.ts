@@ -1,12 +1,17 @@
 // The production `through` / plugin-call invoker a movement run's host hands
 // the engine: a plugin on a module line (BUILTIN_MODULES) is its module, run
-// in process; any other is the TG transform registry, with the document store
-// a plugin's fetched files land in.
+// in process; a plugin a module the team installed serves is called on that
+// module's server; any other is the TG transform registry, with the document
+// store a plugin's fetched files land in. A plugin none of them serves fails
+// by name: a run never reads a plugin it cannot find as no enrichment.
 
 import type { TransformInvocationResult, TransformInvokeInput } from 'movement-engine/public/models';
 import type { Costed, Priced } from 'movement-engine/public/host';
 import type { FileRef } from 'movement-engine/public/adapter';
 
+import type { WirePluginResultShape } from 'engine-contracts';
+
+import { findPlugin } from 'movement-lang';
 import { bundledPluginSpecNamed } from 'movement-engine/public/plugins';
 import { runFields } from '../../../lib/llm_usage';
 import { costEnvelopeMicrodollars, costSourceKey, isBudgetExhausted } from 'movement-engine/public/models';
@@ -18,6 +23,8 @@ import { getTransform, type TransformImpl, type TransformInput, type TransformOu
 import { makeEphemeralPosition } from 'movement-engine/public/catalog';
 import { BUILTIN_MODULES, builtinPluginModule, type BuiltinModuleTable } from '../adapters/builtin_modules';
 import { storeArtifact } from './file_render';
+import { PLUGIN_CALL_TIMEOUT_MS } from '../adapters/remote/read_server';
+import { invokeTeamPlugin, teamPluginSet, type TeamPluginSet } from '../adapters/remote/team_plugins';
 
 import type { TeamId } from '../../../generated/kysely/core/Team';
 import type { InProcessPluginModule } from 'module-kit';
@@ -46,13 +53,19 @@ export interface TransformInvoker {
   invoke(input: Priced<TransformInvokeInput>): Promise<Costed<TransformInvocationResult>>;
 }
 
+/** A plugin no part of the platform serves for the team: not a bundled one,
+ *  and no module the team installed declares it. */
+export class UnknownPlugin extends Error {
+  constructor(readonly plugin: string) {
+    super(`No plugin \`${plugin}\` for this team: it isn't bundled, and no module this team installed serves it.`);
+    this.name = 'UnknownPlugin';
+  }
+}
+
 export const registryTransformInvoker: TransformInvoker = {
   async invoke({ plugin, config, extractedContext }): Promise<Costed<TransformInvocationResult>> {
     const impl = transformFor(plugin);
-    if (!impl) {
-      logger.warn('[movement:transform] no such plugin — skipping', { plugin, ...runFields() });
-      return {};
-    }
+    if (!impl) throw new UnknownPlugin(plugin);
 
     const sourceNode = makeEphemeralPosition({
       data: {},
@@ -202,20 +215,43 @@ async function storedDocumentFiles(ids: string[], plugin: string): Promise<Map<s
 
 /**
  * The invoker a run of `teamId` hands the engine: a plugin a module line
- * serves goes to that module, in process; every other to the registry.
+ * serves goes to that module, in process; one a module the team installed
+ * serves goes to that module's server; every other to the registry.
  */
 export function transformInvokerFor(teamId: TeamId, table: BuiltinModuleTable = BUILTIN_MODULES): TransformInvoker {
+  // Read once per invoker, so one run sees one set of the team's plugins.
+  let teamPlugins: Promise<TeamPluginSet> | undefined;
+  const teamPluginsOnce = (): Promise<TeamPluginSet> => {
+    teamPlugins ??= teamPluginSet(teamId).catch((error: unknown) => {
+      teamPlugins = undefined;
+      throw error;
+    });
+    return teamPlugins;
+  };
   return {
     async invoke(input) {
       const module = builtinPluginModule(input.plugin, { teamId }, table);
-      return module === undefined ? registryTransformInvoker.invoke(input) : invokePluginModule(module, input, teamId);
+      if (module !== undefined) return invokePluginModule(module, input, teamId);
+      const set = await teamPluginsOnce();
+      const found = findPlugin(set.specs, input.plugin);
+      const key = found !== undefined && 'found' in found ? found.found.key : undefined;
+      const owner = key !== undefined ? set.owners.get(key) : undefined;
+      if (key === undefined || owner === undefined) return registryTransformInvoker.invoke(input);
+      const answer = await invokeTeamPlugin({
+        teamId,
+        key,
+        owner,
+        config: input.config,
+        extractedContext: input.extractedContext,
+        timeoutMs: PLUGIN_CALL_TIMEOUT_MS,
+      });
+      return pluginAnswerResult(answer, { plugin: input.plugin, teamId });
     },
   };
 }
 
-/** One call of a plugin module, answered as the registry's plugins are: what
- *  it added, its own cost under its name, and a throw read as no enrichment
- *  unless the run is out of money. */
+/** One call of a plugin module, answered as the registry's plugins are, and a
+ *  throw read as no enrichment unless the run is out of money. */
 async function invokePluginModule(
   module: InProcessPluginModule,
   { plugin, config, extractedContext }: Priced<TransformInvokeInput>,
@@ -229,6 +265,16 @@ async function invokePluginModule(
     logger.warn('[movement:transform] plugin module threw — no enrichment', { plugin, error, ...runFields() });
     return {};
   }
+  return pluginAnswerResult(answer, { plugin, teamId });
+}
+
+/** A module's answer to a plugin call, as a run reads it: what it added, the
+ *  files it made stored for the team, and its own cost under its name. */
+export async function pluginAnswerResult(
+  answer: WirePluginResultShape,
+  context: { plugin: string; teamId: TeamId },
+): Promise<Costed<TransformInvocationResult>> {
+  const { plugin, teamId } = context;
   const out: Costed<TransformInvocationResult> = {};
   if (answer.text !== undefined && answer.text !== '') out.text = answer.text;
   const made = await storedFiles(answer.files, teamId);
@@ -247,7 +293,7 @@ async function invokePluginModule(
 /** The files a plugin made, stored under the team's key prefix, each as the
  *  file value that becomes the `data` field it is named by. */
 async function storedFiles(
-  files: NonNullable<Awaited<ReturnType<InProcessPluginModule['invoke']>>['files']> | undefined,
+  files: WirePluginResultShape['files'],
   teamId: TeamId,
 ): Promise<Record<string, FileRef> | undefined> {
   if (files === undefined) return undefined;

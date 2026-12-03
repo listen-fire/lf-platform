@@ -57,6 +57,7 @@
     "dev:probe-thinking": "cd apps/api && pnpm run dev:probe-thinking",
     "adapter:conformance": "cd apps/api && pnpm run adapter:conformance",
     "dev:remote-verify": "cd apps/api && pnpm run dev:remote-verify",
+    "dev:plugin-verify": "cd apps/api && pnpm run dev:plugin-verify",
     "dev:measure-write": "cd apps/api && pnpm run dev:measure-write",
     "carve:export-team": "cd apps/api && pnpm run carve:export-team",
     "carve:import-team": "cd apps/api && pnpm run carve:import-team",

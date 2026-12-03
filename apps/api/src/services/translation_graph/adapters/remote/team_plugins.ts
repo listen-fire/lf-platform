@@ -1,14 +1,20 @@
 // The plugins a team's installed modules serve, as the catalog, the run and
-// the handbook read them. A team plugin is found by its package key alone
-// (`@acme/words/initials`), never by a bare name, so it can never take a name
-// a bundled plugin answers to.
+// the handbook read them, and the call of one on its server. A team plugin is
+// keyed by its package (`@acme/words/initials`); a bare name finds it only as
+// the language finds any plugin, and a team plugin never shares a name with
+// one the team already sees, so it can never take a name a bundled plugin
+// answers to.
 
 import { LRUCache } from 'lru-cache';
 import { pluginKey, type PluginSpec } from 'movement-lang';
 import { pluginProgramName } from 'movement-engine/public/plugins';
+import { isBudgetExhausted } from 'movement-engine/public/models';
+
+import type { WirePluginResultShape } from 'engine-contracts';
 
 import type { TeamId } from '../../../../generated/kysely/core/Team';
 
+import { remoteAdapterFor, type AddressCheckOptions } from '../resolve';
 import { RemoteAdapterManifestFile } from './manifest';
 import { isReservedPackage } from './module_checks';
 import { platformPluginProgramNames } from './platform_plugin_names';
@@ -25,6 +31,8 @@ export interface TeamPluginOwner {
   /** The name the module's server answers to, which a program's spelling may not be (`is-short`). */
   wireName: string;
   pure: boolean;
+  /** The server it is called at, named when a call fails. */
+  baseUrl: string;
 }
 
 export interface TeamPluginPackage {
@@ -153,6 +161,7 @@ export function teamPluginSetOf(rows: readonly RemoteAdapterRow[], options: { ov
         slug: module.slug,
         wireName: plugin.name,
         pure: plugin.spec.pure === true,
+        baseUrl: manifest.baseUrl,
       });
     }
     packages.push({
@@ -189,4 +198,51 @@ export function teamPluginSet(teamId: TeamId, options: { override?: ModuleOverri
 /** Forget the team's plugins, after its modules changed. */
 export function forgetTeamPlugins(teamId: TeamId): void {
   teamSets.delete(teamId);
+}
+
+/** A team plugin's call that did not answer: its server could not be reached,
+ *  refused it, or took too long. Unlike a bundled plugin's throw, which a run
+ *  reads as no enrichment, this fails the step, naming the plugin and its
+ *  server. */
+export class TeamPluginFailed extends Error {
+  constructor(input: { key: string; baseUrl: string; reason: string }) {
+    super(`Plugin \`${input.key}\` (served by ${input.baseUrl}) failed: ${input.reason}`);
+    this.name = 'TeamPluginFailed';
+  }
+}
+
+/**
+ * One call of a team plugin on its module's server, through the engine's
+ * remote client. The engine's client takes no abort signal, so a call past
+ * `timeoutMs` is abandoned rather than cancelled: the server may still finish
+ * it, and its answer is dropped.
+ */
+export async function invokeTeamPlugin(
+  input: {
+    teamId: TeamId;
+    key: string;
+    owner: TeamPluginOwner;
+    config: Record<string, unknown>;
+    extractedContext: Record<string, unknown>;
+    timeoutMs: number;
+  },
+  options: AddressCheckOptions = {},
+): Promise<WirePluginResultShape> {
+  const { teamId, key, owner, config, extractedContext, timeoutMs } = input;
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`it didn't answer within ${timeoutMs / 1000} seconds`)), timeoutMs);
+  });
+  const call = async () => {
+    const adapter = await remoteAdapterFor({ slug: owner.slug, teamId }, options);
+    return adapter.invokePlugin({ name: owner.wireName, config, extractedContext });
+  };
+  try {
+    return await Promise.race([call(), timedOut]);
+  } catch (error) {
+    if (isBudgetExhausted(error)) throw error;
+    throw new TeamPluginFailed({ key, baseUrl: owner.baseUrl, reason: error instanceof Error ? error.message : String(error) });
+  } finally {
+    clearTimeout(timer);
+  }
 }

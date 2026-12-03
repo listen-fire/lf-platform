@@ -48,6 +48,7 @@
     "dev:link": "TZ=utc ts-node --project tsconfig.dev.json --transpile-only -r dotenv/config -r tsconfig-paths/register src/scripts/dev/link.ts",
     "dev:movement": "TZ=utc ts-node --project tsconfig.dev.json --transpile-only -r dotenv/config -r tsconfig-paths/register src/scripts/dev/movement.ts",
     "dev:remote-verify": "TZ=utc ts-node --project tsconfig.dev.json --transpile-only -r dotenv/config -r tsconfig-paths/register src/scripts/dev/remote_verify.ts",
+    "dev:plugin-verify": "TZ=utc ts-node --project tsconfig.dev.json --transpile-only -r dotenv/config -r tsconfig-paths/register src/scripts/dev/plugin_verify.ts",
     "dev:fake-issuer": "TZ=utc ts-node --project tsconfig.dev.json --transpile-only -r tsconfig-paths/register src/scripts/dev/fake_issuer.ts",
     "dev:fake-cloud-tasks": "TZ=utc ts-node --project tsconfig.dev.json --transpile-only -r tsconfig-paths/register src/scripts/dev/fake_cloud_tasks.ts",
     "dev:fake-model": "TZ=utc ts-node --project tsconfig.dev.json --transpile-only src/scripts/dev/fake_model.ts",

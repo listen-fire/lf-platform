@@ -57,9 +57,10 @@ interface TeamAnswers {
 }
 
 export interface PluginAnswerCacheOptions {
-  /** How long an answer to `plugin` (its catalog key) may be kept, in seconds;
-   *  undefined keeps none. */
-  maxAgeSeconds(plugin: string): number | undefined;
+  /** How long an answer to `plugin` (its catalog key) may be kept for
+   *  `teamId`, in seconds; undefined keeps none. A team's own plugins are the
+   *  team's, so the team is asked too. */
+  maxAgeSeconds(teamId: string, plugin: string): Promise<number | undefined>;
   now?: () => number;
   /** How many answers one team may hold; the oldest go first. */
   maxKeptPerTeam?: number;
@@ -88,7 +89,7 @@ export class PluginAnswerCache {
     await this.#options.ready?.();
     const team = this.#team(teamId);
     return Promise.all(
-      questions.map(async (question): Promise<PluginAnswers[number]> => ({ ...question, ...(await this.#answer(team, question, ask)) })),
+      questions.map(async (question): Promise<PluginAnswers[number]> => ({ ...question, ...(await this.#answer(teamId, team, question, ask)) })),
     );
   }
 
@@ -140,9 +141,16 @@ export class PluginAnswerCache {
     team.kept.set(key, entry);
   }
 
-  async #answer(team: TeamAnswers, question: PluginQuestion, ask: (question: PluginQuestion) => Promise<PluginAnswer>): Promise<PluginAnswer> {
+  async #answer(
+    teamId: string,
+    team: TeamAnswers,
+    question: PluginQuestion,
+    ask: (question: PluginQuestion) => Promise<PluginAnswer>,
+  ): Promise<PluginAnswer> {
     const key = keyOf(question);
-    const maxAgeSeconds = this.#options.maxAgeSeconds(question.plugin);
+    // Everything after this await runs without yielding until the question is
+    // asked, so two askers of the same question still share one asking.
+    const maxAgeSeconds = await this.#options.maxAgeSeconds(teamId, question.plugin);
     const kept = team.kept.get(key);
     if (kept !== undefined) {
       if (maxAgeSeconds !== undefined && this.#now() - kept.keptAtMs < maxAgeSeconds * 1000) return { value: kept.value };

@@ -11,7 +11,7 @@ import {
   type TransformImpl,
   type TransformInput,
 } from '../../engine/transforms/registry';
-import { registryTransformInvoker } from '../transform_invoker';
+import { registryTransformInvoker, UnknownPlugin } from '../transform_invoker';
 import { NO_BUDGET_LIMIT } from 'movement-engine/public/models';
 
 // ── registryTransformInvoker: kind dispatch + output translation ────────────
@@ -152,13 +152,16 @@ describe('registryTransformInvoker dispatch', () => {
     expect(result).toEqual({});
   });
 
-  it('returns an empty result for an unknown plugin', async () => {
-    const result = await registryTransformInvoker.invoke({
+  it('fails an unknown plugin by name, rather than answering no enrichment', async () => {
+    const call = registryTransformInvoker.invoke({
       plugin: '__does_not_exist',
       config: {},
       extractedContext: {},
       budget: NO_BUDGET_LIMIT,
     });
-    expect(result).toEqual({});
+    await expect(call).rejects.toBeInstanceOf(UnknownPlugin);
+    await expect(call).rejects.toThrow(
+      "No plugin `__does_not_exist` for this team: it isn't bundled, and no module this team installed serves it.",
+    );
   });
 });

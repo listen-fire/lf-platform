@@ -36,8 +36,11 @@ import { getRemoteAdapter, rowToManifest } from './remote/store';
 import { noInstallSecret } from './remote/install_secret';
 import { hostedDocumentStore } from '../engine/files/retrieve';
 import { RemoteAdapterCredentialPayload, type RemoteAdapterManifestFile } from './remote/manifest';
+import { publicUrlRefusal, RefusedUrl } from '../../../lib/net/public_fetch';
+import type { HostLookup } from '../../../lib/net/public_address';
 import {
   createRemoteAdapter,
+  type RemoteAdapter,
   type RemoteAdapterConfig,
   type RemoteCredentialBinding,
   type RemoteManifest,
@@ -70,10 +73,43 @@ export async function resolveAdapter(input: {
   if (hasAdapter(input.adapterType)) {
     return getAdapter(input);
   }
-  // (Remote installs below ignore constructionArgs — no entry position over
-  //  the wire yet — so they read `input` without it.)
+  // (Remote installs ignore constructionArgs: no entry position over the wire yet.)
+  return remoteAdapterFor({
+    slug,
+    teamId: input.teamId,
+    adapterType: input.adapterType,
+    ...(input.credentialsId !== undefined ? { credentialsId: input.credentialsId } : {}),
+  });
+}
 
-  const { manifestFile, install, installCredentialsId } = await remoteInstallOf({ adapterType: input.adapterType, slug, teamId: input.teamId });
+/** Where a module's address is checked: the process's environment and
+ *  resolver, unless a test says otherwise. */
+export interface AddressCheckOptions {
+  env?: Readonly<Record<string, string | undefined>>;
+  lookup?: HostLookup;
+}
+
+/**
+ * A team's remote install, as the engine's client for it: the remote half of
+ * `resolveAdapter`, and what a team plugin is called through. A module whose
+ * manifest was read from its server has its address checked again first, so
+ * an address that stopped being public is not reached; one typed by hand is
+ * not, and keeps working as it did until its first refresh.
+ */
+export async function remoteAdapterFor(
+  input: {
+    slug: string;
+    teamId: TeamId;
+    credentialsId?: string;
+    /** The type as the caller wrote it (an alias of `slug`), for the error that names it. */
+    adapterType?: string;
+  },
+  options: AddressCheckOptions = {},
+): Promise<RemoteAdapter> {
+  const { manifestFile, install, installCredentialsId } = await remoteInstallOf(
+    { adapterType: input.adapterType ?? input.slug, slug: input.slug, teamId: input.teamId },
+    options,
+  );
 
   // The connection's credential, when it names one other than the install's
   // own: the provider credential the calls act as (`connect hs_alice using
@@ -134,7 +170,7 @@ export async function resolveAdapter(input: {
  *  every call; the credential must belong to THIS adapter: its app_id is
  *  bound to the install's slug at mint time, so a secret provisioned for
  *  another remote adapter can never drive this one). */
-async function remoteInstallOf(input: { adapterType: string; slug: string; teamId: TeamId }) {
+async function remoteInstallOf(input: { adapterType: string; slug: string; teamId: TeamId }, options: AddressCheckOptions = {}) {
   const row = await getRemoteAdapter({ teamId: input.teamId, adapterType: input.slug });
   if (!row) {
     if (input.slug === MCP_ADAPTER_TYPE) throw new Error(MCP_DISABLED_MESSAGE);
@@ -142,11 +178,18 @@ async function remoteInstallOf(input: { adapterType: string; slug: string; teamI
       `Unknown adapter type: ${input.adapterType} (slug: ${input.slug}). Registered: ${listAdapterTypes().join(', ')} (and no remote_adapter install for this team).`,
     );
   }
+  const manifestFile = rowToManifest(row);
+  // Checked before the secret is even decrypted: nothing is sent to an address
+  // that is no longer public.
+  if (row.manifest_fetched_at !== null) {
+    const refusal = await publicUrlRefusal(manifestFile.baseUrl, { label: 'Module server', ...options });
+    if (refusal !== undefined) throw new RefusedUrl(refusal);
+  }
   if (!row.credentials_id) {
     throw noInstallSecret(input.adapterType);
   }
   const install = await loadRemoteInstallPayload(row.credentials_id, input.teamId, row.adapter_type);
-  return { row, manifestFile: rowToManifest(row), install, installCredentialsId: row.credentials_id };
+  return { row, manifestFile, install, installCredentialsId: row.credentials_id };
 }
 
 /**

@@ -5,6 +5,7 @@
 // made anywhere (this instance, another, a script) reaches them.
 
 import { logger } from 'movement-engine/public/log';
+import { findPlugin, type PluginSpec } from 'movement-lang';
 
 import type { PluginAnswers, PluginQuestion } from 'engine-contracts';
 import type { TeamId } from '../../generated/kysely/core/Team';
@@ -15,7 +16,10 @@ import { getDatabaseUrl } from '../../prisma';
 import { recomputeLibraryStanding } from '../access/decide';
 import { postgresTeamAnswerFeed, type TeamAnswerFeed } from '../lf_movements/team_answer_changes';
 import { builtinPluginModule, platformPluginModules } from '../translation_graph/adapters/builtin_modules';
+import { PURE_PLUGIN_TIMEOUT_MS } from '../translation_graph/adapters/remote/read_server';
+import { invokeTeamPlugin, teamPluginSet, type TeamPluginOwner } from '../translation_graph/adapters/remote/team_plugins';
 import { platformPluginSpecNamed } from '../translation_graph/movement/plugin_specs';
+import { teamKeySchema } from '../translation_graph/movement/tenant';
 import { askPluginModule, HostFunctionRefused, PluginAnswerCache, type PluginAnswer } from './plugin_answers';
 
 async function teamsOf(userId: UserId): Promise<string[]> {
@@ -55,7 +59,9 @@ function wire(): Wired {
     lost: () => platformPluginAnswers().invalidateAll(),
   });
   const cache = new PluginAnswerCache({
-    maxAgeSeconds: (plugin) => platformPluginSpecNamed(plugin, { modules: platformPluginModules() })?.maxAgeSeconds,
+    maxAgeSeconds: async (teamId, plugin) =>
+      platformPluginSpecNamed(plugin, { modules: platformPluginModules() })?.maxAgeSeconds ??
+      (await teamPureFunction(teamKeySchema.parse(teamId), plugin))?.spec.maxAgeSeconds,
     ready: () => feed.ready(),
   });
   wired = { cache, feed };
@@ -84,10 +90,21 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** One question asked of the module that serves its plugin, in process
- *  (`askPluginModule`). A module that cannot be loaded could not be reached;
- *  a plugin no module of the platform serves is refused. */
-async function askInProcess(teamId: TeamId, question: PluginQuestion): Promise<PluginAnswer> {
+/** The pure plugin `plugin` names among the team's own, with the install that
+ *  serves it. */
+async function teamPureFunction(teamId: TeamId, plugin: string): Promise<{ key: string; spec: PluginSpec; owner: TeamPluginOwner } | undefined> {
+  const set = await teamPluginSet(teamId);
+  const found = findPlugin(set.specs, plugin);
+  if (found === undefined || !('found' in found)) return undefined;
+  const owner = set.owners.get(found.found.key);
+  return owner?.pure === true ? { key: found.found.key, spec: found.found.spec, owner } : undefined;
+}
+
+/** One question asked of the module that serves its plugin
+ *  (`askPluginModule`): a platform module in process, else a pure plugin of a
+ *  module the team installed, on its server. A module that cannot be loaded or
+ *  reached could not answer; a plugin neither serves is refused. */
+async function askHostFunction(teamId: TeamId, question: PluginQuestion): Promise<PluginAnswer> {
   const { plugin, args } = question;
   let loaded;
   try {
@@ -96,9 +113,19 @@ async function askInProcess(teamId: TeamId, question: PluginQuestion): Promise<P
     return { unreachable: `its module could not be loaded (${messageOf(error)})` };
   }
   const spec = platformPluginSpecNamed(plugin, { modules: platformPluginModules() });
-  if (loaded === undefined || spec === undefined) throw new HostFunctionRefused(plugin, 'no module of this platform serves it');
-  const module = loaded;
-  return askPluginModule({ plugin, args, spec, invoke: (config) => module.invoke({ name: spec.name ?? plugin, config, extractedContext: {} }) });
+  if (loaded !== undefined && spec !== undefined) {
+    const module = loaded;
+    return askPluginModule({ plugin, args, spec, invoke: (config) => module.invoke({ name: spec.name ?? plugin, config, extractedContext: {} }) });
+  }
+  const team = await teamPureFunction(teamId, plugin);
+  if (team === undefined) throw new HostFunctionRefused(plugin, 'no module of this platform or of this team serves it');
+  return askPluginModule({
+    plugin,
+    args,
+    spec: team.spec,
+    invoke: (config) =>
+      invokeTeamPlugin({ teamId, key: team.key, owner: team.owner, config, extractedContext: {}, timeoutMs: PURE_PLUGIN_TIMEOUT_MS }),
+  });
 }
 
 /** The answers to a listen's questions for `teamId`, kept ones at no cost.
@@ -106,11 +133,11 @@ async function askInProcess(teamId: TeamId, question: PluginQuestion): Promise<P
  *  other rejection (the change feed is not listening) means none could be
  *  asked. */
 export function platformHostAnswers(teamId: TeamId, questions: PluginQuestion[]): Promise<PluginAnswers> {
-  return platformPluginAnswers().answers(teamId, questions, (question) => askInProcess(teamId, question));
+  return platformPluginAnswers().answers(teamId, questions, (question) => askHostFunction(teamId, question));
 }
 
-/** The same questions asked of the platform's own modules now, past the kept
- *  answers and leaving none behind: what an explanation reports as of now. */
+/** The same questions asked of their modules now, past the kept answers and
+ *  leaving none behind: what an explanation reports as of now. */
 export async function freshHostAnswers(teamId: TeamId, questions: PluginQuestion[]): Promise<PluginAnswers> {
-  return Promise.all(questions.map(async (question): Promise<PluginAnswers[number]> => ({ ...question, ...(await askInProcess(teamId, question)) })));
+  return Promise.all(questions.map(async (question): Promise<PluginAnswers[number]> => ({ ...question, ...(await askHostFunction(teamId, question)) })));
 }

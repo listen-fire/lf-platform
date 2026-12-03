@@ -98,6 +98,7 @@ function remoteRow(adapterType: string, credentialsId: string | null) {
     auth_strategy: { kind: 'bearer' },
     credentials_id: credentialsId,
     manifest: validManifest(adapterType),
+    manifest_fetched_at: null,
     created_at: new Date(),
     updated_at: new Date(),
   };
