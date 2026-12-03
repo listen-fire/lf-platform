@@ -29,16 +29,18 @@ const vendor = {
 
 jest.mock('../../../credentials/credential_lifecycle', () => ({ credentialLifecycle: () => undefined }));
 jest.mock('../../../../lib/slack', () => ({ sendSlackNotification: async () => undefined }));
-jest.mock('../../adapters/team_manifests', () => ({
-  ...jest.requireActual('../../adapters/team_manifests'),
-  teamAdapterManifestSet: async () => ({
-    manifests: [
-      { adapterType: VENDOR, displayName: VENDOR, supportedTriggers: ['webhook'], methods: ['ensureEventSubscription', 'removeEventSubscription'] },
-    ] as unknown as AdapterManifest[],
-    remoteSlugs: new Set<string>(),
-    remoteDegraded: false,
-  }),
-}));
+// The team's systems are the platform's, and the vendor beside them.
+jest.mock('../../adapters/team_manifests', () => {
+  const actual = jest.requireActual('../../adapters/team_manifests');
+  return {
+    ...actual,
+    teamAdapterManifestSet: async (...args: Parameters<typeof actual.teamAdapterManifestSet>) => {
+      const set = await actual.teamAdapterManifestSet(...args);
+      const vendorManifest = { adapterType: VENDOR, displayName: VENDOR, supportedTriggers: ['webhook'], methods: ['ensureEventSubscription', 'removeEventSubscription'] };
+      return { ...set, manifests: [...set.manifests, vendorManifest] as unknown as AdapterManifest[] };
+    },
+  };
+});
 jest.mock('../../adapters/resolve', () => {
   const actual = jest.requireActual('../../adapters/resolve');
   return {

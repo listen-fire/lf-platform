@@ -27,8 +27,10 @@ import {
 } from '@listen-fire/handbook';
 import type { AdapterManifest } from 'movement-engine/public/adapter';
 import type { PluginManifest } from '../../../services/translation_graph/engine/transforms/registry';
+import type { TeamPluginPackage } from '../../../services/translation_graph/adapters/remote/team_plugins';
 
 import { listAdapterManifests } from '../../../services/translation_graph/adapters/registry';
+import { pluginAlias, pluginArgTypeText, pluginImportLine, pluginOutputText } from '../../../services/translation_graph/movement/plugin_text';
 
 export { LANGUAGE_SEARCH_KINDS, frontSection, getMovementDoctrine, renderFrontPage } from '@listen-fire/handbook';
 export type { Chapter, Handbook, HandbookChapterId, LanguageEntry, LanguageSearchKind, LanguageSearchResult } from '@listen-fire/handbook';
@@ -81,6 +83,34 @@ export function pluginSectionChapters(manifests: readonly PluginManifest[]): Cha
   });
 }
 
+/** A team's installed plugin package as a chapter: how a program imports it,
+ *  then each plugin's call as a program writes it, what it answers, what it
+ *  does and whether a call is priced. */
+export function teamPluginChapter(installed: Pick<TeamPluginPackage, 'package' | 'description' | 'specs'>): Chapter {
+  const alias = pluginAlias(installed.package);
+  const plugins = Object.values(installed.specs).map((spec) => {
+    const required = new Set(spec.requiredArgs ?? []);
+    const args = spec.args.map((name) => `${name}${required.has(name) ? '' : '?'}: ${pluginArgTypeText(spec.argTypes?.[name])}`);
+    const output = pluginOutputText(spec.output);
+    return [
+      `### ${alias}.${spec.name ?? ''}(${args.join(', ')})`,
+      ...(output !== null ? [`Answers \`${output}\`.`] : []),
+      ...(spec.description !== undefined ? [spec.description] : []),
+      spec.priced ? 'Priced: each call is charged.' : 'Not priced.',
+    ].join('\n');
+  });
+  const id: PluginChapterId = `plugin:${installed.package}`;
+  return {
+    id,
+    title: `${installed.package} (your team's plugins)`,
+    content: [
+      `\`\`\`\n${pluginImportLine(installed.package)}\n\`\`\``,
+      ...(installed.description !== null ? [installed.description] : []),
+      ...plugins,
+    ].join('\n\n'),
+  };
+}
+
 /** The bundled plugin manifests, required lazily: the plugin modules pull in
  *  the model and scraper service chain, which must not load merely because
  *  something imported the handbook. */
@@ -93,16 +123,21 @@ function bundledPluginManifests(): PluginManifest[] {
 
 /**
  * Built fresh per call, mirroring `getUsingListenFireHandbook()`: the hand-written
- * chapters, one chapter per adapter that declares a section, and one per
- * plugin that declares a section.
+ * chapters, one chapter per adapter that declares a section, one per
+ * plugin that declares a section, and one per package of `teamPlugins` (a
+ * team's own, on the current release) that no platform chapter holds.
  */
-export function getMovementHandbook(): Handbook {
+export function getMovementHandbook(options: { teamPlugins?: readonly TeamPluginPackage[] } = {}): Handbook {
   const chapters: Record<HandbookChapterId, Chapter> = { ...CORE_CHAPTERS };
   for (const section of adapterSectionChapters(listAdapterManifests())) {
     chapters[section.id] = section;
   }
   for (const section of pluginSectionChapters(bundledPluginManifests())) {
     chapters[section.id] = section;
+  }
+  for (const installed of options.teamPlugins ?? []) {
+    const chapter = teamPluginChapter(installed);
+    chapters[chapter.id] ??= chapter;
   }
   return {
     intentIndex: INTENT_INDEX,

@@ -22,7 +22,10 @@ import { dedupeDiagnostics, toAuthoringDiagnostic } from './authoring_diagnostic
 import { loadCredentialRows } from './catalog';
 import { audienceKey, type CatalogAudience } from './audience';
 import { listMovementRows } from './store';
-import { listRemoteAdapters } from '../adapters/remote/store';
+import { RemoteAdapterManifestFile } from '../adapters/remote/manifest';
+import { moduleKindOf } from '../adapters/remote/module_checks';
+import { listRemoteAdapters, type RemoteAdapterRow } from '../adapters/remote/store';
+import { teamPluginSet } from '../adapters/remote/team_plugins';
 import { listShippedFiles } from './version_store';
 import { neverAsAny } from 'movement-engine/public/types';
 
@@ -51,10 +54,18 @@ export async function teamFactsOf(
   return {
     credentials,
     files,
-    remoteAdapters: remotes.map((row) => ({ adapterType: row.adapter_type, manifest: row.manifest })),
+    remoteAdapters: remotes.filter((row) => !servesOnlyPlugins(row)).map((row) => ({ adapterType: row.adapter_type, manifest: row.manifest })),
     connectOf: (type) => (isCredentialType(type) ? connectMethodForType(type) : 'app-only'),
     ...deploymentFacts(),
   };
+}
+
+/** A module that only serves plugins is no system a carried version connects:
+ *  its plugins are the current release's alone. A manifest this release does
+ *  not read is the carried version's to judge. */
+function servesOnlyPlugins(row: RemoteAdapterRow): boolean {
+  const parsed = RemoteAdapterManifestFile.safeParse(row.manifest);
+  return parsed.success && moduleKindOf(parsed.data) === 'plugin';
 }
 
 async function teamFilesOf(teamId: string, imports: 'live' | 'shipped'): Promise<TeamFacts['files']> {
@@ -108,7 +119,11 @@ export async function validateUnderCarried(input: {
   team?: Promise<TeamFacts>;
   audience: CatalogAudience;
 }): Promise<TeamMovementValidation> {
-  const [lane, team] = await Promise.all([input.lane(), input.team ?? teamFactsOf(input.teamId, { audience: input.audience })]);
+  const [lane, team, teamPlugins] = await Promise.all([
+    input.lane(),
+    input.team ?? teamFactsOf(input.teamId, { audience: input.audience }),
+    teamPluginSet(input.teamId as TeamId),
+  ]);
   // Connected systems are read through the platform's hosting of the
   // version's own modules.
   const { modulePlatform } = await import('./carried_run');
@@ -127,9 +142,20 @@ export async function validateUnderCarried(input: {
     diagnostics,
     listenerCount: checked.firedMovements.length,
     firedMovements: checked.firedMovements,
-    catalogNotes: checked.notes,
+    catalogNotes: [...checked.notes, ...teamPluginsUnseen({ source: input.source, pin: input.pin, packages: teamPlugins.packages })],
     gaps: checked.gaps,
   };
+}
+
+/** Why a team package `source` names is not there under `pin`: a carried
+ *  version neither checks nor runs a team's plugins. */
+function teamPluginsUnseen(input: { source: string; pin: LanguageVersion; packages: readonly { package: string }[] }): string[] {
+  return input.packages
+    .filter(({ package: tag }) => input.source.includes(`\`${tag}\``))
+    .map(
+      ({ package: tag }) =>
+        `Team plugins need the current language release: ${tag} is installed for this team, and this automation is pinned to ${input.pin}. Upgrade it to use them.`,
+    );
 }
 
 /** What a save of a pin whose version does not fire its listens is told

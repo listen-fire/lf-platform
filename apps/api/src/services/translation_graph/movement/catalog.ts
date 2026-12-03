@@ -32,7 +32,7 @@
 //     construction-config block yet (same TODO as the static catalog).
 
 import { LANGUAGE_VERSION, RUN_HOST_UNITS, entryPositionKeyOf, spellName, instanceSchemaKey, catalogSnapshotOf, type AdapterSpec, type Catalog, type CatalogSnapshot, type CredentialSpec, type SchemaFieldType, type InstanceSchema, type LanguageVersion, type PluginSpec, type ResolveFile } from 'movement-lang';
-import { isLegacyLanguageVersion, parseMovementExpression } from 'legacy-lang';
+import { isLegacyLanguageVersion, parseMovementExpression, type LegacyPluginSpec } from 'legacy-lang';
 import { parseTraversalPath, referencedConstructions, referencedFileImports, scanInstanceChains, surfaceNotEnumerated, type ConstructionRef, type InstanceChain } from 'legacy-lang';
 
 import type { Expression } from 'movement-lang/expression/types';
@@ -54,12 +54,14 @@ import {
 } from 'movement-engine/public/catalog';
 import { connectMethodForType } from '../../credentials/connect_link';
 import { isLegacyApp } from '../../credentials/app_id';
+import { isCurrent } from '@listen-fire/language-versions';
 import { isCredentialType } from '../adapters/credential_type';
 import { indexManifestsByName, listAdapterManifests } from '../adapters/registry';
 import { adapterKeyNamed, builtinModulePackage, connectWrittenAs, platformPluginModules } from '../adapters/builtin_modules';
 import { mcpDisabledRefusal } from '../adapters/mcp/enabled';
 import { listRemoteAdapters } from '../adapters/remote/store';
-import { teamAdapterManifests } from '../adapters/team_manifests';
+import { teamAdapterManifestSet, teamAdapterManifests } from '../adapters/team_manifests';
+import { teamPluginSet, type ModuleOverride, type TeamPluginSet } from '../adapters/remote/team_plugins';
 import { platformPluginSpecNamed, platformPluginSpecs, snapshotPluginSpecs } from './plugin_specs';
 import { assembleMovementFileSources, resolverOverSources } from './files';
 import {
@@ -213,6 +215,43 @@ const UNIT_SCHEMAS: Record<string, InstanceSchema> = {
 /** The plugin modules the platform hosts beside the engine package's bundled
  *  ones, whose declarations every catalog lists. */
 const platformModules = (): { modules: ReturnType<typeof platformPluginModules> } => ({ modules: platformPluginModules() });
+
+/** The plugins a team's program under `languageVersion` may call: the
+ *  platform's, and the team's own only on the current release, which is the
+ *  only one whose checker and engine read them. A team key never displaces a
+ *  platform one. */
+function pluginSpecsFor(input: { teamPlugins: TeamPluginSet; languageVersion: LanguageVersion | undefined }): Record<string, LegacyPluginSpec> {
+  const platform = platformPluginSpecs(platformModules());
+  return isCurrent(input.languageVersion ?? LANGUAGE_VERSION) ? { ...input.teamPlugins.specs, ...platform } : platform;
+}
+
+const NO_TEAM_PLUGINS: TeamPluginSet = { specs: {}, owners: new Map(), packages: [], skipped: [] };
+
+/** The team's plugins, with a note for each package left out. A listing that
+ *  fails leaves them all out, with a note. */
+async function teamPluginsNoted(teamId: TeamId, options: { notes: string[]; override?: ModuleOverride }): Promise<TeamPluginSet> {
+  let set: TeamPluginSet;
+  try {
+    set = await teamPluginSet(teamId, options.override !== undefined ? { override: options.override } : {});
+  } catch (err) {
+    options.notes.push(`team plugins: install listing failed (${err instanceof Error ? err.message : String(err)}) — team plugins absent from this catalog`);
+    return NO_TEAM_PLUGINS;
+  }
+  for (const skipped of set.skipped) {
+    switch (skipped.kind) {
+      case 'specs-refused':
+        options.notes.push(`${skipped.package}: this release can't read its plugin specs (${skipped.reason}); refresh it from its server.`);
+        break;
+      case 'package-held':
+      case 'package-reserved':
+        options.notes.push(`${skipped.package}: module "${skipped.slug}" is left out, because ${skipped.reason}.`);
+        break;
+      default:
+        neverAsAny(skipped.kind);
+    }
+  }
+  return set;
+}
 
 /** What the checker reads of a module's listens, off its manifest alone, as
  *  the engine's own snapshot projects it: whether anything can fire, what an
@@ -668,6 +707,9 @@ interface TeamCatalogOptions {
    *  they will be once moved: an import of one resolves to this text, not the
    *  saved one. */
   movingWith?: ReadonlyMap<string, ImportedFile>;
+  /** One of the team's modules read as if its manifest were this one (or
+   *  removed): what a refresh or a removal would do to the team's programs. */
+  moduleOverride?: ModuleOverride;
 }
 
 /** An imported file's text and the pin it is read under. */
@@ -711,6 +753,7 @@ interface AssembledTeamCatalog {
   credentialRows: CredentialRow[];
   /** The import closure of `options.source` (every saved file without one). */
   fileSources: Map<string, string>;
+  teamPlugins: TeamPluginSet;
 }
 
 async function assembleTeamCatalog(
@@ -720,7 +763,10 @@ async function assembleTeamCatalog(
   const notes: string[] = [];
   const gaps: CatalogGap[] = [];
 
-  const manifests = await teamAdapterManifests(teamId, notes);
+  const override = options.moduleOverride !== undefined ? { override: options.moduleOverride } : {};
+  const { manifests } = await teamAdapterManifestSet(teamId, { notes, ...override });
+  const teamPlugins = await teamPluginsNoted(teamId, { notes, ...override });
+  const plugins = pluginSpecsFor({ teamPlugins, languageVersion: options.languageVersion });
   const manifestBySlug = indexManifestsByName(manifests);
 
   let credentialRows = await loadCredentialRows(teamId, options.audience);
@@ -1180,10 +1226,11 @@ async function assembleTeamCatalog(
     credentialNames(): string[] {
       return Object.keys(credentialsByName);
     },
+    // A team plugin is found by its key alone: a bare name is the platform's.
     plugin(name): PluginSpec | undefined {
-      return platformPluginSpecNamed(name, platformModules());
+      return platformPluginSpecNamed(name, platformModules()) ?? (Object.hasOwn(plugins, name) ? plugins[name] : undefined);
     },
-    pluginNames: () => Object.keys(platformPluginSpecs(platformModules())),
+    pluginNames: () => Object.keys(plugins),
     instantiate(adapterName, args): InstanceSchema | undefined {
       const manifest = manifestBySlug.get(adapterName);
       if (!manifest) return undefined;
@@ -1311,6 +1358,7 @@ async function assembleTeamCatalog(
     manifests,
     credentialRows,
     fileSources,
+    teamPlugins,
   };
 }
 
@@ -1543,7 +1591,7 @@ export async function runCatalogSnapshotForTeam(
 }
 
 function runSnapshotOf(
-  { catalog: live, manifests, credentialRows, fileSources }: AssembledTeamCatalog,
+  { catalog: live, manifests, credentialRows, fileSources, teamPlugins }: AssembledTeamCatalog,
   { languageVersion }: { languageVersion?: LanguageVersion },
 ): RunCatalogSnapshot {
   const notes = [...live.notes];
@@ -1554,7 +1602,7 @@ function runSnapshotOf(
     snapshot: buildCatalogSnapshot({
       adapters: [...adapters.values()],
       credentials,
-      plugins: snapshotPluginSpecs(platformPluginSpecs(platformModules()), { languageVersion }),
+      plugins: snapshotPluginSpecs(pluginSpecsFor({ teamPlugins, languageVersion }), { languageVersion }),
       files: Object.fromEntries([...fileSources].map(([name, source]) => [name, { source }])),
       models: availableChatModels(),
     }),
@@ -1599,7 +1647,8 @@ export async function movementCatalogSnapshotForTeam(
 ): Promise<TeamCatalogSnapshot> {
   const notes: string[] = [];
 
-  const manifests = await teamAdapterManifests(teamId, notes);
+  const { manifests, remoteSlugs } = await teamAdapterManifestSet(teamId, { notes });
+  const teamPlugins = await teamPluginsNoted(teamId, { notes });
   const credentialRows = await loadCredentialRows(teamId, options.audience);
   const credentialsByName = credentialImportNames({ rows: credentialRows, manifests });
 
@@ -1621,7 +1670,9 @@ export async function movementCatalogSnapshotForTeam(
 
   const { credentials } = credentialsOf(credentialsByName);
 
-  const plugins = snapshotPluginSpecs(platformPluginSpecs(platformModules()), { languageVersion: options.languageVersion });
+  const plugins = snapshotPluginSpecs(pluginSpecsFor({ teamPlugins, languageVersion: options.languageVersion }), {
+    languageVersion: options.languageVersion,
+  });
 
   // Saved movement files — the import-path namespace. Carrying the
   // sources keeps the editor full-fidelity offline: imports resolve,
@@ -1645,16 +1696,18 @@ export async function movementCatalogSnapshotForTeam(
   // Remote-adapter connection status: 'connected' once the install carries a
   // credential FK, else 'needs-secret'. Keyed by slug; agent-view only. The
   // install's secret is a connection like any other: one this audience may
-  // not use reads as no secret at all.
+  // not use reads as no secret at all. Only the installs the snapshot offers
+  // as adapters: a plugin module, or a slug a built-in wins, is none.
   const loadedIds = new Set(credentialRows.map((row) => row.id));
   const remoteConnections: Record<string, 'connected' | 'needs-secret'> = {};
   try {
     for (const row of await listRemoteAdapters({ teamId })) {
+      if (!remoteSlugs.has(row.adapter_type)) continue;
       const secretId = row.credentials_id;
       remoteConnections[row.adapter_type] = secretId !== null && loadedIds.has(secretId) ? 'connected' : 'needs-secret';
     }
   } catch {
-    // A listing failure is already surfaced via `notes` by teamAdapterManifests.
+    // A listing failure is already surfaced via `notes` by teamAdapterManifestSet.
   }
 
   return {
@@ -1665,7 +1718,8 @@ export async function movementCatalogSnapshotForTeam(
       files,
       models: availableChatModels(),
     }),
-    notes,
+    // With a source, the compile path's notes repeat what this read noted.
+    notes: [...new Set(notes)],
     remoteConnections,
     ...(gaps.length > 0 ? { gaps } : {}),
   };

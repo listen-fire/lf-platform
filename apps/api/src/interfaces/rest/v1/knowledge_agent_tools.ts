@@ -61,6 +61,7 @@ import {
   type AuthoringDiagnostic,
   type TeamMovementValidation,
 } from '../../../services/translation_graph/movement/authoring';
+import { teamPluginSet } from '../../../services/translation_graph/adapters/remote/team_plugins';
 import { describeConnectionCompact } from '../../../services/translation_graph/movement/describe_connection';
 import { renderGetStarted } from '../../../services/translation_graph/movement/get_started';
 import {
@@ -360,6 +361,12 @@ const readBookHandler: RequestHandler = jsonHandler(readBookSchema, 'body', asyn
   const help = await helpFor(input);
   if ('error' in help) return help;
   const carried = help.route.kind === 'carried' ? await carriedAutomationsBook(help.route.lane) : undefined;
+  // The current version's book documents the team's own plugins; a carried
+  // version neither checks nor runs them.
+  const teamPlugins =
+    help.route.kind === 'carried'
+      ? undefined
+      : (await teamPluginSet((help.teamId ?? (await resolveToolTeam(input.team))) as TeamId)).packages;
   const read = readBook({
     bookId: input.handbook,
     chapter: input.chapter,
@@ -367,6 +374,7 @@ const readBookHandler: RequestHandler = jsonHandler(readBookSchema, 'body', asyn
     section: input.section,
     frontPageInsteadOfChapters: true,
     ...(carried !== undefined ? { automations: carried.book } : {}),
+    ...(teamPlugins !== undefined ? { teamPlugins } : {}),
   });
   return help.asked ? { ...read, language: languageOf(help.route, carried?.handbook) } : read;
 });

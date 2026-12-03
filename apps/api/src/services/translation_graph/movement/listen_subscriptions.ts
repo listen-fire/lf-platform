@@ -627,7 +627,7 @@ async function subscriberOfRow(input: { teamId: TeamId; slug: string; row: Subsc
 export async function takeOverEarlierSubscriptions(input: { teamId: TeamId }): Promise<void> {
   if ((await readTeamEngine(input.teamId)).engine === 'lf') return;
   const account: SyncAccount = { notes: [], unregistered: [] };
-  const { manifests, remoteDegraded } = await teamAdapterManifestSet(input.teamId, account.notes);
+  const { manifests, remoteDegraded } = await teamAdapterManifestSet(input.teamId, { notes: account.notes });
   const manifestBySlug = new Map(manifests.map((m) => [m.adapterType, m]));
   // The upgrade holds the team's doors alone, so this look needs no hold of its own.
   await boundedUnderDoors("an upgrade's look at the team's subscriptions", () => lookAtTeam({ teamId: input.teamId, manifestBySlug, remoteDegraded, lfEngined: false, account }));
@@ -744,7 +744,7 @@ function underTeamDoors<T>(teamId: TeamId, turn: SyncTurn, look: () => Promise<T
 
 async function syncAlone(teamId: TeamId, turn: SyncTurn): Promise<SyncAccount> {
   const account: SyncAccount = { notes: [], unregistered: [] };
-  const { manifests, remoteSlugs, remoteDegraded } = await teamAdapterManifestSet(teamId, account.notes);
+  const { manifests, remoteSlugs, remoteDegraded } = await teamAdapterManifestSet(teamId, { notes: account.notes });
   const manifestBySlug = new Map(manifests.map((m) => [m.adapterType, m]));
   // Read fresh, not through dispatch's copy: this runs right after a switch.
   const lfEngined = (await readTeamEngine(teamId)).engine === 'lf';

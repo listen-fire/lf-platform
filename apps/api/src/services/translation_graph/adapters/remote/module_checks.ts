@@ -31,6 +31,10 @@ export interface HeldModule {
 /** Package tags only Listen-Fire's own plugins may use, compared without case. */
 const RESERVED_PACKAGE_PREFIXES = ['@lf/', '@lf-platform/'] as const;
 
+export function isReservedPackage(tag: string): boolean {
+  return RESERVED_PACKAGE_PREFIXES.some((prefix) => tag.toLowerCase().startsWith(prefix));
+}
+
 /** What stops `manifest` being installed (or, with `refreshing`, being the
  *  module's new manifest), empty when nothing does. `refreshing` is the slug
  *  of the module being refreshed: it is not held against itself, and the
@@ -61,7 +65,7 @@ export function moduleProblems(
 
   const tag = manifest.plugins?.package;
   if (tag !== undefined) {
-    if (RESERVED_PACKAGE_PREFIXES.some((prefix) => tag.toLowerCase().startsWith(prefix))) {
+    if (isReservedPackage(tag)) {
       problems.push({
         kind: 'package-reserved',
         message: `"${tag}" starts with @lf/ or @lf-platform/, which only Listen-Fire's own plugins may use.`,

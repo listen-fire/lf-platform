@@ -19,6 +19,13 @@ jest.mock('../../../../lib/knowledge/library', () => ({
   readBook: (...args: unknown[]) => readBookMock(...(args as [])),
 }));
 
+// The caller's team's plugin packages, which the current version's book documents.
+const WORDS_PACKAGE = { slug: 'words', package: '@acme/words', description: null, baseUrl: 'http://127.0.0.1/', fetchedAt: null, specs: {} };
+const teamPluginSetMock = jest.fn(async (_teamId: string) => ({ specs: {}, owners: new Map(), packages: [WORDS_PACKAGE], skipped: [] }));
+jest.mock('../../../../services/translation_graph/adapters/remote/team_plugins', () => ({
+  teamPluginSet: (teamId: string) => teamPluginSetMock(teamId),
+}));
+
 const describeMovementInstanceMock = jest.fn(async () => ({ schema: null, notes: [] }));
 jest.mock('../../../../services/translation_graph/movement/catalog', () => ({
   describeMovementInstance: (...args: unknown[]) => describeMovementInstanceMock(...(args as [])),
@@ -213,7 +220,9 @@ describe('POST /handbook — wire key `handbook` reaches readBook as `bookId`', 
       chapter: 'foundations',
       chapters: undefined,
       frontPageInsteadOfChapters: true,
+      teamPlugins: [WORDS_PACKAGE],
     });
+    expect(teamPluginSetMock).toHaveBeenCalledWith('home');
     expect(res.statusCode).toBe(200);
   });
 });

@@ -6,6 +6,7 @@
 // shelf.
 
 import { chapterRoute, sliceChapterSection, splitChapterRoute } from 'movement-engine/public/handbook';
+import type { TeamPluginPackage } from '../../../services/translation_graph/adapters/remote/team_plugins';
 import { adapterHandbook } from '../adapter_handbook';
 import { frontSection, getMovementHandbook, renderFrontPage } from '../movement_handbook';
 import { modelHandbook } from '../model_handbook';
@@ -107,8 +108,11 @@ export function readBook(args: {
   frontPageInsteadOfChapters?: boolean;
   /** The automations book to serve; absent, the current version's. */
   automations?: AutomationsBook;
+  /** The reader's team's plugin packages, which the current version's book
+   *  documents beside the platform's; a carried version's book has none. */
+  teamPlugins?: readonly TeamPluginPackage[];
 }) {
-  const shelf = getLibraryShelf(args.automations);
+  const shelf = getLibraryShelf(args.automations, args.teamPlugins !== undefined ? { teamPlugins: args.teamPlugins } : {});
   const frontPage = () => args.automations?.frontPage ?? renderFrontPage();
   const frontEntry = (anchor: string) => (args.automations !== undefined ? args.automations.frontSection(anchor) : frontSection(anchor));
   const frontPageOnly = args.frontPageInsteadOfChapters === true;
@@ -249,17 +253,23 @@ const AUTOMATIONS_BOOK_META = {
   status: 'available',
 } as const;
 
-function automationsShelfBook(automations: AutomationsBook | undefined): LibraryBook {
+function automationsShelfBook(automations: AutomationsBook | undefined, teamPlugins: readonly TeamPluginPackage[] | undefined): LibraryBook {
   if (automations !== undefined) {
     return withFrontPage(
       { ...AUTOMATIONS_BOOK_META, chapters: [...automations.chapters], intentIndex: [...automations.intentIndex] },
       automations.frontPage,
     );
   }
-  return withFrontPage(bookFrom(getMovementHandbook(), AUTOMATIONS_BOOK_META), renderFrontPage());
+  return withFrontPage(
+    bookFrom(getMovementHandbook(teamPlugins !== undefined ? { teamPlugins } : {}), AUTOMATIONS_BOOK_META),
+    renderFrontPage(),
+  );
 }
 
-export function getLibraryShelf(automations?: AutomationsBook): LibraryBook[] {
+export function getLibraryShelf(
+  automations?: AutomationsBook,
+  options: { teamPlugins?: readonly TeamPluginPackage[] } = {},
+): LibraryBook[] {
   return [
     bookFrom(getUsingListenFireHandbook(), {
       bookId: 'using-listen-fire',
@@ -268,7 +278,7 @@ export function getLibraryShelf(automations?: AutomationsBook): LibraryBook[] {
         'Finding your way around the product: what each page is for, how to connect an integration, and how connecting, building automations, and automating fit together.',
       status: 'available',
     }),
-    automationsShelfBook(automations),
+    automationsShelfBook(automations, options.teamPlugins),
     bookFrom(modelHandbook, {
       bookId: 'knowledge-model',
       title: 'Knowledge model design & editing',

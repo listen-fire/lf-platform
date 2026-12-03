@@ -22,6 +22,7 @@ import { moduleKindOf, moduleProblems, type HeldModule, type ModuleProblem } fro
 import { readModuleManifest, type ServerAddress, type ServerReadFailure } from './read_server';
 import { teamPluginSpecsOf } from './plugin_specs_check';
 import { deleteRemoteAdapter, getRemoteAdapter, listRemoteAdapters, upsertRemoteAdapter, type RemoteAdapterRow } from './store';
+import { forgetTeamPlugins } from './team_plugins';
 
 export interface OfferedPlugin {
   /** As a program calls it: `alias.programName`. */
@@ -175,6 +176,7 @@ export async function installModuleByAddress(input: {
     use: input.use,
     fetchedAt: new Date(),
   });
+  forgetTeamPlugins(input.teamId);
   return { slug };
 }
 
@@ -230,9 +232,11 @@ export async function refreshModule(input: { teamId: TeamId; slug: string }, sea
     manifest: { ...manifest, protocolVersion: held.read.manifest.protocolVersion, credentialsId: held.credentialsId },
     fetchedAt: new Date(),
   });
+  forgetTeamPlugins(input.teamId);
 }
 
 /** Remove the module from the team. Its connection stays: the secret is the team's own. */
 export async function removeModule(input: { teamId: TeamId; slug: string }): Promise<void> {
   await deleteRemoteAdapter({ teamId: input.teamId, adapterType: input.slug });
+  forgetTeamPlugins(input.teamId);
 }
