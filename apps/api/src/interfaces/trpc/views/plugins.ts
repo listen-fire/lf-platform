@@ -128,9 +128,15 @@ const pluginsRouter = (procedure: typeof trpc.procedure) => {
       };
     }),
 
-    /** One package, or null when there is none by that name or this deployment could not use it. */
-    get: userProcedure.input(z.object({ package: z.string() })).query(async ({ input }): Promise<PluginPackageDetail | null> => {
-      const listed = (await packagesFor(teamOfCall())).find(({ item }) => item.package === input.package);
+    /**
+     * One package, or null when there is none by that name or this deployment could not use it.
+     * A team module is addressed by its slug, because a module skipped as a twin of another (or
+     * as claiming a bundled package) is listed under the package it was blocked by.
+     */
+    get: userProcedure.input(z.object({ package: z.string(), slug: z.string().optional() })).query(async ({ input }): Promise<PluginPackageDetail | null> => {
+      const listed = (await packagesFor(teamOfCall())).find(
+        ({ item }) => item.package === input.package && (input.slug === undefined || item.slug === input.slug),
+      );
       if (listed === undefined) return null;
       return {
         ...listed.item,

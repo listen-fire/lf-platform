@@ -161,10 +161,17 @@ describe('views.adapters', () => {
   it('writes a bundled adapter by its package, with the connection it needs, and names the team connections to it', async () => {
     mockCredentials.mockResolvedValue([{ id: 'c1', name: 'main_crm', type: 'ATTIO' }]);
     const detail = await adapters().get({ slug: 'attio' });
-    expect(detail?.connectLine).toBe('attio = connect `@lf/attio` using <connection>');
+    expect(detail?.connectLine).toBe('attio = connect `@lf/attio` using main_crm');
+    expect(detail?.connectLineMissing).toBeNull();
     expect(detail?.connectType).toBe('ATTIO');
     expect(detail?.connections).toEqual(['main_crm']);
     expect(detail?.team).toBeNull();
+  });
+
+  it('gives no connect line, and says why, for a module that needs a connection the caller has none of', async () => {
+    const detail = await adapters().get({ slug: 'attio' });
+    expect(detail?.connectLine).toBeNull();
+    expect(detail?.connectLineMissing).toEqual(expect.stringContaining('No connection'));
   });
 
   it('names a run host unit with no connect line', async () => {
@@ -216,6 +223,28 @@ describe('views.plugins', () => {
     expect(detail?.importLine).toBe('import { `@acme/words` as words } from plugins');
     expect(detail?.plugins.map((plugin) => plugin.call)).toEqual(expect.arrayContaining(['words.initials']));
     expect(detail?.team).toEqual({ slug: 'words', baseUrl: server.baseUrl, fetchedAt: new Date(0).toISOString() });
+  });
+
+  it('keeps a skipped team module reachable by its own slug, beside the package that blocked it', async () => {
+    const words = RemoteAdapterManifestFile.parse(wordsRow.manifest);
+    if (words.plugins === undefined) throw new Error('the words server declares plugins');
+    const twin = rowOf(RemoteAdapterManifestFile.parse({ ...words, adapterType: 'words_twin' }));
+    const claimsBundled = rowOf(
+      RemoteAdapterManifestFile.parse({ ...words, adapterType: 'zz_claims_web', plugins: { ...words.plugins, package: '@lf/web' } }),
+    );
+    mockRows.mockResolvedValue([wordsRow, twin, claimsBundled]);
+    const { packages } = await plugins().list();
+    expect(packages.filter((item) => item.package === '@acme/words').map((item) => [item.slug, item.state])).toEqual(
+      expect.arrayContaining([
+        ['words', 'ready'],
+        ['words_twin', 'unreadable'],
+      ]),
+    );
+    expect((await plugins().get({ package: '@acme/words', slug: 'words_twin' }))?.team?.slug).toBe('words_twin');
+    expect((await plugins().get({ package: '@acme/words' }))?.team?.slug).toBe('words');
+    expect((await plugins().get({ package: '@lf/web', slug: 'zz_claims_web' }))?.team?.slug).toBe('zz_claims_web');
+    expect((await plugins().get({ package: '@lf/web' }))?.team).toBeNull();
+    expect(await plugins().get({ package: '@acme/words', slug: 'nobody' })).toBeNull();
   });
 
   it('answers null for a package nobody serves', async () => {

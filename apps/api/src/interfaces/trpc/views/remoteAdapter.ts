@@ -105,7 +105,9 @@ const remoteAdapterRouter = (procedure: typeof trpc.procedure) => {
     }),
 
     remove: adminProcedure.input(SlugInput).mutation(async ({ input }) => {
-      await removeModule({ teamId: teamOfCall(), slug: input.slug });
+      const teamId = teamOfCall();
+      await requireHeld(teamId, input.slug);
+      await removeModule({ teamId, slug: input.slug });
       return { slug: input.slug };
     }),
   });

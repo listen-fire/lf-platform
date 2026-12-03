@@ -50,6 +50,8 @@ export interface AdapterListItem {
 export interface AdapterDetail extends AdapterListItem {
   /** How a program connects it, as written (`acme_crm = connect #acme_crm`); null for a run host unit. */
   connectLine: string | null;
+  /** Why there is no connect line, when the module needs a connection the caller has none of; null otherwise. */
+  connectLineMissing: string | null;
   triggers: string[];
   /** The methods that change records in the system. */
   actions: string[];
@@ -116,10 +118,15 @@ function listItemOf(listed: Listed): AdapterListItem {
 
 const needsConnection = (manifest: AdapterManifest) => manifest.requiredCredentialType !== undefined || (manifest.declaredCredentials ?? []).length > 0;
 
-function connectLineOf(manifest: AdapterManifest): string | null {
+/** The line is program text, so a module that needs a connection gets one only when the caller has a connection to name. */
+function connectLineOf(manifest: AdapterManifest, connections: readonly string[]): Pick<AdapterDetail, 'connectLine' | 'connectLineMissing'> {
   const written = connectWrittenAs(manifest.adapterType);
-  if (written === undefined) return null;
-  return `${manifest.adapterType} = connect ${written}${needsConnection(manifest) ? ' using <connection>' : ''}`;
+  if (written === undefined) return { connectLine: null, connectLineMissing: null };
+  const head = `${manifest.adapterType} = connect ${written}`;
+  if (!needsConnection(manifest)) return { connectLine: head, connectLineMissing: null };
+  const [first] = connections;
+  if (first !== undefined) return { connectLine: `${head} using ${first}`, connectLineMissing: null };
+  return { connectLine: null, connectLineMissing: 'No connection to this adapter that you may use yet; connect one first, then name it in the using clause.' };
 }
 
 /** The service the credential form takes to connect this adapter, from those the deployment offers. */
@@ -144,18 +151,19 @@ async function detailOf(listed: Listed, teamId: TeamId): Promise<AdapterDetail> 
         };
   const { manifest } = listed;
   if (manifest === undefined) {
-    return { ...item, connectLine: null, triggers: [], actions: [], connectType: null, connectRef: null, connections: [], team };
+    return { ...item, connectLine: null, connectLineMissing: null, triggers: [], actions: [], connectType: null, connectRef: null, connections: [], team };
   }
   const [services, rows] = await Promise.all([connectableServices(teamId), loadCredentialRows(teamId, callerAudience())]);
   const named = credentialImportNames({ rows, manifests: [manifest] });
+  const connections = Object.entries(named).flatMap(([name, connection]) => (connection.adapters.includes(manifest.adapterType) ? [name] : []));
   return {
     ...item,
-    connectLine: connectLineOf(manifest),
+    ...connectLineOf(manifest, connections),
     triggers: [...manifest.supportedTriggers],
     actions: manifest.methods.filter(isWrite),
     connectType: manifest.requiredCredentialType ?? null,
     connectRef: connectRefOf(manifest, services),
-    connections: Object.entries(named).flatMap(([name, connection]) => (connection.adapters.includes(manifest.adapterType) ? [name] : [])),
+    connections,
     team,
   };
 }

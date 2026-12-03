@@ -111,9 +111,10 @@ describe('install', () => {
 });
 
 describe('a module the team does not have', () => {
-  it.each(['refresh', 'previewRefresh', 'previewRemoval'] as const)('%s says so by name', async (name) => {
+  it.each(['refresh', 'previewRefresh', 'previewRemoval', 'remove'] as const)('%s says so by name', async (name) => {
     mockModules.held.mockResolvedValue(null);
     await expect(CALLS[name](caller())).rejects.toMatchObject({ code: 'NOT_FOUND', message: 'Your team has no module called "acme_words".' });
+    expect(mockModules.remove).not.toHaveBeenCalled();
   });
 });
 

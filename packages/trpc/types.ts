@@ -2192,6 +2192,8 @@ export interface AdapterListItem {
 export interface AdapterDetail extends AdapterListItem {
     /** How a program connects it, as written (`acme_crm = connect #acme_crm`); null for a run host unit. */
     connectLine: string | null;
+    /** Why there is no connect line, when the module needs a connection the caller has none of; null otherwise. */
+    connectLineMissing: string | null;
     triggers: string[];
     /** The methods that change records in the system. */
     actions: string[];
@@ -9865,9 +9867,11 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 };
                 _input_in: {
                     package: string;
+                    slug?: string | undefined;
                 };
                 _input_out: {
                     package: string;
+                    slug?: string | undefined;
                 };
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
