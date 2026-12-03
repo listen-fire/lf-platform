@@ -26,6 +26,8 @@ export default interface RemoteAdapterTable {
   created_at: ColumnType<Date, Date | string | undefined, Date | string>;
 
   updated_at: ColumnType<Date, Date | string | undefined, Date | string>;
+
+  manifest_fetched_at: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
 }
 
 export type RemoteAdapter = Selectable<RemoteAdapterTable>;

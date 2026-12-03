@@ -12,7 +12,7 @@ import { serveModule, type PluginModuleDefinition } from 'module-kit';
 export const FAKE_WORDS_PACKAGE = '@acme/words';
 export const FAKE_PLUGIN_TOKEN = 'fake-plugin-token';
 
-const WORDS_MODULE: PluginModuleDefinition = {
+export const WORDS_MODULE: PluginModuleDefinition = {
   kind: 'plugin',
   name: FAKE_WORDS_PACKAGE,
   credentials: [],
@@ -68,13 +68,13 @@ export interface FakePluginServer {
 }
 
 export async function startFakePluginServer(
-  options: { token?: string; definition?: PluginModuleDefinition } = {},
+  options: { token?: string; definition?: PluginModuleDefinition; port?: number } = {},
 ): Promise<FakePluginServer> {
   const definition = options.definition ?? WORDS_MODULE;
   const calls: string[] = [];
   const served = await serveModule({
     token: options.token ?? FAKE_PLUGIN_TOKEN,
-    port: 0,
+    port: options.port ?? 0,
     definition: {
       ...definition,
       create: (ctx) => {

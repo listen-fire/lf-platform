@@ -55,6 +55,8 @@ export function parseStoredManifest(
 export async function upsertRemoteAdapter(input: {
   teamId: TeamId;
   manifest: unknown;
+  /** When `manifest` was read from the server; absent for one typed by hand. */
+  fetchedAt?: Date;
 }): Promise<{ id: string }> {
   const manifest = RemoteAdapterManifestFile.parse(input.manifest);
 
@@ -67,6 +69,7 @@ export async function upsertRemoteAdapter(input: {
       auth_strategy: sql`${JSON.stringify(manifest.authStrategy)}::jsonb` as unknown as never,
       credentials_id: (manifest.credentialsId ?? null) as RemoteAdapterRow['credentials_id'],
       manifest: sql`${JSON.stringify(manifest)}::jsonb` as unknown as never,
+      manifest_fetched_at: input.fetchedAt ?? null,
     } as never)
     .onConflict((oc) =>
       oc.columns(['team_id', 'adapter_type']).doUpdateSet({
@@ -74,6 +77,8 @@ export async function upsertRemoteAdapter(input: {
         auth_strategy: sql`${JSON.stringify(manifest.authStrategy)}::jsonb` as unknown as never,
         credentials_id: (manifest.credentialsId ?? null) as RemoteAdapterRow['credentials_id'],
         manifest: sql`${JSON.stringify(manifest)}::jsonb` as unknown as never,
+        // A manifest edited by hand is no longer the one the server gave.
+        manifest_fetched_at: input.fetchedAt ?? null,
         updated_at: new Date(),
       } as never),
     )

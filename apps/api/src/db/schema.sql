@@ -4276,7 +4276,8 @@ CREATE TABLE automations.remote_adapter (
     credentials_id uuid, -- @DEF: remote_adapter_credentials_id_fkey
     manifest jsonb NOT NULL,
     created_at timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    updated_at timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    updated_at timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    manifest_fetched_at timestamp(3) without time zone -- null for a row typed by hand, until it is refreshed
 );
 
 

@@ -18,7 +18,7 @@ export function moduleKindOf(manifest: Pick<WireManifestResultShape, 'kind' | 'p
 }
 
 export type ModuleProblem = {
-  kind: 'slug-built-in' | 'slug-installed' | 'slug-changed' | 'package-reserved' | 'package-taken' | 'spec-refused' | 'plugins-need-sign-in' | 'core-module';
+  kind: 'slug-built-in' | 'slug-installed' | 'slug-changed' | 'package-reserved' | 'package-taken' | 'spec-refused' | 'plugins-need-sign-in' | 'core-module' | 'connection-name-taken';
   message: string;
 };
 

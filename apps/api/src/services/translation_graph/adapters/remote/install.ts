@@ -39,6 +39,9 @@ export interface InstallRemoteAdapterInput {
   /** The host's OAuth app at the provider, per declared `oauth2` credential;
    *  stored with the secret, never in the manifest. */
   oauthClients?: RemoteAdapterCredentialPayload['oauthClients'];
+  /** When `manifest` was read from the server itself. Present, the server has
+   *  just answered, so its version is not asked again, and the time is stored. */
+  fetchedAt?: Date;
 }
 
 /**
@@ -53,7 +56,7 @@ export async function installRemoteAdapterFromManifest(
   // install leaves nothing behind.
   const refusal = remoteSlugRefusal(input.manifest.adapterType);
   if (refusal !== null) throw new Error(`Remote adapter cannot be installed: ${refusal}`);
-  const protocolVersion = await probeProtocolVersion(input);
+  const protocolVersion = input.fetchedAt !== undefined ? MANIFEST_PROTOCOL_VERSION : await probeProtocolVersion(input);
 
   let credentialsId: string | null = input.manifest.credentialsId ?? null;
 
@@ -77,6 +80,7 @@ export async function installRemoteAdapterFromManifest(
   const { id } = await upsertRemoteAdapter({
     teamId: input.teamId,
     manifest: { ...input.manifest, protocolVersion, ...(credentialsId ? { credentialsId } : {}) },
+    ...(input.fetchedAt !== undefined ? { fetchedAt: input.fetchedAt } : {}),
   });
 
   return { id, credentialsId };
