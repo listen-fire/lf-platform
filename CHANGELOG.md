@@ -17,6 +17,19 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+## [0.16.8] - 2026-12-03
+
+The Credentials page, redesigned as a list beside a detail pane. One additive migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
+
+- **A list and a detail pane.** Each credential shows its name, its system, the account it signs in as, who set it and when, and who may use it. Search and a filter sit above the list. On a phone the detail opens as its own page.
+- **Act from the detail.** Reconnect a sign-in, replace a key, edit or delete. Each system's form and sign-in come from one description per system on the server. A credential's secret is never shown.
+- **A credential you may not use** shows its system, how it connects, who set it and who may use it, never its contents.
+- **Built-in channels** have a detail page of their own.
+- **Custom triggers moved to Automations,** listed there as "Other triggers". Custom and Web upload left the Credentials page.
+- **Slack credentials from the retired Slack app show "needs reconnecting".** Hosted automations already could not use them, but ops alerts and local `lf` runs still read them. Reconnecting moves one to the Listen-Fire Slack app, so a different bot posts.
+- **A new credential's name must be one a program can import** (`google_drive`, not `Google Drive`). Existing names are untouched.
+- **Upgrading.** The migration records who set each credential and when, and fills existing rows from their creator and creation time. A credential the previous api adds while it still runs has no setter.
+
 ## [0.16.7] - 2026-12-02
 
 The run debugger shows more of what a run saw, and finding code is quicker. No migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
@@ -2405,7 +2418,8 @@ Releases before v0.11 are kept one file per minor line, newest first:
 - [v0.2.x](docs/changelog/v0.2.md) (v0.2.0)
 - [v0.1.x](docs/changelog/v0.1.md) (v0.1.0 to v0.1.2)
 
-[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.7...HEAD
+[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.8...HEAD
+[0.16.8]: https://github.com/listen-fire/lf-platform/compare/v0.16.7...v0.16.8
 [0.16.7]: https://github.com/listen-fire/lf-platform/compare/v0.16.6...v0.16.7
 [0.16.6]: https://github.com/listen-fire/lf-platform/compare/v0.16.5...v0.16.6
 [0.16.5]: https://github.com/listen-fire/lf-platform/compare/v0.16.4...v0.16.5
