@@ -53,7 +53,7 @@ function Catalog({ offered }: { offered: Offered<'catalog'> }) {
     <>
       {offered.events.length > 0 && (
         <Card>
-          <Row label="Listen for">
+          <Row label="Listen for" align="top">
             {offered.events.map((event) => (
               <Block key={event.name} name={event.name} description={event.description}>
                 {event.fields !== null && event.fields.length > 0 && <Fields fields={event.fields} />}
@@ -64,7 +64,7 @@ function Catalog({ offered }: { offered: Offered<'catalog'> }) {
       )}
       {offered.records.length > 0 && (
         <Card>
-          <Row label="Read and write">
+          <Row label="Read and write" align="top">
             {offered.records.map((record) => (
               <Block key={record.name} name={record.name} description={record.description}>
                 <div className="mt-1 flex flex-wrap gap-1">
@@ -88,7 +88,7 @@ function Catalog({ offered }: { offered: Offered<'catalog'> }) {
 function Tools({ offered }: { offered: Offered<'tools'> }) {
   return (
     <Card>
-      <Row label="Tools it offers">
+      <Row label="Tools it offers" align="top">
         {offered.tools.length === 0 ? (
           <span className="text-[13px] text-gray-500">None</span>
         ) : (

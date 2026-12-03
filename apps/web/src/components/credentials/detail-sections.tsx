@@ -19,9 +19,22 @@ export function Card({ children }: { children: React.ReactNode }) {
   return <div className="mb-3.5 rounded-[10px] border border-gray-100">{children}</div>;
 }
 
-export function Row({ label, end, children }: { label: React.ReactNode; end?: React.ReactNode; children?: React.ReactNode }) {
+/** `align: 'top'` keeps the label at the top of a row whose content runs long, rather than centred beside it. */
+export function Row({
+  label,
+  end,
+  align = 'center',
+  children,
+}: {
+  label: React.ReactNode;
+  end?: React.ReactNode;
+  align?: 'center' | 'top';
+  children?: React.ReactNode;
+}) {
   return (
-    <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-[3px] border-t border-gray-50 px-3.5 py-[9px] first:border-t-0 @[460px]:flex-nowrap">
+    <div
+      className={`flex min-h-10 flex-wrap ${align === 'top' ? 'items-start' : 'items-center'} gap-x-3 gap-y-[3px] border-t border-gray-50 px-3.5 py-[9px] first:border-t-0 @[460px]:flex-nowrap`}
+    >
       <div className="flex w-full shrink-0 items-center gap-1.5 text-[11.5px] text-gray-500 @[460px]:w-[130px] @[460px]:text-[13px]">
         {label}
       </div>

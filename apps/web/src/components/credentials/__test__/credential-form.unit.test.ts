@@ -95,6 +95,24 @@ function inputLabelled(html: string, label: string): string {
   return input;
 }
 
+/** The form's top level blocks, in order: the scrolling body, then the footer. */
+function topLevelDivs(html: string): string[] {
+  const blocks: string[] = [];
+  let depth = 0;
+  let start = 0;
+  const tags = /<div\b|<\/div>/g;
+  for (let tag = tags.exec(html); tag !== null; tag = tags.exec(html)) {
+    if (tag[0] === '</div>') {
+      depth -= 1;
+      if (depth === 0) blocks.push(html.slice(start, tags.lastIndex));
+    } else {
+      if (depth === 0) start = tag.index;
+      depth += 1;
+    }
+  }
+  return blocks;
+}
+
 // The attribute, not the `disabled:` styling classes every input carries.
 const DISABLED = /\sdisabled(=""|\s|>)/;
 
@@ -205,6 +223,14 @@ describe('an MCP address that opens the server by itself', () => {
     expect(html).toContain('Everyone on the team will see this address.');
     expect(html).toContain('Save anyway');
     expect(html).not.toContain('>Save<');
+  });
+
+  it('shows the warning in the footer beside its buttons, not at the end of the scrolling form', () => {
+    const [body, footer] = topLevelDivs(markup({ service: affinity, addressWarning: { onGoAhead: () => {}, onCancel: () => {} } }));
+    expect(body).toContain('overflow-y-auto');
+    expect(body).not.toContain('Everyone on the team');
+    expect(footer).toContain('Everyone on the team will see this address.');
+    expect(footer).toMatch(/Everyone on the team will see this address\. Save it anyway\?<\/div>.*>Cancel<\/button>.*>Save anyway<\/button>/);
   });
 
   it('locks every field while a save is in flight, so an answer cannot be about another address', () => {

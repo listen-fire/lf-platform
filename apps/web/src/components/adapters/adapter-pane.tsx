@@ -36,7 +36,8 @@ function lastReadDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-const CHIP = 'rounded-md bg-gray-50 px-2 py-0.5 text-[12px] text-gray-700 hover:bg-gray-100';
+// A long name is cut to its card's width; the whole name is on hover.
+const CHIP = 'min-w-0 max-w-full truncate rounded-md bg-gray-50 px-2 py-0.5 text-[12px] text-gray-700 hover:bg-gray-100';
 
 /** "What [credential] can see": a menu among several credentials, the one's name when there is only one. */
 function CredentialHeading({
@@ -143,9 +144,9 @@ export function AdapterDetailView({
             }
           >
             {detail.credentials.length > 0 && (
-              <div className="flex min-w-0 flex-wrap gap-1.5">
+              <div className="flex min-w-0 max-w-full flex-wrap gap-1.5">
                 {detail.credentials.map((credential) => (
-                  <Link key={credential.id} href={`/credentials/${encodeURIComponent(credential.id)}`} className={`${CHIP} font-mono`}>
+                  <Link key={credential.id} href={`/credentials/${encodeURIComponent(credential.id)}`} title={credential.name} className={`${CHIP} font-mono`}>
                     {credential.name}
                   </Link>
                 ))}
@@ -167,7 +168,7 @@ export function AdapterDetailView({
           <Row label="Used by">
             <div className="flex min-w-0 flex-wrap gap-1.5">
               {detail.usedBy.map((automation) => (
-                <Link key={automation.id} href={`/movements/${encodeURIComponent(automation.id)}`} className={CHIP}>
+                <Link key={automation.id} href={`/movements/${encodeURIComponent(automation.id)}`} title={automation.name} className={CHIP}>
                   {automation.name}
                 </Link>
               ))}

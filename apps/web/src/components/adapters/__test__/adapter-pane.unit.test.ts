@@ -208,6 +208,24 @@ describe('AdapterDetailView live sections', () => {
     expect(html).not.toMatch(/connection/i);
   });
 
+  it('shows Listen for before Read and write, each label at the top of its row', () => {
+    const html = render(AFFINITY, { description: ready(CATALOG) });
+    expect(html.indexOf('Listen for')).toBeLessThan(html.indexOf('Read and write'));
+    for (const label of ['Listen for', 'Read and write']) {
+      const row = new RegExp(`<div class="([^"]*)"><div[^>]*>${label}</div>`).exec(html)?.[1];
+      expect(row?.split(' ')).toContain('items-start');
+    }
+  });
+
+  it('cuts a long credential name to its card, with the whole name on hover', () => {
+    const name = 'affinity_with_a_deliberately_very_long_credential_name_for_truncation';
+    const html = render({ ...AFFINITY, credentials: [{ id: 'c1', name }] });
+    const chip = new RegExp(`<a[^>]*href="/credentials/c1"[^>]*>${name}</a>`).exec(html)?.[0];
+    expect(chip).toContain(`title="${name}"`);
+    const classes = /class="([^"]*)"/.exec(chip ?? '')?.[1]?.split(' ');
+    expect(classes).toEqual(expect.arrayContaining(['truncate', 'max-w-full', 'min-w-0']));
+  });
+
   it('leaves out Listen for when there are no events', () => {
     const html = render(AFFINITY, { description: ready({ ...CATALOG, state: 'catalog', events: [] }) });
     expect(html).not.toContain('Listen for');

@@ -301,22 +301,22 @@ export function ServiceFormView(props: ServiceFormViewProps) {
         )}
 
         {props.error !== null && <p className="text-[12px] text-red-600">{props.error}</p>}
-
-        {props.addressWarning !== undefined && (
-          <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] leading-relaxed text-amber-900">
-            This address opens the server without any key, so a key may be inside it. Everyone on the team will see this address. Save it anyway?
-          </div>
-        )}
       </div>
 
       {props.addressWarning !== undefined ? (
-        <div className="flex justify-end gap-2 border-t border-gray-100 px-5 py-3.5">
-          <Button type="button" size="sm" onClick={props.addressWarning.onCancel}>
-            Cancel
-          </Button>
-          <Button type="button" size="sm" variant="primary" disabled={busy} onClick={props.addressWarning.onGoAhead}>
-            Save anyway
-          </Button>
+        // In the footer, outside the scrolling body, so the question stands beside its answers however long the form is.
+        <div className="flex flex-col gap-3 border-t border-gray-100 px-5 py-3.5">
+          <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] leading-relaxed text-amber-900">
+            This address opens the server without any key, so a key may be inside it. Everyone on the team will see this address. Save it anyway?
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" onClick={props.addressWarning.onCancel}>
+              Cancel
+            </Button>
+            <Button type="button" size="sm" variant="primary" disabled={busy} onClick={props.addressWarning.onGoAhead}>
+              Save anyway
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="flex justify-end gap-2 border-t border-gray-100 px-5 py-3.5">
