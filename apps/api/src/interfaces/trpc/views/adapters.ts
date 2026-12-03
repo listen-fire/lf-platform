@@ -261,7 +261,8 @@ async function probeMcpAddress(url: string): Promise<{ opensWithoutSignIn: boole
   } catch (error) {
     if (refusal !== undefined) throw new TRPCError({ code: 'BAD_REQUEST', message: withoutQueryStrings(refusal.message) });
     const said = error instanceof Error ? error.message : '';
-    if (/\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(said)) return { opensWithoutSignIn: false };
+    // The connection's own wording for the server's 401 or 403; it embeds the address, so match only this sentence at the end.
+    if (/ refused the credential \(HTTP (401|403)\)\.$/.test(said)) return { opensWithoutSignIn: false };
     throw new TRPCError({ code: 'BAD_REQUEST', message: 'The server could not be reached, or did not answer as an MCP server.' });
   }
 }

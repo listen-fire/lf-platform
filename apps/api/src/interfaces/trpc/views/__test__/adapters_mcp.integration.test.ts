@@ -224,4 +224,13 @@ describe('probing an address for sign-in', () => {
     expect(refusal).toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('could not be reached') });
     expect(JSON.stringify(refusal, Object.getOwnPropertyNames(refusal))).not.toMatch(/secret/);
   });
+
+  it('answers an error, not a sign-in request, when a dead address spells 403 or forbidden', async () => {
+    const server = await startOpenServer();
+    await server.close();
+    for (const suffix of ['/403/mcp', '/mcp?x=forbidden', '/mcp?code=401&note=Unauthorized']) {
+      const refusal = await refusalOf(bob, (c) => c.probeMcpAddress({ url: `${server.url.replace('/mcp', '')}${suffix}` }));
+      expect(refusal).toMatchObject({ code: 'BAD_REQUEST', message: expect.stringContaining('could not be reached') });
+    }
+  });
 });
