@@ -239,7 +239,7 @@ describe('MCP servers', () => {
       }
       const counts = await groupMcpCredentials({ teamId, check: false });
       expect(counts).toEqual({ grouped: 0, unreadable: 2, undecryptable: 2, decrypted: 0 });
-      expect(() => assertKeyOpenedCredentials(counts)).toThrow(/ENCRYPTION_MASTER_KEY/);
+      await expect(assertKeyOpenedCredentials({ counts, teamId })).rejects.toThrow(/ENCRYPTION_MASTER_KEY/);
       const error = await groupMcpCredentialsMain(['--team', teamId]).then(
         () => null,
         (err: unknown) => err,
@@ -258,7 +258,37 @@ describe('MCP servers', () => {
       await expect(groupMcpCredentialsMain(['--team', teamId, '--check'])).resolves.toBeUndefined();
       const counts = await groupMcpCredentials({ teamId, check: false });
       expect(counts).toEqual({ grouped: 1, unreadable: 1, undecryptable: 1, decrypted: 1 });
-      expect(() => assertKeyOpenedCredentials(counts)).not.toThrow();
+      await expect(assertKeyOpenedCredentials({ counts, teamId })).resolves.toBeUndefined();
+      expect(await serverIdOf(b)).toBeNull();
+    });
+
+    it('passes on every later run while the one credential it cannot decrypt stays ungrouped', async () => {
+      const a = await connectMcp({ userId: alice, name: 'linear_a', url: 'https://mcp.example.com/mcp?key=a' });
+      const b = await connectMcp({ userId: bob, name: 'linear_b', url: 'https://mcp.example.com/mcp?key=b' });
+      for (const id of [a, b]) await ungroup(id);
+      await garble(b);
+
+      await expect(groupMcpCredentialsMain(['--team', teamId])).resolves.toBeUndefined();
+      expect(await serverIdOf(a)).not.toBeNull();
+      expect(await serverIdOf(b)).toBeNull();
+
+      // Only the one it cannot open is read again: the key is judged on the placed one.
+      expect(await groupMcpCredentials({ teamId, check: true })).toEqual({ grouped: 0, unreadable: 1, undecryptable: 1, decrypted: 0 });
+      await expect(groupMcpCredentialsMain(['--team', teamId])).resolves.toBeUndefined();
+      expect(await serverIdOf(b)).toBeNull();
+      expect(await listMcpServers(teamId)).toEqual([
+        expect.objectContaining({ address: 'https://mcp.example.com/mcp', createdBy: alice, credentialIds: [a] }),
+      ]);
+    });
+
+    it('still fails a later run when the key opens no credential the team stores', async () => {
+      const a = await connectMcp({ userId: alice, name: 'linear_a', url: 'https://mcp.example.com/mcp?key=a' });
+      const b = await connectMcp({ userId: bob, name: 'linear_b', url: 'https://mcp.example.com/mcp?key=b' });
+      await ungroup(b);
+      // What a wrong key looks like once a first run has placed `a`: it opens neither.
+      await garble(a);
+      await garble(b);
+      await expect(groupMcpCredentialsMain(['--team', teamId])).rejects.toThrow(/ENCRYPTION_MASTER_KEY/);
       expect(await serverIdOf(b)).toBeNull();
     });
   });

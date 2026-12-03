@@ -77,8 +77,10 @@ encrypted contents: it needs `ENCRYPTION_MASTER_KEY` and
 `ENCRYPTION_SALT_BASE64`. `deploy:render-pre` and the compose `migrate`
 one-shot run it after the access statements, on every deployment. A placed
 credential is never read again, so a re-run changes nothing. A credential it
-cannot decrypt or read is counted as unreadable and left under no server; it
-fails the deployment only when the database fails it.
+cannot decrypt or read is counted as unreadable and left under no server, on
+every later run too. It fails the deployment when the database fails it, or
+when the key opens none of the credentials it finds and none of the newest
+other stored credentials either (a wrong key pair).
 
 ```bash
 # report — read-only: how many credentials would be grouped, per team

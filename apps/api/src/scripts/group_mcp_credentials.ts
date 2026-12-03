@@ -9,10 +9,11 @@
  * It runs in the `migrate` one-shot after the access statements are stated
  * (deploy/docker-compose.yml; Render's preDeployCommand), once per deployment.
  * It fails the deployment when the database fails it, when the key pair is not
- * configured, and when it finds credentials but opens none of them (a wrong
- * key). One credential it cannot decrypt or read among readable ones is
- * counted and left where it is: that one stays off the Adapters page until it
- * is entered again, and blocks nothing else.
+ * configured, and when the key opens neither the credentials it finds nor any
+ * other stored credential (a wrong key). A credential it cannot decrypt while
+ * the key opens others is reported and left where it is, on this run and every
+ * later one: it stays off the Adapters page until it is entered again, and
+ * blocks nothing else.
  *
  *   --team <id>   only this team's credentials
  *   --check       READ-ONLY: count what would be grouped, per team, and write nothing
@@ -64,7 +65,10 @@ async function groupMcpCredentialsMain(argv: string[]): Promise<void> {
     decrypted += counted.decrypted;
   }
   console.log(`[group-mcp-credentials] ${grouped} credential(s) ${verb}, ${unreadable} unreadable, across ${teams.length} team(s)`);
-  assertKeyOpenedCredentials({ undecryptable, decrypted });
+  await assertKeyOpenedCredentials({ counts: { undecryptable, decrypted }, teamId: team });
+  if (undecryptable > 0) {
+    console.warn(`[group-mcp-credentials] ${undecryptable} credential(s) could not be decrypted though the key opens others; they stay off the Adapters page until entered again`);
+  }
 }
 
 if (require.main === module) {

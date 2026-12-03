@@ -256,17 +256,53 @@ export interface GroupCounts {
   decrypted: number;
 }
 
+/** How many stored credentials to try the key on before judging it wrong. */
+const KEY_SAMPLE = 5;
+
 /**
- * A wrong key opens nothing. When credentials were found and none opened, the
- * deployment's key is not the one they were stored under, and carrying on
- * would leave every MCP server off the Adapters page without a failure.
+ * Whether the deployment's key opens a stored credential other than the
+ * ungrouped MCP ones: those the step reads again on every run are the ones it
+ * could not open before, so they cannot tell a wrong key from a damaged
+ * credential. The newest are tried, as the likeliest to be under the current key.
  */
-export function assertKeyOpenedCredentials(counts: Pick<GroupCounts, 'undecryptable' | 'decrypted'>): void {
-  if (counts.undecryptable > 0 && counts.decrypted === 0) {
-    throw new Error(
-      `none of the ${counts.undecryptable} MCP credential(s) found could be decrypted: ENCRYPTION_MASTER_KEY or ENCRYPTION_SALT_BASE64 is most likely not the pair this database was written under`,
-    );
+async function keyOpensAnotherCredential(teamId: TeamId | undefined): Promise<boolean> {
+  let query = getAutomationsQb(['external_service_credentials'])
+    .selectFrom('external_service_credentials')
+    .where('credentials', 'is not', null)
+    .where((eb) => eb.or([eb('type', '!=', ExternalServiceType.MCP), eb('mcp_server_id', 'is not', null)]))
+    .select(['id', 'credentials'])
+    .orderBy('created_at', 'desc')
+    .limit(KEY_SAMPLE);
+  if (teamId !== undefined) query = query.where('team_id', '=', teamId);
+  for (const row of await query.execute()) {
+    try {
+      await decryptToken(row.credentials, row.id);
+      return true;
+    } catch {
+      // Damaged or written under another key: try the next.
+    }
   }
+  return false;
+}
+
+/**
+ * A wrong key opens nothing. When the ungrouped MCP credentials found open
+ * none, the key is tried on other stored credentials (of `teamId` when given):
+ * if one opens, the key is right and the ones it could not open are damaged,
+ * so they are only reported; if none opens, the deployment's key is not the
+ * one they were stored under, and carrying on would leave every MCP server off
+ * the Adapters page without a failure.
+ */
+export async function assertKeyOpenedCredentials(input: {
+  counts: Pick<GroupCounts, 'undecryptable' | 'decrypted'>;
+  teamId?: TeamId;
+}): Promise<void> {
+  const { counts } = input;
+  if (counts.undecryptable === 0 || counts.decrypted > 0) return;
+  if (await keyOpensAnotherCredential(input.teamId)) return;
+  throw new Error(
+    `none of the ${counts.undecryptable} MCP credential(s) found could be decrypted, nor could any other stored credential tried: ENCRYPTION_MASTER_KEY or ENCRYPTION_SALT_BASE64 is most likely not the pair this database was written under (if the key is right, enter those credentials again or delete them)`,
+  );
 }
 
 /**
