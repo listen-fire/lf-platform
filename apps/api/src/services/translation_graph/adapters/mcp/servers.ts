@@ -9,7 +9,7 @@ import type { TeamId } from '../../../../generated/kysely/core/Team';
 import type { ExternalServiceCredentialsId } from '../../../../generated/kysely/automations/ExternalServiceCredentials';
 import type { McpServerId } from '../../../../generated/kysely/automations/McpServer';
 import ExternalServiceType from '../../../../generated/kysely/automations/ExternalServiceType';
-import { decryptToken } from '../../../../lib/credentials';
+import { assertEncryptionConfigured, CredentialReconnectRequiredError, decryptToken } from '../../../../lib/credentials';
 import { getAutomationsQb } from '../../../../lib/kysely';
 import { inOneTransaction } from '../../../context/one_transaction';
 import { mcpCredsShape } from './index';
@@ -169,7 +169,9 @@ function isForeignKeyViolation(err: unknown): boolean {
 }
 
 /** Remove a server no credential points at. A server some credential still
- *  uses stays: its credentials go first. */
+ *  uses stays: its credentials go first. Call it outside a transaction: the
+ *  foreign key refusal it answers as `in-use` still aborts an open one, and
+ *  every later statement in that transaction would then fail. */
 export async function removeMcpServer(input: { teamId: TeamId; id: string }): Promise<'removed' | 'in-use' | 'not-found'> {
   const { id } = input;
   if (!isServerId(id)) return 'not-found';
@@ -222,13 +224,48 @@ function ungroupedMcpCredentials() {
     .where('credentials', 'is not', null);
 }
 
-/** The URL a stored MCP credential names, or null when it cannot be read. */
-async function storedUrl(row: { id: string; credentials: Buffer | null }): Promise<string | null> {
+type StoredUrl = { kind: 'url'; url: string } | { kind: 'misshapen' } | { kind: 'shell' } | { kind: 'undecryptable' };
+
+/**
+ * What a stored MCP credential names. `undecryptable` is a ciphertext the key
+ * does not open, which is how a wrong key shows; a `shell` has no ciphertext
+ * and `misshapen` contents are not an MCP credential's.
+ */
+async function storedUrl(row: { id: string; credentials: Buffer | null }): Promise<StoredUrl> {
+  let plaintext: string;
   try {
-    const parsed = mcpCredsShape.safeParse(JSON.parse(await decryptToken(row.credentials, row.id)));
-    return parsed.success ? parsed.data.url : null;
+    plaintext = await decryptToken(row.credentials, row.id);
+  } catch (err) {
+    return err instanceof CredentialReconnectRequiredError ? { kind: 'shell' } : { kind: 'undecryptable' };
+  }
+  try {
+    const parsed = mcpCredsShape.safeParse(JSON.parse(plaintext));
+    return parsed.success ? { kind: 'url', url: parsed.data.url } : { kind: 'misshapen' };
   } catch {
-    return null;
+    return { kind: 'misshapen' };
+  }
+}
+
+export interface GroupCounts {
+  grouped: number;
+  /** Credentials left as they are: no ciphertext, another shape, or no server in the URL. */
+  unreadable: number;
+  /** Credentials the key did not open. */
+  undecryptable: number;
+  /** Credentials the key opened. */
+  decrypted: number;
+}
+
+/**
+ * A wrong key opens nothing. When credentials were found and none opened, the
+ * deployment's key is not the one they were stored under, and carrying on
+ * would leave every MCP server off the Adapters page without a failure.
+ */
+export function assertKeyOpenedCredentials(counts: Pick<GroupCounts, 'undecryptable' | 'decrypted'>): void {
+  if (counts.undecryptable > 0 && counts.decrypted === 0) {
+    throw new Error(
+      `none of the ${counts.undecryptable} MCP credential(s) found could be decrypted: ENCRYPTION_MASTER_KEY or ENCRYPTION_SALT_BASE64 is most likely not the pair this database was written under`,
+    );
   }
 }
 
@@ -236,26 +273,74 @@ async function storedUrl(row: { id: string; credentials: Buffer | null }): Promi
  * Place every MCP credential not yet under a server (those stored before
  * servers were records), oldest first, so each server's creator is whoever
  * connected to it first. A credential that cannot be decrypted or read, or
- * whose URL names no server, is counted as unreadable and left as it is. With
- * `check`, only counts. Placed credentials are never read again, so a second
- * run finds nothing to do.
+ * whose URL names no server, is counted and left as it is. With `check`, only
+ * counts. Placed credentials are never read again, so a second run finds
+ * nothing to do. Throws when the encryption key pair is not configured; the
+ * caller judges a wrong key from the counts (`assertKeyOpenedCredentials`).
+ *
+ * The write only lands on the credential as it was read: one a live api
+ * placed, changed or deleted meanwhile is skipped, and counted nowhere.
  */
-export async function groupMcpCredentials(input: { teamId?: TeamId; check: boolean }): Promise<{ grouped: number; unreadable: number }> {
+export async function groupMcpCredentials(input: { teamId?: TeamId; check: boolean }): Promise<GroupCounts> {
+  assertEncryptionConfigured();
   let query = ungroupedMcpCredentials().select(['id', 'team_id', 'user_id', 'credentials', 'created_at']).orderBy('created_at').orderBy('id');
   if (input.teamId !== undefined) query = query.where('team_id', '=', input.teamId);
   const rows = await query.execute();
-  let grouped = 0;
-  let unreadable = 0;
+  const counts: GroupCounts = { grouped: 0, unreadable: 0, undecryptable: 0, decrypted: 0 };
   for (const row of rows) {
-    const url = await storedUrl(row);
-    if (url === null || mcpServerAddress(url) === null) {
-      unreadable++;
+    const stored = await storedUrl(row);
+    if (stored.kind === 'undecryptable') {
+      counts.undecryptable++;
+      counts.unreadable++;
       continue;
     }
-    if (!input.check) {
-      await placeMcpCredential({ teamId: teamIdOf(row.team_id), credentialId: row.id, url, userId: row.user_id, at: row.created_at });
+    if (stored.kind === 'shell') {
+      counts.unreadable++;
+      continue;
     }
-    grouped++;
+    counts.decrypted++;
+    if (stored.kind === 'misshapen' || mcpServerAddress(stored.url) === null) {
+      counts.unreadable++;
+      continue;
+    }
+    if (input.check) {
+      counts.grouped++;
+    } else if (await placeUngroupedMcpCredential({ row, url: stored.url })) {
+      counts.grouped++;
+    }
   }
-  return { grouped, unreadable };
+  return counts;
+}
+
+/** Place a credential read as `row`, only while it is still ungrouped and its
+ *  contents are the ones read. The row is locked for the placement, so a
+ *  concurrent change waits instead of being overwritten. */
+export async function placeUngroupedMcpCredential(input: {
+  row: { id: string; team_id: string; user_id: string | null; credentials: Buffer | null; created_at: Date };
+  url: string;
+}): Promise<boolean> {
+  const { row } = input;
+  if (!isCredentialId(row.id) || row.credentials === null) return false;
+  const credentialId = row.id;
+  const address = mcpServerAddress(input.url);
+  if (address === null) return false;
+  const teamId = teamIdOf(row.team_id);
+  return inOneTransaction(async () => {
+    const unchanged = await getAutomationsQb(['external_service_credentials'])
+      .selectFrom('external_service_credentials')
+      .where('id', '=', credentialId)
+      .where('mcp_server_id', 'is', null)
+      .where('credentials', '=', row.credentials)
+      .select('id')
+      .forUpdate()
+      .executeTakeFirst();
+    if (unchanged === undefined) return false;
+    const serverId = await serverAt({ teamId, address, userId: row.user_id, at: row.created_at });
+    await getAutomationsQb(['external_service_credentials'])
+      .updateTable('external_service_credentials')
+      .set({ mcp_server_id: serverId })
+      .where('id', '=', credentialId)
+      .execute();
+    return true;
+  });
 }

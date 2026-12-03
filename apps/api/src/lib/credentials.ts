@@ -19,6 +19,16 @@ function getKeyMaterial() {
   return keyMaterial;
 }
 
+/**
+ * Throws when the key pair is not configured, so a caller that would otherwise
+ * swallow decryption failures can tell "no key" from "an unreadable credential".
+ * Reads the environment on every call, not the memoized key material.
+ */
+function assertEncryptionConfigured() {
+  getEnvVar('ENCRYPTION_MASTER_KEY');
+  getEnvVar('ENCRYPTION_SALT_BASE64');
+}
+
 async function deriveDEK(context: string) {
   const { masterKey, salt } = getKeyMaterial();
   return new Promise<Buffer>((resolve, reject) => {
@@ -84,4 +94,4 @@ async function decryptToken(data: Buffer | null, context: string) {
   return plaintext.toString('utf8');
 }
 
-export { encryptToken, decryptToken, CredentialReconnectRequiredError };
+export { encryptToken, decryptToken, assertEncryptionConfigured, CredentialReconnectRequiredError };

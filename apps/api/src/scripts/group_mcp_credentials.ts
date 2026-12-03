@@ -8,9 +8,11 @@
  *
  * It runs in the `migrate` one-shot after the access statements are stated
  * (deploy/docker-compose.yml; Render's preDeployCommand), once per deployment.
- * It fails the deployment when the database fails it. A credential it cannot
- * decrypt or read is counted and left where it is: that one stays off the
- * Adapters page until it is entered again, and blocks nothing else.
+ * It fails the deployment when the database fails it, when the key pair is not
+ * configured, and when it finds credentials but opens none of them (a wrong
+ * key). One credential it cannot decrypt or read among readable ones is
+ * counted and left where it is: that one stays off the Adapters page until it
+ * is entered again, and blocks nothing else.
  *
  *   --team <id>   only this team's credentials
  *   --check       READ-ONLY: count what would be grouped, per team, and write nothing
@@ -22,8 +24,9 @@
  * See src/db/backfills/README.md for the operator procedure.
  */
 
+import { assertEncryptionConfigured } from '../lib/credentials';
 import type { TeamId } from '../generated/kysely/core/Team';
-import { groupMcpCredentials, teamsWithUngroupedMcpCredentials } from '../services/translation_graph/adapters/mcp/servers';
+import { assertKeyOpenedCredentials, groupMcpCredentials, teamsWithUngroupedMcpCredentials } from '../services/translation_graph/adapters/mcp/servers';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -43,18 +46,25 @@ function parseArgs(argv: string[]): { team: TeamId | undefined; check: boolean }
 async function groupMcpCredentialsMain(argv: string[]): Promise<void> {
   const { team, check } = parseArgs(argv);
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL must be set');
+  // Before looking for credentials: with none to group, a missing key would otherwise pass unseen.
+  assertEncryptionConfigured();
 
   const teams = team !== undefined ? [team] : await teamsWithUngroupedMcpCredentials();
   const verb = check ? 'to group' : 'grouped';
   let grouped = 0;
   let unreadable = 0;
+  let undecryptable = 0;
+  let decrypted = 0;
   for (const teamId of teams) {
     const counted = await groupMcpCredentials({ teamId, check });
     console.log(`[group-mcp-credentials] team ${teamId}: ${counted.grouped} credential(s) ${verb}, ${counted.unreadable} unreadable`);
     grouped += counted.grouped;
     unreadable += counted.unreadable;
+    undecryptable += counted.undecryptable;
+    decrypted += counted.decrypted;
   }
   console.log(`[group-mcp-credentials] ${grouped} credential(s) ${verb}, ${unreadable} unreadable, across ${teams.length} team(s)`);
+  assertKeyOpenedCredentials({ undecryptable, decrypted });
 }
 
 if (require.main === module) {
