@@ -16,8 +16,10 @@ export const installing: Chapter = {
 
 Installing is refused when:
 
-- the package name is one the team already sees (ours, bundled, or another
-  install), or starts \`@lf/\` or \`@lf-platform/\`
+- another module your team installed already serves plugins under the package
+  name, or the name starts \`@lf/\` or \`@lf-platform/\`
+- a plugin's name is already taken by Listen-Fire's own plugins or by another
+  module your team installed. Rename the plugin on the server.
 - the checker cannot read a plugin's spec
 - the address is not public HTTPS, or the server redirects
 - the server declares credentials, because plugins that need a person's own

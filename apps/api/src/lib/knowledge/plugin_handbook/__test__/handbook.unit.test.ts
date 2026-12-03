@@ -9,8 +9,8 @@ const MARKERS: Record<ChapterId, string> = {
   overview: 'Another team never sees it',
   manifest: 'one of several',
   invoke: 'the platform keeps it no longer than that',
-  serving: 'unless the\ninstaller names a different header',
-  installing: 'are not supported\n  yet',
+  serving: 'installer names a different header',
+  installing: "a person's own sign in",
 };
 
 describe('plugin_handbook on the Library shelf', () => {
