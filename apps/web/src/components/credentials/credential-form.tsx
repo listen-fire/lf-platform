@@ -34,6 +34,8 @@ export interface CredentialFormProps {
   onSaved?: (id: string) => void;
   /** The form is the dialog's only choice, so its back arrow closes the dialog rather than opening the services picker. */
   backCloses?: boolean;
+  /** Field values the form opens with, by field name: an MCP server's own page fills its address. */
+  prefill?: Record<string, string>;
 }
 
 const LABEL = 'mb-1 block text-[12px] font-medium text-gray-600';
@@ -341,12 +343,14 @@ function ServiceForm({
   onBack,
   onClose,
   onSaved,
+  prefill,
 }: {
   service: ServiceDescription;
   changing: CredentialFormProps['changing'];
   onBack: (() => void) | undefined;
   onClose: () => void;
   onSaved: ((id: string) => void) | undefined;
+  prefill: CredentialFormProps['prefill'];
 }) {
   const utils = trpc.useUtils();
   const create = trpc.views.credentials.create.useMutation();
@@ -359,7 +363,7 @@ function ServiceForm({
   const { use, field: useField } = useConnectionUseChoice({ enabled: changing === undefined });
 
   const [name, setName] = useState(startingName({ service, changing }));
-  const [edits, setEdits] = useState<Record<string, string>>({});
+  const [edits, setEdits] = useState<Record<string, string>>(prefill ?? {});
   const [pasting, setPasting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -582,7 +586,7 @@ function ServiceForm({
 
 // Mounted only while the modal is open, so every opening starts afresh, on
 // the service it was asked for or on the picker.
-function FormBody({ onClose, initial, changing, onSaved, backCloses }: Omit<CredentialFormProps, 'open'>) {
+function FormBody({ onClose, initial, changing, onSaved, backCloses, prefill }: Omit<CredentialFormProps, 'open'>) {
   const services = trpc.views.credentials.services.useQuery(undefined, { enabled: changing === undefined });
   const [picked, setPicked] = useState<string | null>(initial === undefined ? null : refKey(initial));
   const service = changing?.service ?? services.data?.find((offered) => refKey(offered.ref) === picked);
@@ -596,6 +600,7 @@ function FormBody({ onClose, initial, changing, onSaved, backCloses }: Omit<Cred
         onBack={changing !== undefined ? undefined : backCloses === true ? onClose : () => setPicked(null)}
         onClose={onClose}
         onSaved={onSaved}
+        prefill={initial !== undefined && refKey(service.ref) === refKey(initial) ? prefill : undefined}
       />
     );
   }

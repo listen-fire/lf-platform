@@ -16,7 +16,7 @@ import { addChoices } from '@/components/modules/add-your-own-steps';
 
 import { AdapterList } from './adapter-list';
 import { AdapterPane } from './adapter-pane';
-import { sortedAdapters } from './adapter-items';
+import { groupedAdapters } from './adapter-items';
 
 /** `chosen` is the slug whose address this is; null at `/adapters`. */
 export function AdaptersLayout({ chosen }: { chosen: string | null }) {
@@ -24,7 +24,9 @@ export function AdaptersLayout({ chosen }: { chosen: string | null }) {
   const { data } = trpc.views.adapters.list.useQuery();
   const [adding, setAdding] = useState(false);
 
-  const first = data === undefined ? undefined : sortedAdapters(data.items)[0];
+  const groups = data === undefined ? undefined : groupedAdapters(data.items);
+  // The list's own top entry, so the pane opens on what is first on screen.
+  const first = groups === undefined ? undefined : [...groups.builtIn, ...groups.team][0];
   const shown = chosen ?? first?.slug ?? null;
 
   return (

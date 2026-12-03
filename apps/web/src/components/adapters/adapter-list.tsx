@@ -7,7 +7,7 @@ import { ListSearch } from '@/components/list-detail/list-search';
 import { ServiceIcon } from '@/components/service-icon';
 import { Badge } from '@/components/ui';
 
-import { adapterMatches, sortedAdapters, type AdapterListItem } from './adapter-items';
+import { adapterMatches, groupedAdapters, kindTag, type AdapterListItem } from './adapter-items';
 
 /** Intrinsic adapters have no brand of their own, so they share the native mark. */
 const ICON_ALIASES: Record<string, string> = {
@@ -16,8 +16,9 @@ const ICON_ALIASES: Record<string, string> = {
 };
 
 /** ServiceIcon keys are uppercase service types; a bundled slug that is not one falls back to a generic mark inside ServiceIcon. */
-export function adapterIconType(slug: string): string {
-  return ICON_ALIASES[slug] ?? slug.toUpperCase();
+export function adapterIconType(item: Pick<AdapterListItem, 'slug' | 'kind'>): string {
+  if (item.kind === 'mcp') return 'MCP';
+  return ICON_ALIASES[item.slug] ?? item.slug.toUpperCase();
 }
 
 export function capabilitiesLine(item: Pick<AdapterListItem, 'reads' | 'writes' | 'listensForEvents'>): string {
@@ -37,12 +38,12 @@ function AdapterRow({ item, selected }: { item: AdapterListItem; selected: boole
       }`}
     >
       <div className="flex h-[42px] w-[42px] shrink-0 items-center justify-center self-center rounded-[10px] bg-gray-100 text-gray-600">
-        <ServiceIcon type={adapterIconType(item.slug)} className="h-5 w-5" />
+        <ServiceIcon type={adapterIconType(item)} className="h-5 w-5" />
       </div>
       <div className="min-w-0 flex-1 text-[12px]">
         <div className="flex items-center gap-1.5">
           <span className="min-w-0 truncate text-[13px] font-medium text-gray-900">{item.name}</span>
-          {item.origin === 'team' && <Badge tone="blue">Your team&apos;s</Badge>}
+          {kindTag(item.kind) !== null && <Badge tone="blue">{kindTag(item.kind)}</Badge>}
         </div>
         <div className="mt-0.5 truncate text-gray-500">
           {item.state === 'invalid' ? <span className="text-amber-700">Can&apos;t be read</span> : capabilitiesLine(item)}
@@ -52,10 +53,22 @@ function AdapterRow({ item, selected }: { item: AdapterListItem; selected: boole
   );
 }
 
+function Group({ title, items, selectedSlug }: { title: string; items: AdapterListItem[]; selectedSlug: string | null }) {
+  if (items.length === 0) return null;
+  return (
+    <section>
+      <h2 className="px-4 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wide text-gray-400">{title}</h2>
+      {items.map((item) => (
+        <AdapterRow key={item.slug} item={item} selected={item.slug === selectedSlug} />
+      ))}
+    </section>
+  );
+}
+
 export function AdapterList({ items, selectedSlug }: { items: AdapterListItem[]; selectedSlug: string | null }) {
   const [query, setQuery] = useState('');
-  const sorted = useMemo(() => sortedAdapters(items), [items]);
-  const shown = useMemo(() => sorted.filter((item) => adapterMatches(item, query)), [sorted, query]);
+  const groups = useMemo(() => groupedAdapters(items.filter((item) => adapterMatches(item, query))), [items, query]);
+  const shownCount = groups.builtIn.length + groups.team.length;
   const narrowed = query.trim() !== '';
 
   return (
@@ -67,7 +80,7 @@ export function AdapterList({ items, selectedSlug }: { items: AdapterListItem[];
         {narrowed && (
           <div className="flex justify-between pt-1.5 text-[11px] text-gray-400">
             <span>
-              {shown.length} of {items.length}
+              {shownCount} of {items.length}
             </span>
             <button type="button" onClick={() => setQuery('')} className="cursor-pointer text-gray-500 hover:text-gray-700">
               Clear
@@ -76,10 +89,13 @@ export function AdapterList({ items, selectedSlug }: { items: AdapterListItem[];
         )}
       </div>
       <div className="flex-1 overflow-y-auto py-1.5">
-        {shown.length === 0 ? (
+        {shownCount === 0 ? (
           <div className="px-4 py-6 text-center text-[13px] text-gray-400">No adapters match</div>
         ) : (
-          shown.map((item) => <AdapterRow key={item.slug} item={item} selected={item.slug === selectedSlug} />)
+          <>
+            <Group title="Built in" items={groups.builtIn} selectedSlug={selectedSlug} />
+            <Group title="Installed by your team" items={groups.team} selectedSlug={selectedSlug} />
+          </>
         )}
       </div>
     </div>
