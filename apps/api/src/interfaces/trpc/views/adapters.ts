@@ -14,16 +14,30 @@
 import { WRITE_METHODS, type AdapterManifest } from 'movement-engine/public/adapter';
 import { credentialImportNames } from 'movement-engine/public/catalog';
 import { MCP_ADAPTER_TYPE } from '@listen-fire/mcp/manifest';
+import { TRPCError } from '@trpc/server';
+import { McpConnection } from '@listen-fire/mcp/client';
 import { z } from 'zod';
 
 import type { TeamId } from '../../../generated/kysely/core/Team';
 
+import { memberLabels } from '../../../services/credentials/connect_link';
 import { currentContext } from '../../../services/context';
 import { connectableServices, type ServiceDescription } from '../../../services/credentials/service_description';
 import { needsCredential } from '../../../services/adapter_pages/describe';
 import { bundledAdapterUsable } from '../../../services/usable_built_ins';
 import { connectWrittenAs } from '../../../services/translation_graph/adapters/builtin_modules';
-import { MCP_CONNECTIONS_ENABLED } from '../../../services/translation_graph/adapters/mcp/enabled';
+import { MCP_CONNECTIONS_ENABLED, MCP_DISABLED_MESSAGE } from '../../../services/translation_graph/adapters/mcp/enabled';
+import { MCP_PLATFORM_MANIFEST } from '../../../services/translation_graph/adapters/mcp';
+import {
+  getMcpServer,
+  listMcpServers,
+  mcpServerAddress,
+  mcpServerIdOfSlug,
+  mcpServerName,
+  mcpServerSlug,
+  removeMcpServer,
+  type McpServer,
+} from '../../../services/translation_graph/adapters/mcp/servers';
 import { moduleKindOf } from '../../../services/translation_graph/adapters/remote/module_checks';
 import { remoteAdapterManifest } from '../../../services/translation_graph/adapters/remote/manifest';
 import { listRemoteAdapters, parseStoredManifest, type RemoteAdapterRow } from '../../../services/translation_graph/adapters/remote/store';
@@ -31,7 +45,8 @@ import { listAdapterManifests } from '../../../services/translation_graph/adapte
 import { callerAudience } from '../../../services/translation_graph/movement/audience';
 import { loadCredentialRows } from '../../../services/translation_graph/movement/catalog';
 import { EXEMPT, decidesEach } from '../../access_route';
-import { actingPrincipal, isTeamAdmin, userProcedure as sharedUserProcedure } from '../procedures';
+import { actingPrincipal, isTeamAdmin, teamAdminProcedure as sharedTeamAdminProcedure, userProcedure as sharedUserProcedure } from '../procedures';
+import { publicFetch, RefusedUrl } from '../../../lib/net/public_fetch';
 import { trpc } from '../trpc';
 
 export type AdapterKind = 'built-in' | 'server' | 'mcp';
@@ -106,6 +121,7 @@ const invalidItem = (row: RemoteAdapterRow): AdapterListItem => ({
 /** An adapter the pages show: a bundled one this deployment could use, or one of the team's own. */
 type Listed =
   | { origin: 'bundled'; manifest: AdapterManifest }
+  | { origin: 'mcp'; server: McpServer; manifest: AdapterManifest }
   | { origin: 'team'; row: RemoteAdapterRow; stored: ReturnType<typeof parseStoredManifest>; manifest: AdapterManifest | undefined };
 
 async function listedFor(teamId: TeamId): Promise<Listed[]> {
@@ -118,11 +134,18 @@ async function listedFor(teamId: TeamId): Promise<Listed[]> {
     if (stored.ok && moduleKindOf(stored.manifest) === 'plugin') return [];
     return [{ origin: 'team', row, stored, manifest: stored.ok ? remoteAdapterManifest(stored.manifest) : undefined }];
   });
-  return [...bundled, ...team];
+  // One entry per server, and only where MCP connections are switched on.
+  const mcp = MCP_CONNECTIONS_ENABLED
+    ? (await listMcpServers(teamId)).map((server): Listed => ({ origin: 'mcp', server, manifest: MCP_PLATFORM_MANIFEST }))
+    : [];
+  return [...bundled, ...mcp, ...team];
 }
 
 function listItemOf(listed: Listed): AdapterListItem {
   if (listed.origin === 'bundled') return itemOf(listed.manifest, 'built-in');
+  if (listed.origin === 'mcp') {
+    return { ...itemOf(listed.manifest, 'mcp'), slug: mcpServerSlug(listed.server.id), name: mcpServerName(listed.server.address), description: '' };
+  }
   return listed.manifest === undefined ? invalidItem(listed.row) : itemOf(listed.manifest, 'server');
 }
 
@@ -148,17 +171,35 @@ function connectRefOf(manifest: AdapterManifest, services: readonly ServiceDescr
   return found?.ref ?? null;
 }
 
+async function addedOf(listed: Listed): Promise<AdapterDetail['added']> {
+  switch (listed.origin) {
+    case 'bundled':
+      return null;
+    case 'team':
+      return { by: null, on: listed.row.created_at.toISOString() };
+    case 'mcp': {
+      const { createdBy, createdAt } = listed.server;
+      const by = createdBy === null ? null : ((await memberLabels([createdBy])).get(createdBy) ?? null);
+      return { by, on: createdAt.toISOString() };
+    }
+    default: {
+      const unreachable: never = listed;
+      return unreachable;
+    }
+  }
+}
+
 async function detailOf(listed: Listed, teamId: TeamId): Promise<AdapterDetail> {
   const item = listItemOf(listed);
   const server: AdapterDetail['server'] =
-    listed.origin === 'bundled'
-      ? null
-      : {
+    listed.origin === 'team'
+      ? {
           address: listed.row.base_url,
           lastRead: listed.row.manifest_fetched_at?.toISOString() ?? null,
           problem: listed.stored.ok ? null : listed.stored.reason,
-        };
-  const added: AdapterDetail['added'] = listed.origin === 'bundled' ? null : { by: null, on: listed.row.created_at.toISOString() };
+        }
+      : null;
+  const added = await addedOf(listed);
   const { manifest } = listed;
   if (manifest === undefined) {
     return { ...item, added, use: { kind: 'none' }, credentials: null, connectRef: null, usedBy: [], server, mcp: null };
@@ -167,7 +208,10 @@ async function detailOf(listed: Listed, teamId: TeamId): Promise<AdapterDetail> 
   const named = credentialImportNames({ rows, manifests: [manifest] });
   const credentials = rows.flatMap((row): AdapterCredential[] => {
     const entry = named[row.name];
-    return entry !== undefined && entry.adapters.includes(manifest.adapterType) ? [{ id: entry.id, name: row.name }] : [];
+    if (entry === undefined || !entry.adapters.includes(manifest.adapterType)) return [];
+    // An MCP server's credentials are those placed under it.
+    if (listed.origin === 'mcp' && !listed.server.credentialIds.includes(entry.id)) return [];
+    return [{ id: entry.id, name: row.name }];
   });
   return {
     ...item,
@@ -177,12 +221,54 @@ async function detailOf(listed: Listed, teamId: TeamId): Promise<AdapterDetail> 
     connectRef: connectRefOf(manifest, services),
     usedBy: [],
     server,
-    mcp: null,
+    mcp: listed.origin === 'mcp' ? { serverId: listed.server.id, credentialCount: listed.server.credentialIds.length } : null,
   };
+}
+
+const PROBE_TIMEOUT_MS = 8_000;
+
+/** Whether the redirect or refusal wording names an address: only its host and path may reach the form. */
+function withoutQueryStrings(message: string): string {
+  return message.replace(/https?:\/\/\S+/g, (found) => mcpServerAddress(found) ?? 'an address');
+}
+
+/**
+ * Whether an address opens the server with no sign-in: its tools list asked
+ * for once, with no token. A server that asks for sign-in answers false; one
+ * that cannot be reached, or is refused by the public-address rules, is an
+ * error. Nothing returned or thrown carries the address's query string, which
+ * may hold a key.
+ */
+async function probeMcpAddress(url: string): Promise<{ opensWithoutSignIn: boolean }> {
+  if (!MCP_CONNECTIONS_ENABLED) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: MCP_DISABLED_MESSAGE });
+  if (mcpServerAddress(url) === null) throw new TRPCError({ code: 'BAD_REQUEST', message: 'That is not an http(s) address.' });
+  const guarded = publicFetch();
+  let refusal: RefusedUrl | undefined;
+  const timeLimited: typeof fetch = async (input, init) => {
+    const limit = AbortSignal.timeout(PROBE_TIMEOUT_MS);
+    try {
+      return await guarded(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, limit]) : limit });
+    } catch (error) {
+      if (error instanceof RefusedUrl) refusal = error;
+      throw error;
+    }
+  };
+  // The header is the connection's required shape, not a sign-in: it carries no secret.
+  const connection = new McpConnection({ url, header: { name: 'x-listen-fire-probe', value: '1' } }, timeLimited, { retry: { attempts: 1 } });
+  try {
+    await connection.listTools();
+    return { opensWithoutSignIn: true };
+  } catch (error) {
+    if (refusal !== undefined) throw new TRPCError({ code: 'BAD_REQUEST', message: withoutQueryStrings(refusal.message) });
+    const said = error instanceof Error ? error.message : '';
+    if (/\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(said)) return { opensWithoutSignIn: false };
+    throw new TRPCError({ code: 'BAD_REQUEST', message: 'The server could not be reached, or did not answer as an MCP server.' });
+  }
 }
 
 const adaptersRouter = (procedure: typeof trpc.procedure) => {
   const userProcedure = sharedUserProcedure(procedure);
+  const teamAdminProcedure = sharedTeamAdminProcedure(procedure);
   const teamOfCall = () => currentContext().user.teamId as TeamId;
 
   return trpc.router({
@@ -194,15 +280,42 @@ const adaptersRouter = (procedure: typeof trpc.procedure) => {
     /** One adapter, or null when there is none by that name or this deployment could not use it. */
     get: userProcedure.input(z.object({ slug: z.string() })).query(async ({ input }): Promise<AdapterDetail | null> => {
       const teamId = teamOfCall();
+      if (input.slug.startsWith('mcp:')) {
+        const serverId = mcpServerIdOfSlug(input.slug);
+        if (serverId === null || !MCP_CONNECTIONS_ENABLED) return null;
+        const server = await getMcpServer({ teamId, id: serverId });
+        return server === null ? null : detailOf({ origin: 'mcp', server, manifest: MCP_PLATFORM_MANIFEST }, teamId);
+      }
       const listed = (await listedFor(teamId)).find((candidate) => listItemOf(candidate).slug === input.slug);
       return listed === undefined ? null : detailOf(listed, teamId);
     }),
+
+    /** Whether an address opens its MCP server with no sign-in, for the add form to say so. */
+    probeMcpAddress: userProcedure
+      .input(z.object({ url: z.string().min(1).max(2048) }))
+      .mutation(({ input }) => probeMcpAddress(input.url)),
+
+    removeMcpServer: teamAdminProcedure
+      .input(z.object({ serverId: z.string().uuid() }))
+      .mutation(async ({ input }): Promise<{ removed: true }> => {
+        const teamId = teamOfCall();
+        const server = await getMcpServer({ teamId, id: input.serverId });
+        if (server === null) throw new TRPCError({ code: 'NOT_FOUND', message: 'No such MCP server.' });
+        // Outside any transaction of ours: see the comment on removeMcpServer.
+        const outcome = await removeMcpServer({ teamId, id: input.serverId });
+        if (outcome === 'removed') return { removed: true };
+        if (outcome === 'not-found') throw new TRPCError({ code: 'NOT_FOUND', message: 'No such MCP server.' });
+        const remaining = (await getMcpServer({ teamId, id: input.serverId }))?.credentialIds.length ?? 1;
+        throw new TRPCError({ code: 'PRECONDITION_FAILED', message: `${remaining} credential(s) still use this server.` });
+      }),
   });
 };
 
 decidesEach('adapters', {
   list: EXEMPT.teamCatalog,
   get: { exempt: 'team catalog; the automations it names are only those the caller may read' },
+  probeMcpAddress: { exempt: 'asks an address for its tools once with no token, through the public-address guard; stores nothing' },
+  removeMcpServer: { exempt: 'a team admin removes an MCP server of the team catalog that no credential uses' },
 });
 
 export { adaptersRouter };
