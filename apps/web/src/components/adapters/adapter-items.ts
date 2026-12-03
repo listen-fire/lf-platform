@@ -13,3 +13,12 @@ export function adapterMatches(item: AdapterListItem, query: string): boolean {
 export function sortedAdapters(items: AdapterListItem[]): AdapterListItem[] {
   return [...items].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.slug.localeCompare(b.slug));
 }
+
+/** A malformed address stays as written: no adapter has that slug, so the pane answers "Not found". */
+export function slugFromAddress(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}

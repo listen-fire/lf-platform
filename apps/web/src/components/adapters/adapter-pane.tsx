@@ -21,9 +21,9 @@ function fetchedDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-function Names({ names }: { names: string[] }) {
+function Names({ names, empty = 'None' }: { names: string[]; empty?: string }) {
   return names.length === 0 ? (
-    <span className="text-gray-400">None</span>
+    <span className="text-gray-400">{empty}</span>
   ) : (
     <div className="flex min-w-0 flex-wrap gap-1.5">
       {names.map((name) => (
@@ -73,7 +73,7 @@ export function AdapterDetailView({ detail, onConnect }: { detail: AdapterDetail
             )
           }
         >
-          <Names names={detail.connections} />
+          <Names names={detail.connections} empty="None yet" />
         </Row>
       </Card>
 
@@ -111,9 +111,10 @@ export function AdapterDetailView({ detail, onConnect }: { detail: AdapterDetail
 }
 
 export function AdapterPane({ slug }: { slug: string }) {
-  const { data, error } = trpc.views.adapters.get.useQuery({ slug });
+  const { data, error } = trpc.views.adapters.get.useQuery({ slug }, { enabled: slug !== '' });
   const [connecting, setConnecting] = useState(false);
 
+  if (slug === '') return <PaneMessage text="Not found" />;
   if (error) return <PaneMessage text="Couldn't load this adapter" />;
   if (data === undefined) return <SkeletonPane />;
   if (data === null) return <PaneMessage text="Not found" />;

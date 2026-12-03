@@ -9,9 +9,15 @@ import { Badge } from '@/components/ui';
 
 import { adapterMatches, sortedAdapters, type AdapterListItem } from './adapter-items';
 
+/** Intrinsic adapters have no brand of their own, so they share the native mark. */
+const ICON_ALIASES: Record<string, string> = {
+  'native-valuations': 'NATIVE',
+  kg: 'NATIVE',
+};
+
 /** ServiceIcon keys are uppercase service types; a bundled slug that is not one falls back to a generic mark inside ServiceIcon. */
 export function adapterIconType(slug: string): string {
-  return slug.toUpperCase();
+  return ICON_ALIASES[slug] ?? slug.toUpperCase();
 }
 
 export function capabilitiesLine(item: Pick<AdapterListItem, 'reads' | 'writes' | 'listensForEvents'>): string {

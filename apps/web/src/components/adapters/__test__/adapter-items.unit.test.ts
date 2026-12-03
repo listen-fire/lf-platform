@@ -1,4 +1,4 @@
-import { adapterMatches, sortedAdapters, type AdapterListItem } from '../adapter-items';
+import { adapterMatches, sortedAdapters, slugFromAddress, type AdapterListItem } from '../adapter-items';
 
 function item(overrides: Partial<AdapterListItem>): AdapterListItem {
   return {
@@ -37,5 +37,15 @@ describe('sortedAdapters', () => {
     const input = [zeta, attio];
     sortedAdapters(input);
     expect(input).toEqual([zeta, attio]);
+  });
+});
+
+describe('slugFromAddress', () => {
+  it('decodes an encoded slug', () => {
+    expect(slugFromAddress('acme%20crm')).toBe('acme crm');
+  });
+
+  it('keeps a malformed address as written instead of throwing', () => {
+    expect(slugFromAddress('%E0%A4')).toBe('%E0%A4');
   });
 });
