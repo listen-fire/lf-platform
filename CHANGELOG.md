@@ -18,6 +18,10 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 <!-- add merged PRs here -->
 
 - **Each MCP server is a team record, with each person's credential under it.** One additive migration (`automations.mcp_server`, and `mcp_server_id` on `external_service_credentials`) and one new deploy step after the access statements, `node build/scripts/group_mcp_credentials.js`, which puts each existing MCP credential under its server by address (the address without its query string, which can carry a key). The step decrypts credentials, so it needs `ENCRYPTION_MASTER_KEY` and `ENCRYPTION_SALT_BASE64` wherever it runs; compose and Render's pre-deploy command already have them. After a rolling deploy, run it once more by hand (`up.sh` does). Programs that say ``connect `@lf/mcp` using X`` are unchanged.
+- **The Adapters and Plugins pages are a reference for writing automations.** An adapter's page shows what it listens for and what it reads and writes, or which tools an MCP server offers, read live through a credential you pick. It also shows how to use it in an automation, its credentials, and which automations use it. A package's page shows each call as it is written in the language, with its arguments and what it gives back. Refresh and Remove are in a ⋯ menu at the top right.
+- **Each MCP server is its own adapter, and anyone on the team may add one.** Connecting to a server that is already there adds only your credential. An admin can remove a server once no credentials use it. Paste the address without any key; if the address opens the server with no sign-in, the form warns that everyone on the team will see it, and you choose whether to go ahead.
+- **Knowledge graph and Valuations show on the Adapters page only where those products run.** Opening one where it does not run answers "not found".
+- **"Other triggers" is gone from Automations.** Each listen now shows under its adapter's "Used by".
 
 ## [0.16.10] - 2026-12-03
 
