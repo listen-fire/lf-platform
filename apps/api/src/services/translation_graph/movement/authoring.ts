@@ -341,6 +341,7 @@ async function validateFor(input: {
       pin: route.pin,
       lane: route.lane,
       audience: input.audience,
+      ...(input.moduleOverride !== undefined ? { moduleOverride: input.moduleOverride } : {}),
       ...(input.moduleOverride !== undefined
         ? { team: teamFactsOf(input.teamId, { audience: input.audience, moduleOverride: input.moduleOverride }) }
         : input.teamFacts !== undefined

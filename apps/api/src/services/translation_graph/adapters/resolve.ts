@@ -33,6 +33,7 @@ import {
 import { MCP_ADAPTER_TYPE } from '@listen-fire/mcp/manifest';
 import { MCP_DISABLED_MESSAGE } from './mcp/enabled';
 import { getRemoteAdapter, rowToManifest } from './remote/store';
+import type { ModuleOverride } from './remote/team_plugins';
 import { noInstallSecret } from './remote/install_secret';
 import { hostedDocumentStore } from '../engine/files/retrieve';
 import { RemoteAdapterCredentialPayload, type RemoteAdapterManifestFile } from './remote/manifest';
@@ -61,6 +62,8 @@ export async function resolveAdapter(input: {
    *  position). Local adapters read theirs from here; remote installs ignore
    *  it (no entry-position concept over the wire yet). */
   constructionArgs?: Record<string, string>;
+  /** Build a remote install as if its module were this (or gone): what a check of a refresh or a removal reads. */
+  moduleOverride?: ModuleOverride;
 }): Promise<Adapter> {
   // Canonical slug — the trigger-kind aliasing the local registry already
   // applies (`ATTIO` → `attio`). Both branches below key off this slug so a
@@ -79,6 +82,7 @@ export async function resolveAdapter(input: {
     teamId: input.teamId,
     adapterType: input.adapterType,
     ...(input.credentialsId !== undefined ? { credentialsId: input.credentialsId } : {}),
+    ...(input.moduleOverride !== undefined ? { moduleOverride: input.moduleOverride } : {}),
   });
 }
 
@@ -103,11 +107,17 @@ export async function remoteAdapterFor(
     credentialsId?: string;
     /** The type as the caller wrote it (an alias of `slug`), for the error that names it. */
     adapterType?: string;
+    moduleOverride?: ModuleOverride;
   },
   options: AddressCheckOptions = {},
 ): Promise<RemoteAdapter> {
   const { manifestFile, install, installCredentialsId } = await remoteInstallOf(
-    { adapterType: input.adapterType ?? input.slug, slug: input.slug, teamId: input.teamId },
+    {
+      adapterType: input.adapterType ?? input.slug,
+      slug: input.slug,
+      teamId: input.teamId,
+      ...(input.moduleOverride !== undefined ? { moduleOverride: input.moduleOverride } : {}),
+    },
     options,
   );
 
@@ -170,15 +180,19 @@ export async function remoteAdapterFor(
  *  every call; the credential must belong to THIS adapter: its app_id is
  *  bound to the install's slug at mint time, so a secret provisioned for
  *  another remote adapter can never drive this one). */
-async function remoteInstallOf(input: { adapterType: string; slug: string; teamId: TeamId }, options: AddressCheckOptions = {}) {
+async function remoteInstallOf(
+  input: { adapterType: string; slug: string; teamId: TeamId; moduleOverride?: ModuleOverride },
+  options: AddressCheckOptions = {},
+) {
   const row = await getRemoteAdapter({ teamId: input.teamId, adapterType: input.slug });
-  if (!row) {
+  const overridden = input.moduleOverride?.slug === input.slug ? input.moduleOverride : undefined;
+  if (!row || (overridden !== undefined && overridden.manifest === null)) {
     if (input.slug === MCP_ADAPTER_TYPE) throw new Error(MCP_DISABLED_MESSAGE);
     throw new Error(
       `Unknown adapter type: ${input.adapterType} (slug: ${input.slug}). Registered: ${listAdapterTypes().join(', ')} (and no remote_adapter install for this team).`,
     );
   }
-  const manifestFile = rowToManifest(row);
+  const manifestFile = overridden?.manifest ?? rowToManifest(row);
   // Checked before the secret is even decrypted: nothing is sent to an address
   // that is no longer public.
   if (row.manifest_fetched_at !== null) {
@@ -199,9 +213,14 @@ async function remoteInstallOf(input: { adapterType: string; slug: string; teamI
  * the connection's provider credential when it names one, refreshed through
  * the platform's secrets store like this release's.
  */
-export async function remoteInstallPieces(input: { adapterType: string; teamId: TeamId; credentialsId?: string }) {
+export async function remoteInstallPieces(input: { adapterType: string; teamId: TeamId; credentialsId?: string; moduleOverride?: ModuleOverride }) {
   const slug = resolveAdapterSlug(input.adapterType);
-  const { row, manifestFile, install, installCredentialsId } = await remoteInstallOf({ adapterType: input.adapterType, slug, teamId: input.teamId });
+  const { row, manifestFile, install, installCredentialsId } = await remoteInstallOf({
+    adapterType: input.adapterType,
+    slug,
+    teamId: input.teamId,
+    ...(input.moduleOverride !== undefined ? { moduleOverride: input.moduleOverride } : {}),
+  });
   const providerCredentialsId =
     input.credentialsId !== undefined && input.credentialsId !== installCredentialsId ? input.credentialsId : undefined;
   const credential =
@@ -209,7 +228,7 @@ export async function remoteInstallPieces(input: { adapterType: string; teamId: 
       ? await providerCredentialBinding({ credentialsId: providerCredentialsId, teamId: input.teamId, manifest: manifestFile, install })
       : undefined;
   return {
-    manifest: row.manifest,
+    manifest: input.moduleOverride?.slug === slug && input.moduleOverride.manifest !== null ? input.moduleOverride.manifest : row.manifest,
     secret: install.secret,
     credentialsId: providerCredentialsId ?? installCredentialsId,
     documents: hostedDocumentStore,

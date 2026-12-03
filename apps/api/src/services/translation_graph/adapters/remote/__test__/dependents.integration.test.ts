@@ -113,7 +113,7 @@ describe('the automations a module change would break', () => {
 
   it('an unchanged manifest breaks nothing', async () => {
     const d = await dependents(storedWords);
-    expect(d).toEqual({ breaking: [], hiddenBreaking: 0, checked: 1 });
+    expect(d).toEqual({ breaking: [], hiddenBreaking: 0, unverified: [], hiddenUnverified: 0, checked: 1 });
   });
 
   it('a plugin the automation does not call may go', async () =>
@@ -122,7 +122,7 @@ describe('the automations a module change would break', () => {
   it('an automation the caller may not read is counted, not named', async () => {
     const caller = { for: { userId: randomUUID() as UserId, teamId, access: 'admin' as const, scopes: ['*'], pinnedTeamId: null } };
     const d = await dependents(null, caller);
-    expect(d).toEqual({ breaking: [], hiddenBreaking: 1, checked: 1 });
+    expect(d).toEqual({ breaking: [], hiddenBreaking: 1, unverified: [], hiddenUnverified: 0, checked: 1 });
     readable.add(movementId);
     expect((await dependents(null, caller)).breaking.map((b) => b.name)).toEqual(['tags companies']);
   });

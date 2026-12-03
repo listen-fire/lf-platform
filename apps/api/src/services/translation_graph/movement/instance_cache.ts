@@ -42,6 +42,7 @@ import { getAdapterManifest, hasAdapter, resolveAdapterSlug } from '../adapters/
 import { accessTo } from '../../access/decide';
 import type { CatalogAudience } from './audience';
 import { getRemoteAdapter, rowToManifest } from '../adapters/remote/store';
+import type { ModuleOverride } from '../adapters/remote/team_plugins';
 import {
   instanceSchemaFromDescriptors,
   type AdapterSchemaProjection,
@@ -378,11 +379,13 @@ function freshState(input: {
   credentialsId?: string;
   constructionArgs?: Record<string, string>;
   forceRefresh?: boolean;
+  moduleOverride?: ModuleOverride;
 }): InstanceState {
   const adapterPromise = resolveAdapter({
     adapterType: input.adapterType,
     teamId: input.teamId,
     credentialsId: input.credentialsId,
+    ...(input.moduleOverride !== undefined ? { moduleOverride: input.moduleOverride } : {}),
     ...(input.constructionArgs !== undefined ? { constructionArgs: input.constructionArgs } : {}),
   });
   return {
@@ -509,6 +512,12 @@ export async function cachedAdapterInstance(input: {
    *  they're part of the cache key and flow to construction. */
   constructionArgs?: Record<string, string>;
   forceRefresh?: boolean;
+  /** Build this call's instance fresh and keep it nowhere: a check of what a
+   *  module change would do must not be served an instance built (and kept
+   *  for the TTL) from the module as it is stored. */
+  uncached?: boolean;
+  /** With `uncached`: the module the instance is built from, in place of the stored one. */
+  moduleOverride?: ModuleOverride;
   types?: readonly string[];
 }): Promise<CachedAdapterInstance> {
   // Ahead of the cache: what someone who may use the secret introspected is not served to someone who may not.
@@ -516,13 +525,15 @@ export async function cachedAdapterInstance(input: {
   const key = cacheKey(input);
   if (input.forceRefresh) states.delete(key);
 
-  let state = states.get(key);
+  let state = input.uncached === true ? undefined : states.get(key);
   if (!state || state.expiresAt <= Date.now()) {
     state = freshState(input);
-    states.set(key, state);
-    state.entriesPromise.catch(() => {
-      if (states.get(key) === state) states.delete(key);
-    });
+    if (input.uncached !== true) {
+      states.set(key, state);
+      state.entriesPromise.catch(() => {
+        if (states.get(key) === state) states.delete(key);
+      });
+    }
   }
   const held = state;
 
@@ -772,9 +783,13 @@ async function mayReadWithInstallSecret(input: {
 async function supportsInPlaceUpdateFor(input: {
   adapterType: string;
   teamId: TeamId;
+  moduleOverride?: ModuleOverride;
 }): Promise<boolean> {
   const manifest = getAdapterManifest(input.adapterType);
   if (manifest) return manifest.methods.includes('updateRecord');
+  if (input.moduleOverride?.slug === resolveAdapterSlug(input.adapterType)) {
+    return input.moduleOverride.manifest?.methods.includes('updateRecord') ?? false;
+  }
   try {
     const row = await getRemoteAdapter({ teamId: input.teamId, adapterType: input.adapterType });
     return row ? rowToManifest(row).methods.includes('updateRecord') : false;

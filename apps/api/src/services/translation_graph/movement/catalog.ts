@@ -764,6 +764,13 @@ async function assembleTeamCatalog(
   const notes: string[] = [];
   const gaps: CatalogGap[] = [];
 
+  // A check under a module override reads its adapters fresh: the instance
+  // cache holds them as the module is stored.
+  const adapterInstance = (input: Parameters<typeof cachedAdapterInstance>[0]) =>
+    cachedAdapterInstance({
+      ...input,
+      ...(options.moduleOverride !== undefined ? { uncached: true, moduleOverride: options.moduleOverride } : {}),
+    });
   const override = options.moduleOverride !== undefined ? { override: options.moduleOverride } : {};
   const { manifests } = await teamAdapterManifestSet(teamId, { notes, ...override });
   const teamPlugins = await teamPluginsNoted(teamId, { notes, ...override });
@@ -904,13 +911,13 @@ async function assembleTeamCatalog(
         let instance: CachedAdapterInstance;
         let projection: AdapterSchemaProjection;
         if (options.source === undefined) {
-          instance = await cachedAdapterInstance({
+          instance = await adapterInstance({
             ...base,
             ...(options.types !== undefined ? { types: options.types } : {}),
           });
           projection = instance.projection;
         } else {
-          instance = await cachedAdapterInstance({ ...base, types: [] });
+          instance = await adapterInstance({ ...base, types: [] });
           const supportsInPlaceUpdate =
             manifestBySlug.get(slug)?.methods?.includes('updateRecord') ?? false;
           const chains = chainsForKey(key);
@@ -928,7 +935,7 @@ async function assembleTeamCatalog(
           });
           for (let round = 0; round < 8; round++) {
             demandRounds = Math.max(demandRounds, round + 1);
-            instance = await cachedAdapterInstance({ ...base, types: [...demanded] });
+            instance = await adapterInstance({ ...base, types: [...demanded] });
             // The types the demand round REACHED by traversal — described, but
             // not published off the meta node (a Sheets table behind its
             // spreadsheet). The instance describes them (`reached` in
@@ -1129,7 +1136,7 @@ async function assembleTeamCatalog(
         // full-surface describe there anyway. A coincidence between two facts
         // is not a guarantee about either, and this one expires the moment the
         // eager surface is deleted.
-        let instance = await cachedAdapterInstance({
+        let instance = await adapterInstance({
           ...positionedBase,
           ...(options.source !== undefined ? { types: [] } : {}),
         });
@@ -1160,7 +1167,7 @@ async function assembleTeamCatalog(
         if (options.source !== undefined) {
           const demanded = demandSeed({ entries: instance.rawEntries, sources: scanSources });
           if (demanded.size > 0) {
-            instance = await cachedAdapterInstance({ ...positionedBase, types: [...demanded] });
+            instance = await adapterInstance({ ...positionedBase, types: [...demanded] });
             projection = instanceSchemaFromDescriptors({
               adapterType: t.slug,
               entries: instance.rawEntries,

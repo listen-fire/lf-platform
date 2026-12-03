@@ -120,6 +120,8 @@ export async function validateUnderCarried(input: {
   lane: () => Promise<CheckingLane>;
   team?: Promise<TeamFacts>;
   audience: CatalogAudience;
+  /** One module read as if its manifest were this one, or removed: what a refresh or a removal would do. */
+  moduleOverride?: ModuleOverride;
 }): Promise<TeamMovementValidation> {
   const [lane, team, teamPlugins] = await Promise.all([
     input.lane(),
@@ -133,7 +135,7 @@ export async function validateUnderCarried(input: {
     source: input.source,
     pin: input.pin,
     team,
-    connected: { teamId: input.teamId, modules: modulePlatform() },
+    connected: { teamId: input.teamId, modules: modulePlatform(input.moduleOverride !== undefined ? { moduleOverride: input.moduleOverride } : {}) },
   });
   const lines = input.source.split('\n');
   // A carried diagnostic carries its own release's severity, which the

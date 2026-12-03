@@ -46,6 +46,7 @@ import { askUrl } from '../../asks/store';
 import { mutationDelivery } from '../../knowledge/mutation_outbox/delivery_mode';
 import { moduleHostFor } from '../adapters/builtin_modules';
 import { remoteInstallPieces } from '../adapters/resolve';
+import type { ModuleOverride } from '../adapters/remote/team_plugins';
 import { platformKgStore } from '../adapters/kg_store';
 import { systemRecordsFor } from '../adapters/system/events';
 import { platformSlackChat, platformSlackFile } from '../adapters/slack/platform';
@@ -71,8 +72,8 @@ const actorCandidates = z.array(actorCandidateSchema);
 /** How the platform hosts a carried version's modules: each install as it
  *  hosts its own release's module for the same adapter type, and the parts
  *  its own modules are defined with. A check reads connected systems through
- *  it too. */
-export function modulePlatform(): ModulePlatform {
+ *  it too; with `moduleOverride`, as if one module were that (or gone). */
+export function modulePlatform(options: { moduleOverride?: ModuleOverride } = {}): ModulePlatform {
   return {
     hostFor: ({ adapterType, install, declaration }) =>
       moduleHostFor({ adapterType, install: { ...install, teamId: teamIdSchema.parse(install.teamId) }, declaration }),
@@ -87,7 +88,12 @@ export function modulePlatform(): ModulePlatform {
       readDocument: (ref, { teamId }) => streamFileRef(ref, { teamId: teamIdSchema.parse(teamId) }),
       systemRecords: systemRecordsFor,
       remoteInstall: ({ adapterType, teamId, credentialsId }) =>
-        remoteInstallPieces({ adapterType, teamId: teamIdSchema.parse(teamId), ...(credentialsId !== undefined ? { credentialsId } : {}) }),
+        remoteInstallPieces({
+          adapterType,
+          teamId: teamIdSchema.parse(teamId),
+          ...(credentialsId !== undefined ? { credentialsId } : {}),
+          ...(options.moduleOverride !== undefined ? { moduleOverride: options.moduleOverride } : {}),
+        }),
     },
     log: logger,
     validateResults: inProcessValidationDefault(process.env),
