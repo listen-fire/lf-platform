@@ -1,0 +1,149 @@
+// The adapter page's live read as the browser calls it: what an adapter
+// starts an automation with and offers, read through a credential the reader
+// may use. MCP servers are real local servers speaking the protocol.
+
+import { randomUUID } from 'node:crypto';
+
+import type { Access } from 'principal';
+
+import type { TeamId } from '../../../../generated/kysely/core/Team';
+import type { UserId } from '../../../../generated/kysely/core/User';
+import ExternalServiceType from '../../../../generated/kysely/automations/ExternalServiceType';
+import { getCoreQb } from '../../../../lib/kysely';
+import { Context } from '../../../../services/context';
+import { userPrincipal } from '../../../../services/principal';
+import { ProvisioningService } from '../../../../services/provisioning';
+import { startFakeMcpServer, type FakeMcpServer } from '../../../../scripts/dev/lib/fake_mcp';
+import { cleanupTeam } from '../../../../test/harness/cleanup';
+import { trpc } from '../../trpc';
+
+// The lifecycle hooks call third-party APIs and are not the subject here.
+jest.mock('../../../../services/credentials/credential_lifecycle', () => ({
+  credentialLifecycle: () => undefined,
+}));
+
+import { persistCredential } from '../../../../services/credentials/persist_credential';
+import { listMcpServers, mcpServerAddress } from '../../../../services/translation_graph/adapters/mcp/servers';
+import { adaptersRouter } from '../adapters';
+
+type Person = { userId: UserId; access: Access };
+
+let teamId: TeamId;
+let admin: Person;
+let member: Person;
+let issues: FakeMcpServer;
+let issuesServerId: string;
+let deadServerId: string;
+
+async function makeUser(access: Access): Promise<Person> {
+  const email = `adapters-describe-${randomUUID().slice(0, 8)}@example.com`;
+  const { userId } = await ProvisioningService.provisionUser({ teamId, email, access });
+  return { userId, access };
+}
+
+function callerFor() {
+  return adaptersRouter(trpc.procedure).createCaller({ authorise: async () => {} });
+}
+
+function as<T>(person: Person, fn: (caller: ReturnType<typeof callerFor>) => Promise<T>): Promise<T> {
+  const ctx = new Context();
+  ctx.bindPrincipal(userPrincipal({ userId: person.userId, teamId, access: person.access }));
+  return ctx.runAsync(() => fn(callerFor()));
+}
+
+async function connectMcp(name: string, url: string): Promise<string> {
+  await persistCredential({
+    teamId,
+    userId: member.userId,
+    name,
+    type: ExternalServiceType.MCP,
+    credentials: { url, token: 'issues-token' },
+    use: [{ kind: 'team' }],
+  });
+  const server = (await listMcpServers(teamId)).find((candidate) => candidate.address === mcpServerAddress(url));
+  if (server === undefined) throw new Error(`no MCP server was recorded for ${name}`);
+  return server.id;
+}
+
+beforeAll(async () => {
+  teamId = randomUUID() as TeamId;
+  await getCoreQb(['team'])
+    .insertInto('team')
+    .values({ id: teamId, name: `adapters-describe-${teamId.slice(0, 8)}` })
+    .execute();
+  admin = await makeUser('admin');
+  member = await makeUser('write');
+  issues = await startFakeMcpServer({ kind: 'issues', token: 'issues-token' });
+  issuesServerId = await connectMcp('linear', issues.url);
+  const closed = await startFakeMcpServer({ kind: 'issues', token: 'issues-token' });
+  const closedUrl = closed.url;
+  await closed.close();
+  deadServerId = await connectMcp('gone', closedUrl);
+}, 60_000);
+
+afterAll(async () => {
+  await issues.close();
+  await cleanupTeam(teamId);
+});
+
+describe('adapters.describe', () => {
+  it('describes Schedule from its own walk, with a listen example', async () => {
+    const d = await as(member, (c) => c.describe({ slug: 'cron' }));
+    expect(d).toMatchObject({
+      state: 'catalog',
+      through: null,
+      records: [],
+      listenExample: 'listen to cron-[t:Ticks WHERE t.Schedule == "…"]-> fire `My automation`',
+    });
+    expect(d?.state === 'catalog' ? d.events.map((e) => [e.name, e.fields?.map((f) => f.name)]) : []).toEqual([
+      ['Ticks', ['Fired at', 'Schedule', 'Zone']],
+    ]);
+  });
+
+  it("needs-credential when the only credential is someone else's", async () => {
+    await persistCredential({
+      teamId,
+      userId: admin.userId,
+      name: 'aff_admin_only',
+      type: ExternalServiceType.AFFINITY,
+      credentials: { apiKey: 'k' },
+      use: [{ kind: 'user', userId: admin.userId }],
+    });
+    expect(await as(member, (c) => c.describe({ slug: 'affinity' }))).toEqual({ state: 'needs-credential' });
+  });
+
+  it("reads an MCP server's tools through the caller's own credential", async () => {
+    const d = await as(member, (c) => c.describe({ slug: `mcp:${issuesServerId}` }));
+    expect(d).toMatchObject({ state: 'tools', through: { name: 'linear' } });
+    expect(d?.state === 'tools' ? d.tools.map((t) => t.name) : []).toEqual(['create_issue', 'search_issues']);
+  });
+
+  it('an unreachable MCP server answers failed, and get still answers', async () => {
+    expect(await as(member, (c) => c.describe({ slug: `mcp:${deadServerId}` }))).toEqual({ state: 'failed' });
+    expect(await as(member, (c) => c.get({ slug: `mcp:${deadServerId}` }))).toMatchObject({ kind: 'mcp' });
+  });
+
+  it('answers null for an unknown slug', async () => {
+    expect(await as(member, (c) => c.describe({ slug: 'nope' }))).toBeNull();
+  });
+
+  it('answers null for an MCP server when MCP connections are switched off', async () => {
+    jest.replaceProperty(await import('../../../../services/translation_graph/adapters/mcp/enabled'), 'MCP_CONNECTIONS_ENABLED', false);
+    try {
+      expect(await as(member, (c) => c.describe({ slug: `mcp:${issuesServerId}` }))).toBeNull();
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
+  it('answers null for the knowledge graph when its product does not run', async () => {
+    const was = process.env.LISTEN_FIRE_PRODUCTS;
+    process.env.LISTEN_FIRE_PRODUCTS = 'core,automations,valuations,asks';
+    try {
+      expect(await as(member, (c) => c.describe({ slug: 'kg' }))).toBeNull();
+    } finally {
+      if (was === undefined) delete process.env.LISTEN_FIRE_PRODUCTS;
+      else process.env.LISTEN_FIRE_PRODUCTS = was;
+    }
+  });
+});

@@ -23,7 +23,7 @@ import type { TeamId } from '../../../generated/kysely/core/Team';
 import { memberLabels } from '../../../services/credentials/connect_link';
 import { currentContext } from '../../../services/context';
 import { connectableServices, type ServiceDescription } from '../../../services/credentials/service_description';
-import { needsCredential } from '../../../services/adapter_pages/describe';
+import { describeAdapter, needsCredential, type AdapterDescription } from '../../../services/adapter_pages/describe';
 import { bundledAdapterUsable } from '../../../services/usable_built_ins';
 import { connectWrittenAs } from '../../../services/translation_graph/adapters/builtin_modules';
 import { MCP_CONNECTIONS_ENABLED, MCP_DISABLED_MESSAGE } from '../../../services/translation_graph/adapters/mcp/enabled';
@@ -201,6 +201,31 @@ async function usedByTargetOf(listed: Listed, input: { teamId: TeamId; manifest:
   return { kind: 'mcp', credentialNames };
 }
 
+/** The credentials the caller may use for this adapter, oldest first; for an MCP server, only those placed under it. */
+async function usableCredentialsOf(listed: Listed, teamId: TeamId): Promise<AdapterCredential[]> {
+  const { manifest } = listed;
+  if (manifest === undefined) return [];
+  const rows = await loadCredentialRows(teamId, callerAudience());
+  const named = credentialImportNames({ rows, manifests: [manifest] });
+  return rows.flatMap((row): AdapterCredential[] => {
+    const entry = named[row.name];
+    if (entry === undefined || !entry.adapters.includes(manifest.adapterType)) return [];
+    if (listed.origin === 'mcp' && !listed.server.credentialIds.includes(entry.id)) return [];
+    return [{ id: entry.id, name: row.name }];
+  });
+}
+
+/** The entry a slug names, or null when there is none, it is hidden, or MCP connections are off. */
+async function listedOfSlug(teamId: TeamId, slug: string): Promise<Listed | null> {
+  if (slug.startsWith('mcp:')) {
+    const serverId = mcpServerIdOfSlug(slug);
+    if (serverId === null || !MCP_CONNECTIONS_ENABLED) return null;
+    const server = await getMcpServer({ teamId, id: serverId });
+    return server === null ? null : { origin: 'mcp', server, manifest: MCP_PLATFORM_MANIFEST };
+  }
+  return (await listedFor(teamId)).find((candidate) => listItemOf(candidate).slug === slug) ?? null;
+}
+
 async function detailOf(listed: Listed, teamId: TeamId): Promise<AdapterDetail> {
   const item = listItemOf(listed);
   const server: AdapterDetail['server'] =
@@ -216,15 +241,7 @@ async function detailOf(listed: Listed, teamId: TeamId): Promise<AdapterDetail> 
   if (manifest === undefined) {
     return { ...item, added, use: { kind: 'none' }, credentials: null, connectRef: null, usedBy: [], server, mcp: null };
   }
-  const [services, rows] = await Promise.all([connectableServices(teamId), loadCredentialRows(teamId, callerAudience())]);
-  const named = credentialImportNames({ rows, manifests: [manifest] });
-  const credentials = rows.flatMap((row): AdapterCredential[] => {
-    const entry = named[row.name];
-    if (entry === undefined || !entry.adapters.includes(manifest.adapterType)) return [];
-    // An MCP server's credentials are those placed under it.
-    if (listed.origin === 'mcp' && !listed.server.credentialIds.includes(entry.id)) return [];
-    return [{ id: entry.id, name: row.name }];
-  });
+  const [services, credentials] = await Promise.all([connectableServices(teamId), usableCredentialsOf(listed, teamId)]);
   return {
     ...item,
     added,
@@ -293,14 +310,27 @@ const adaptersRouter = (procedure: typeof trpc.procedure) => {
     /** One adapter, or null when there is none by that name or this deployment could not use it. */
     get: userProcedure.input(z.object({ slug: z.string() })).query(async ({ input }): Promise<AdapterDetail | null> => {
       const teamId = teamOfCall();
-      if (input.slug.startsWith('mcp:')) {
-        const serverId = mcpServerIdOfSlug(input.slug);
-        if (serverId === null || !MCP_CONNECTIONS_ENABLED) return null;
-        const server = await getMcpServer({ teamId, id: serverId });
-        return server === null ? null : detailOf({ origin: 'mcp', server, manifest: MCP_PLATFORM_MANIFEST }, teamId);
-      }
-      const listed = (await listedFor(teamId)).find((candidate) => listItemOf(candidate).slug === input.slug);
-      return listed === undefined ? null : detailOf(listed, teamId);
+      const listed = await listedOfSlug(teamId, input.slug);
+      return listed === null ? null : detailOf(listed, teamId);
+    }),
+
+    /**
+     * What one adapter offers, read live through the first credential the
+     * caller may use: null for an entry that is unknown, hidden, or whose
+     * manifest cannot be read.
+     */
+    describe: userProcedure.input(z.object({ slug: z.string() })).query(async ({ input }): Promise<AdapterDescription | null> => {
+      const teamId = teamOfCall();
+      const listed = await listedOfSlug(teamId, input.slug);
+      if (listed === null || listed.manifest === undefined) return null;
+      const [first] = await usableCredentialsOf(listed, teamId);
+      return describeAdapter({
+        teamId,
+        audience: callerAudience(),
+        manifest: listed.manifest,
+        credentialName: first?.name ?? null,
+        as: listed.origin === 'mcp' ? 'tools' : 'catalog',
+      });
     }),
 
     /** Whether an address opens its MCP server with no sign-in, for the add form to say so. */
@@ -327,6 +357,7 @@ const adaptersRouter = (procedure: typeof trpc.procedure) => {
 decidesEach('adapters', {
   list: EXEMPT.teamCatalog,
   get: { exempt: 'team catalog; the automations it names are only those the caller may read' },
+  describe: { exempt: 'describes a team catalog entry through a credential the caller may use, chosen among those alone' },
   probeMcpAddress: { exempt: 'asks an address for its tools once with no token, through the public-address guard; stores nothing' },
   removeMcpServer: { exempt: 'a team admin removes an MCP server of the team catalog that no credential uses' },
 });
