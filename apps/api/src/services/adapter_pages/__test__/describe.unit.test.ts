@@ -1,8 +1,10 @@
 // The page's live read of an adapter that walks, where the root's walk stops
 // short of its events: Affinity announces each record's `Changes` one hop
 // down, on the type a root collection lands on. The catalog is stood in for,
-// answering the way a container-shaped adapter does: an unscoped describe
-// leaves every type undescribed, a scoped one describes the types it names.
+// answering the way the engine does for a container-shaped adapter: an
+// unscoped describe leaves every type undescribed, a scoped one describes the
+// types it names and leaves a published entry type it does not name (each of
+// Affinity's change types) out of the answer altogether.
 
 import type { InstanceSchema } from 'movement-lang';
 import type { AdapterManifest } from 'movement-engine/public/adapter';
@@ -27,15 +29,20 @@ const ROOT: WalkedNode = {
 
 const undescribed = { properties: {}, edges: {}, undescribed: true };
 
-/** The instance's schema with each named type described, the rest undescribed. */
+/**
+ * The instance's schema with each named type described. Unscoped, every type
+ * is undescribed; scoped, the change type is absent unless named, as the
+ * engine's projection gives no position to an entry type outside the scope.
+ */
 function schemaFor(types: readonly string[] | undefined): InstanceSchema {
   const named = new Set(types ?? []);
+  const change = { properties: { Kind: 'text' as const, Field: 'text' as const }, edges: {} };
   return {
     positions: {
       Organization: named.has('Organization')
         ? { properties: { Name: 'text' }, edges: { Changes: { target: 'Organization Change', listenable: true, description: 'What happens to this organization' } } }
         : undescribed,
-      'Organization Change': named.has('Organization Change') ? { properties: { Kind: 'text', Field: 'text' }, edges: {} } : undescribed,
+      ...(types === undefined ? { 'Organization Change': undescribed } : named.has('Organization Change') ? { 'Organization Change': change } : {}),
     },
     collections: { Organization: { target: 'Organization' } },
     writableRoots: {},
@@ -104,6 +111,21 @@ describe('describeAdapter, for an adapter whose events are one hop below its roo
     });
     const d = await describeAffinity();
     expect(d).toMatchObject({ state: 'catalog', events: [] });
+    expect(d.state === 'catalog' ? d.records.map((r) => r.name) : []).toEqual(['Organization']);
+  });
+
+  it('keeps the root\'s own events when reading the events one hop down throws', async () => {
+    const rootWithEvent: WalkedNode = {
+      ...ROOT,
+      edges: [...ROOT.edges, { name: 'Notes', description: 'A note is added', cardinality: 'many', readable: false, writable: false, listenable: true }],
+    };
+    mockDescribe.mockImplementation(async ({ types }: { types?: string[] }) =>
+      // A scoped answer in a shape the page does not expect: no positions at all.
+      types === undefined ? { node: rootWithEvent, schema: schemaFor(undefined), notes: [] } : { schema: { collections: {}, writableRoots: {} }, notes: [] },
+    );
+    const d = await describeAffinity();
+    expect(d).toMatchObject({ state: 'catalog', through: { name: 'main_affinity' } });
+    expect(d.state === 'catalog' ? d.events : []).toEqual([{ name: 'Notes', description: 'A note is added', fields: null }]);
     expect(d.state === 'catalog' ? d.records.map((r) => r.name) : []).toEqual(['Organization']);
   });
 });

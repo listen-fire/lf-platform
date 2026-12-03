@@ -104,7 +104,7 @@ export function offerOfNode(input: { node: WalkedNode; methods: readonly string[
 }
 
 /** A described position, or null where nobody has looked at it. */
-function describedPosition(schema: InstanceSchema, type: string): PositionSchema | null {
+export function describedPosition(schema: InstanceSchema, type: string): PositionSchema | null {
   const position = schema.positions[type];
   return position === undefined || position.undescribed === true ? null : position;
 }

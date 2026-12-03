@@ -5,7 +5,7 @@ import type { CatalogAudience } from '../translation_graph/movement/audience';
 import { describedConnectionOf, describeMovementInstance } from '../translation_graph/movement/catalog';
 import { resolveStubLandings, within } from '../translation_graph/movement/describe_connection';
 import type { WalkedNode } from '../translation_graph/movement/walk';
-import { eventsBelowRoot, listenExample, offerOfNode, offerOfSchema, toolsOfNode, toolsOfSchema, type OfferedEvent, type OfferedRecordType, type OfferedTool } from './offer';
+import { describedPosition, eventsBelowRoot, listenExample, offerOfNode, offerOfSchema, toolsOfNode, toolsOfSchema, type OfferedEvent, type OfferedRecordType, type OfferedTool } from './offer';
 
 /** Whether a program must name a credential to connect the adapter. */
 export function needsCredential(manifest: AdapterManifest): boolean {
@@ -61,7 +61,8 @@ export async function describeAdapter(input: {
 
   const [node, below] = await Promise.all([
     resolveStubLandings({ teamId, audience, system: adapter, ...(input.credentialName !== null ? { connection: input.credentialName } : {}), node: described.node, timeoutMs: DESCRIBE_TIMEOUT_MS }),
-    within(eventsOneHopDown({ teamId, audience, adapter, credential, root: described.node }), DESCRIBE_TIMEOUT_MS).then((events) => events ?? []),
+    // Extra events: when they cannot be read, the page still shows the root's.
+    within(eventsOneHopDown({ teamId, audience, adapter, credential, root: described.node }).catch(() => null), DESCRIBE_TIMEOUT_MS).then((events) => events ?? []),
   ]);
   const offer = offerOfNode({ node, methods: manifest.methods });
   return {
@@ -79,7 +80,8 @@ export async function describeAdapter(input: {
  * landings come without their onward edges. A walking adapter's unscoped
  * schema may leave every type undescribed, so the landing types are described
  * by name, then the types their listenable edges land on, for those events'
- * fields. Both reads share one `DESCRIBE_TIMEOUT_MS`; past it the page goes without.
+ * fields: a scoped read leaves a type outside its scope undescribed or out of
+ * the answer altogether (an entry type, such as Affinity's change types). Both reads share one `DESCRIBE_TIMEOUT_MS`; past it the page goes without.
  */
 async function eventsOneHopDown(input: {
   teamId: TeamId;
@@ -98,7 +100,7 @@ async function eventsOneHopDown(input: {
   const first = await schemaOf(landingTypes);
   if (first === null) return [];
   const eventTypes = landingTypes.flatMap((type) =>
-    Object.values(first.positions[type]?.edges ?? {}).flatMap((edge) => (edge.listenable === true && first.positions[edge.target]?.undescribed === true ? [edge.target] : [])),
+    Object.values(first.positions[type]?.edges ?? {}).flatMap((edge) => (edge.listenable === true && describedPosition(first, edge.target) === null ? [edge.target] : [])),
   );
   const schema = eventTypes.length === 0 ? first : ((await schemaOf([...new Set([...landingTypes, ...eventTypes])])) ?? first);
   return eventsBelowRoot({ schema, from });
