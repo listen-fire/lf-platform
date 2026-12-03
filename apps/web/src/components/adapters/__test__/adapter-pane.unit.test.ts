@@ -7,6 +7,7 @@ import { ExternalServiceType } from '#trpc';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { AdapterDetail } from '../adapter-items';
+import { credentialPrefill } from '../adapter-items';
 import { AdapterDetailView } from '../adapter-pane';
 
 const SCHEDULE: AdapterDetail = {
@@ -82,5 +83,30 @@ describe('AdapterDetailView', () => {
     const html = render(WITH_USED_BY);
     expect(html).toContain('Used by');
     expect(html).toContain('href="/movements/m1"');
+  });
+
+  it('shows only the Add credential button for an empty list', () => {
+    const html = render({ ...AFFINITY, credentials: [] }, { onAddCredential: () => {} });
+    expect(html).toContain('Credentials');
+    expect(html).toContain('Add credential');
+    expect(html).not.toContain('None yet');
+  });
+
+  it('leaves the Credentials section out when none can be added and none exist', () => {
+    const html = render({ ...AFFINITY, credentials: [], connectRef: null }, { onAddCredential: () => {} });
+    expect(html).not.toContain('Credentials');
+    expect(html).not.toContain('None yet');
+  });
+});
+
+describe('credentialPrefill', () => {
+  const MCP: AdapterDetail = { ...AFFINITY, kind: 'mcp', mcp: { serverId: 's1', credentialCount: 1, address: 'https://mcp.example.com/mcp' } };
+
+  it('starts an MCP server credential at its stored address', () => {
+    expect(credentialPrefill(MCP)).toEqual({ url: 'https://mcp.example.com/mcp' });
+  });
+
+  it('starts any other adapter empty', () => {
+    expect(credentialPrefill(AFFINITY)).toBeUndefined();
   });
 });

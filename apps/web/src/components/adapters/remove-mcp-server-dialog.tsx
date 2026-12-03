@@ -3,11 +3,19 @@
 // Remove an MCP server from the team's list. Offered only once no credential uses it.
 
 import { useState } from 'react';
+import { TRPCClientError } from '@trpc/client';
 
 import { trpc } from '@/lib/trpc';
 import { Modal } from '@/components/ontology/modal';
 import { Button } from '@/components/ui';
-import { FOOTER, FOOTER_BUTTON, failureText } from '@/components/modules/add-your-own-dialog';
+import { FOOTER, FOOTER_BUTTON } from '@/components/modules/add-your-own-dialog';
+
+function removeFailure(cause: unknown): string {
+  const code = cause instanceof TRPCClientError ? cause.data?.code : undefined;
+  if (code === 'FORBIDDEN') return 'Only team admins can remove an MCP server.';
+  if (code === 'PRECONDITION_FAILED' || code === 'NOT_FOUND') return cause instanceof Error ? cause.message : 'This server cannot be removed now.';
+  return "Couldn't remove this server. Please try again.";
+}
 
 export function RemoveMcpServerDialog({
   open,
@@ -34,7 +42,7 @@ export function RemoveMcpServerDialog({
       onRemoved();
       onClose();
     } catch (cause) {
-      setError(failureText(cause, 'remove this server'));
+      setError(removeFailure(cause));
     } finally {
       setBusy(false);
     }

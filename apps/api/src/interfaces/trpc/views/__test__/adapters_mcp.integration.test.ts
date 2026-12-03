@@ -112,6 +112,11 @@ describe('MCP servers in the adapters view', () => {
     expect(shown).not.toMatch(/secret/);
   });
 
+  it('carries the stored address, without its query string', async () => {
+    const detail = await as(alice, (c) => c.get({ slug: `mcp:${serverId}` }));
+    expect(detail?.mcp?.address).toBe('https://mcp.example.com/mcp');
+  });
+
   it('shows each person the credentials they may use, and counts them all', async () => {
     expect(await as(bob, (c) => c.get({ slug: `mcp:${serverId}` }))).toMatchObject({
       kind: 'mcp',

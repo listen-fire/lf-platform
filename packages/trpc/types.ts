@@ -2287,9 +2287,11 @@ export interface AdapterDetail extends AdapterListItem {
         lastRead: string | null;
         problem: string | null;
     } | null;
+    /** `address` is the stored one, never with a query string. */
     mcp: {
         serverId: string;
         credentialCount: number;
+        address: string;
     } | null;
 }
 

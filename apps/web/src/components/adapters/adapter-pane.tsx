@@ -19,7 +19,7 @@ import { Card, Code, CopyButton, Row, SkeletonPane } from '@/components/credenti
 import { MoreMenu } from '@/components/list-detail/more-menu';
 import { ManageModule } from '@/components/modules/manage-module';
 
-import { addedLine, mcpRemainingNote, type AdapterDetail } from './adapter-items';
+import { addedLine, credentialPrefill, mcpRemainingNote, type AdapterDetail } from './adapter-items';
 import { adapterIconType } from './adapter-list';
 import { RemoveMcpServerDialog } from './remove-mcp-server-dialog';
 
@@ -38,6 +38,7 @@ export function AdapterDetailView({
   menu?: ReactNode;
   onAddCredential?: () => void;
 }) {
+  const canAdd = detail.connectRef !== null && onAddCredential !== undefined;
   return (
     <PaneBody>
       <div className="mb-[18px] flex items-start gap-3.5">
@@ -67,22 +68,19 @@ export function AdapterDetailView({
         </Card>
       )}
 
-      {detail.credentials !== null && (
+      {detail.credentials !== null && (detail.credentials.length > 0 || canAdd) && (
         <Card>
           <Row
             label="Credentials"
             end={
-              detail.connectRef !== null &&
-              onAddCredential !== undefined && (
+              canAdd && (
                 <Button type="button" size="sm" onClick={onAddCredential}>
                   Add credential
                 </Button>
               )
             }
           >
-            {detail.credentials.length === 0 ? (
-              <span className="text-gray-400">None yet</span>
-            ) : (
+            {detail.credentials.length > 0 && (
               <div className="flex min-w-0 flex-wrap gap-1.5">
                 {detail.credentials.map((credential) => (
                   <Link key={credential.id} href={`/credentials/${encodeURIComponent(credential.id)}`} className={`${CHIP} font-mono`}>
@@ -176,8 +174,7 @@ export function AdapterPane({ slug }: { slug: string }) {
           open={adding}
           onClose={() => setAdding(false)}
           initial={data.connectRef}
-          // The server's stored address has no query string, so the person types only their token.
-          {...(data.kind === 'mcp' && data.server !== null ? { prefill: { url: data.server.address } } : {})}
+          prefill={credentialPrefill(data)}
           onSaved={() => void utils.views.adapters.invalidate()}
         />
       )}

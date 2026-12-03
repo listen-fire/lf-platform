@@ -86,7 +86,8 @@ export interface AdapterDetail extends AdapterListItem {
   usedBy: { id: string; name: string }[];
   /** Where an installed server is served from; null for any other kind. */
   server: { address: string; lastRead: string | null; problem: string | null } | null;
-  mcp: { serverId: string; credentialCount: number } | null;
+  /** `address` is the stored one, never with a query string. */
+  mcp: { serverId: string; credentialCount: number; address: string } | null;
 }
 
 /** Methods that let a movement read data back out of the system. */
@@ -250,7 +251,10 @@ async function detailOf(listed: Listed, teamId: TeamId): Promise<AdapterDetail> 
     connectRef: connectRefOf(manifest, services),
     usedBy: await automationsUsing({ teamId, target: await usedByTargetOf(listed, { teamId, manifest }), audience: callerAudience() }),
     server,
-    mcp: listed.origin === 'mcp' ? { serverId: listed.server.id, credentialCount: listed.server.credentialIds.length } : null,
+    mcp:
+      listed.origin === 'mcp'
+        ? { serverId: listed.server.id, credentialCount: listed.server.credentialIds.length, address: listed.server.address }
+        : null,
   };
 }
 

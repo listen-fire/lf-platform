@@ -59,3 +59,8 @@ export function addedLine(detail: Pick<AdapterDetail, 'kind' | 'added'>): string
 export function mcpRemainingNote(count: number): string {
   return count === 1 ? '1 credential still uses it' : `${count} credentials still use it`;
 }
+
+/** What "Add credential" starts with: an MCP server's stored address, so the person types only their token. */
+export function credentialPrefill(detail: Pick<AdapterDetail, 'kind' | 'mcp'>): Record<string, string> | undefined {
+  return detail.kind === 'mcp' && detail.mcp !== null ? { url: detail.mcp.address } : undefined;
+}
