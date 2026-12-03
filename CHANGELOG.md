@@ -16,10 +16,16 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 ## [Unreleased]
 
 <!-- add merged PRs here -->
-- **A run keeps up to 4 MB of step values** (it was 256 KB, the engine's default), so a long loop no longer runs out partway.
-- **A run that succeeded keeps its step values 7 days; any other run keeps them for the team's chosen period.** A succeeded run's 7 days count from when it succeeded, so a run that parked for a week keeps its early values. A team that chose 7 days keeps every run's values 7 days. The first hourly sweep after upgrading deletes the values of succeeded runs that are already older than 7 days.
+
+## [0.16.9] - 2026-12-03
+
+The run debugger keeps and shows more of what a run saw. No migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`. Takes listen-fire 0.16.4.
+
+- **A run keeps up to 4 MB of step values** (it was 256 KB), so a long loop no longer runs out partway.
+- **A run that succeeded keeps its step values 7 days; any other run keeps them for the team's chosen period.** A succeeded run's 7 days count from when it succeeded, so a run that parked for a week keeps its early values. A team that chose 7 days keeps every run's values 7 days. **The first hourly sweep after upgrading deletes the step values of succeeded runs that are already older than 7 days.**
 - **The run debugger says when a run's value limit ran out.** A value the limit left out reads "the run's value limit ran out before this step", and a line above the panels says how many steps kept no values. "Values not kept" now means only that the values are off or were deleted.
-- **A graph a run builds shows what it holds at each step** in the run debugger, rebuilt from the writes into it, and those writes say "written" rather than "not landed". Where a write cannot be shown exactly (a merge by `unique by`, or iterations of a walk, `map`, `filter`, `reduce`, `sort`, `List.groupBy` or `List.keyBy` that were not recorded), the graph says some writes into it are not shown, and which iterations were not recorded. Needs listen-fire 0.16.4, whose trace names the graph each write went into; runs recorded before it show the graph as it was bound.
+- **A graph a run builds shows what it holds at each step**, rebuilt from the writes into it, and those writes say "written" rather than "not landed". Where a write cannot be shown exactly (a merge by `unique by`, or iterations of a loop that were not recorded), the graph says some writes into it are not shown, and which iterations. Runs recorded before this release show the graph as it was when first set.
+- **A function passed to `map`, `filter`, `reduce`, `sort`, `List.groupBy` or `List.keyBy` shows its parameter** (the `e` in `(e) => ...`) on each recorded pass, as a walk's name already did. A loop still records its first 20 passes.
 
 ## [0.16.8] - 2026-12-03
 
@@ -2422,7 +2428,8 @@ Releases before v0.11 are kept one file per minor line, newest first:
 - [v0.2.x](docs/changelog/v0.2.md) (v0.2.0)
 - [v0.1.x](docs/changelog/v0.1.md) (v0.1.0 to v0.1.2)
 
-[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.8...HEAD
+[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.9...HEAD
+[0.16.9]: https://github.com/listen-fire/lf-platform/compare/v0.16.8...v0.16.9
 [0.16.8]: https://github.com/listen-fire/lf-platform/compare/v0.16.7...v0.16.8
 [0.16.7]: https://github.com/listen-fire/lf-platform/compare/v0.16.6...v0.16.7
 [0.16.6]: https://github.com/listen-fire/lf-platform/compare/v0.16.5...v0.16.6
