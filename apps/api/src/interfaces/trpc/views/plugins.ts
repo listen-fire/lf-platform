@@ -20,7 +20,7 @@ import { offeredPlugins, type OfferedPlugin } from '../../../services/translatio
 import { RemoteAdapterManifestFile } from '../../../services/translation_graph/adapters/remote/manifest';
 import { teamPluginSpecsOf } from '../../../services/translation_graph/adapters/remote/plugin_specs_check';
 import { listRemoteAdapters, type RemoteAdapterRow } from '../../../services/translation_graph/adapters/remote/store';
-import { teamPluginSet } from '../../../services/translation_graph/adapters/remote/team_plugins';
+import { teamPluginSet, type SkippedPackage } from '../../../services/translation_graph/adapters/remote/team_plugins';
 import { pluginImportLine } from '../../../services/translation_graph/movement/plugin_text';
 import { platformPluginSpecs } from '../../../services/translation_graph/movement/plugin_specs';
 import { EXEMPT, decidesEach } from '../../access_route';
@@ -37,6 +37,8 @@ export interface PluginPackageItem {
   /** The names a program imports the package's plugins by. */
   pluginNames: string[];
   state: 'ready' | 'unreadable';
+  /** Which problem left a team package unused; null when it is ready. */
+  kind: SkippedPackage['kind'] | null;
   /** Why a team package is unreadable. */
   reason: string | null;
 }
@@ -63,7 +65,7 @@ function bundledPackages(): ListedPackage[] {
     byPackage.set(spec.package, { ...byPackage.get(spec.package), [key]: spec });
   }
   return [...byPackage].map(([tag, specs]) => ({
-    item: { package: tag, description: null, origin: 'bundled', slug: null, pluginCount: Object.keys(specs).length, pluginNames: programNames(specs), state: 'ready', reason: null },
+    item: { package: tag, description: null, origin: 'bundled', slug: null, pluginCount: Object.keys(specs).length, pluginNames: programNames(specs), state: 'ready', kind: null, reason: null },
     specs,
     team: null,
   }));
@@ -83,6 +85,7 @@ async function teamPackages(teamId: TeamId): Promise<ListedPackage[]> {
         pluginCount: Object.keys(held.specs).length,
         pluginNames: programNames(held.specs),
         state: 'ready',
+        kind: null,
         reason: null,
       },
       specs: held.specs,
@@ -104,6 +107,7 @@ async function teamPackages(teamId: TeamId): Promise<ListedPackage[]> {
           pluginCount: Object.keys(specs).length,
           pluginNames: programNames(specs),
           state: 'unreadable',
+          kind: skipped.kind,
           reason: skipped.reason,
         },
         specs,

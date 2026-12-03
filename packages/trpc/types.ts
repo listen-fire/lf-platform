@@ -837,6 +837,19 @@ export interface HoldingRow {
 
 export type InvestmentStatus = 'active' | 'realised';
 
+export interface SkippedPackage {
+    slug: string;
+    package: string;
+    /** `specs-refused`: this release's checker cannot read its specs.
+     *  `package-held`: an earlier module (by slug) already serves the package.
+     *  `package-reserved`: the tag is Listen-Fire's own (a row stored by hand
+     *  skipped the install's check).
+     *  `name-taken`: a plugin's program name is one the platform or an earlier
+     *  module already serves, which would make its bare import ambiguous. */
+    kind: 'specs-refused' | 'package-held' | 'package-reserved' | 'name-taken';
+    reason: string;
+}
+
 export interface PluginPackageItem {
     package: string;
     description: string | null;
@@ -847,6 +860,8 @@ export interface PluginPackageItem {
     /** The names a program imports the package's plugins by. */
     pluginNames: string[];
     state: 'ready' | 'unreadable';
+    /** Which problem left a team package unused; null when it is ready. */
+    kind: SkippedPackage['kind'] | null;
     /** Why a team package is unreadable. */
     reason: string | null;
 }

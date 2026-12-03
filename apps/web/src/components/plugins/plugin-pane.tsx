@@ -12,7 +12,7 @@ import { PaneBody } from '@/components/credentials/credential-detail';
 import { PaneMessage } from '@/components/credentials/credential-pane';
 import { Card, Row, SkeletonPane } from '@/components/credentials/detail-sections';
 
-import type { PluginAddress, PluginDetail } from './plugin-items';
+import { skipNoteOf, type PluginAddress, type PluginDetail } from './plugin-items';
 
 function fetchedDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -46,6 +46,7 @@ function PluginEntry({ plugin }: { plugin: PluginDetail['plugins'][number] }) {
 }
 
 export function PluginDetailView({ detail }: { detail: PluginDetail }) {
+  const skip = skipNoteOf(detail);
   return (
     <PaneBody>
       <div className="mb-[18px] flex flex-wrap items-center gap-3.5">
@@ -55,18 +56,16 @@ export function PluginDetailView({ detail }: { detail: PluginDetail }) {
         <div className="min-w-[8rem] flex-1">
           <div className="flex items-center gap-2">
             <span className="truncate text-[15px] font-semibold text-gray-900 @[460px]:text-[17px]">{detail.package}</span>
-            {detail.state === 'unreadable' && <Badge tone="amber">Can&apos;t be read</Badge>}
+            {skip !== null && <Badge tone="amber">{skip.label}</Badge>}
           </div>
           {detail.description !== null && <div className="mt-0.5 text-gray-500">{detail.description}</div>}
         </div>
       </div>
 
-      {detail.state === 'unreadable' && (
+      {skip !== null && (
         <Card>
           <Row label="Problem">
-            <span className="text-amber-700">
-              This release can&apos;t read this module&apos;s plugins: {detail.reason ?? 'unknown reason'}. Refresh it from its server.
-            </span>
+            <span className="text-amber-700">{skip.text}</span>
           </Row>
         </Card>
       )}

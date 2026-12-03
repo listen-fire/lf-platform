@@ -39,8 +39,59 @@ export function packageOfSegments(segments: string[]): string {
   return segments.map(decoded).join('/');
 }
 
-export function sameItem(item: PluginListItem, address: PluginAddress): boolean {
-  return item.package === address.package && (address.slug === null || item.slug === address.slug);
+/** The one item an address chose. A bare package address (no module) chooses the working module over a skipped twin. */
+export function chosenItem(items: PluginListItem[], address: PluginAddress): PluginListItem | null {
+  const named = items.filter((item) => item.package === address.package && (address.slug === null || item.slug === address.slug));
+  return named.find((item) => item.state === 'ready') ?? named[0] ?? null;
+}
+
+export type PluginSkipKind = NonNullable<PluginListItem['kind']>;
+
+interface SkipNote {
+  /** The short label on a row and in the pane header. */
+  label: string;
+  /** What is wrong, and what to do about it; `reason` is the server's own detail. */
+  explain: (reason: string) => string;
+}
+
+const withoutTrailingStop = (text: string) => text.replace(/[.\s]+$/, '');
+
+function skipNote(kind: PluginSkipKind): SkipNote {
+  switch (kind) {
+    case 'name-taken':
+      return {
+        label: 'Not in use',
+        explain: (reason) =>
+          `A plugin name from this module is already used by another plugin on your team (${withoutTrailingStop(reason)}). Rename it on the server, then refresh it.`,
+      };
+    case 'package-held':
+      return {
+        label: 'Not in use',
+        explain: (reason) => `Another installed module already serves this package (${withoutTrailingStop(reason)}). Its plugins are not available from this module.`,
+      };
+    case 'package-reserved':
+      return {
+        label: 'Not in use',
+        explain: (reason) =>
+          `Packages starting with @lf/ or @lf-platform/ belong to Listen-Fire (${withoutTrailingStop(reason)}). Rename the package on the server, then refresh it.`,
+      };
+    case 'specs-refused':
+      return {
+        label: "Can't be read",
+        explain: (reason) => `This release can't read this module's plugin specs (${withoutTrailingStop(reason)}). Refresh it from its server.`,
+      };
+    default: {
+      const unreachable: never = kind;
+      return unreachable;
+    }
+  }
+}
+
+/** What to tell a person about a package its module left unused; null for a ready one. */
+export function skipNoteOf(item: Pick<PluginListItem, 'kind' | 'reason'>): { label: string; text: string } | null {
+  if (item.kind === null) return null;
+  const note = skipNote(item.kind);
+  return { label: note.label, text: note.explain(item.reason ?? 'no reason given') };
 }
 
 export function addressOf(item: PluginListItem): PluginAddress {

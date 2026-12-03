@@ -194,6 +194,7 @@ describe('views.plugins', () => {
       origin: 'team',
       slug: 'words',
       state: 'ready',
+      kind: null,
       reason: null,
       pluginCount: 2,
       pluginNames: expect.arrayContaining(['initials', 'is_short']),
@@ -215,7 +216,7 @@ describe('views.plugins', () => {
     const broken = { ...first, spec: { ...first.spec, argTypes: { name: { kind: 'noSuchKind' } } } };
     mockRows.mockResolvedValue([{ ...wordsRow, manifest: { ...manifest, plugins: { ...manifest.plugins, plugins: [broken, ...rest] } }, updated_at: new Date(1) }]);
     const item = (await plugins().list()).packages.find((candidate) => candidate.package === '@acme/words');
-    expect(item).toMatchObject({ origin: 'team', slug: 'words', state: 'unreadable', reason: expect.any(String) });
+    expect(item).toMatchObject({ origin: 'team', slug: 'words', state: 'unreadable', kind: 'specs-refused', reason: expect.any(String) });
   });
 
   it('gives a package its import line, its plugins and where it is served', async () => {
@@ -232,8 +233,16 @@ describe('views.plugins', () => {
     const claimsBundled = rowOf(
       RemoteAdapterManifestFile.parse({ ...words, adapterType: 'zz_claims_web', plugins: { ...words.plugins, package: '@lf/web' } }),
     );
-    mockRows.mockResolvedValue([wordsRow, twin, claimsBundled]);
+    const sameNames = rowOf(
+      RemoteAdapterManifestFile.parse({ ...words, adapterType: 'zz_same_names', plugins: { ...words.plugins, package: '@acme/other' } }),
+    );
+    mockRows.mockResolvedValue([wordsRow, twin, claimsBundled, sameNames]);
     const { packages } = await plugins().list();
+    const kindOf = (slug: string) => packages.find((item) => item.slug === slug)?.kind;
+    expect(kindOf('words')).toBeNull();
+    expect(kindOf('words_twin')).toBe('package-held');
+    expect(kindOf('zz_claims_web')).toBe('package-reserved');
+    expect(kindOf('zz_same_names')).toBe('name-taken');
     expect(packages.filter((item) => item.package === '@acme/words').map((item) => [item.slug, item.state])).toEqual(
       expect.arrayContaining([
         ['words', 'ready'],

@@ -7,7 +7,7 @@ import { Puzzle } from 'lucide-react';
 import { ListSearch } from '@/components/list-detail/list-search';
 import { Badge } from '@/components/ui';
 
-import { pluginHref, pluginMatches, sameItem, sortedPlugins, type PluginAddress, type PluginListItem } from './plugin-items';
+import { pluginHref, chosenItem, pluginMatches, skipNoteOf, sortedPlugins, type PluginAddress, type PluginListItem } from './plugin-items';
 
 function PluginRow({ item, selected }: { item: PluginListItem; selected: boolean }) {
   return (
@@ -26,7 +26,7 @@ function PluginRow({ item, selected }: { item: PluginListItem; selected: boolean
         </div>
         <div className="mt-0.5 truncate text-gray-500">
           {item.state === 'unreadable' ? (
-            <span className="text-amber-700">Can&apos;t be read</span>
+            <span className="text-amber-700">{skipNoteOf(item)?.label ?? 'Not in use'}</span>
           ) : (
             `${item.pluginCount} ${item.pluginCount === 1 ? 'plugin' : 'plugins'}`
           )}
@@ -40,6 +40,7 @@ export function PluginList({ items, selected }: { items: PluginListItem[]; selec
   const [query, setQuery] = useState('');
   const sorted = useMemo(() => sortedPlugins(items), [items]);
   const shown = useMemo(() => sorted.filter((item) => pluginMatches(item, query)), [sorted, query]);
+  const selectedItem = selected === null ? null : chosenItem(sorted, selected);
   const narrowed = query.trim() !== '';
 
   return (
@@ -64,7 +65,7 @@ export function PluginList({ items, selected }: { items: PluginListItem[]; selec
           <div className="px-4 py-6 text-center text-[13px] text-gray-400">No plugins match</div>
         ) : (
           shown.map((item) => (
-            <PluginRow key={`${item.package}/${item.slug ?? ''}`} item={item} selected={selected !== null && sameItem(item, selected)} />
+            <PluginRow key={`${item.package}/${item.slug ?? ''}`} item={item} selected={item === selectedItem} />
           ))
         )}
       </div>
