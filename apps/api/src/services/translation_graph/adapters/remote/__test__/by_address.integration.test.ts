@@ -83,6 +83,7 @@ describe('a module by its address', () => {
           importLine: 'import { `@acme/words` as words } from plugins',
           plugins: expect.arrayContaining([
             expect.objectContaining({ call: 'words.initials', args: [{ name: 'name', type: 'text', required: true }] }),
+            expect.objectContaining({ call: 'words.isShort' }),
           ]),
         },
       },

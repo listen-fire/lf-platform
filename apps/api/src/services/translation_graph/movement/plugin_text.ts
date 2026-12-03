@@ -4,7 +4,8 @@
 // `dict(text)`), so a page about a plugin and a diagnostic about its call
 // read alike.
 
-import { neverAsAny, type PluginArgType, type PluginSpec, type SchemaFieldType, type SchemaPositionRef } from 'movement-lang';
+import { neverAsAny, pluginProgramNameOf, type PluginArgType, type PluginSpec, type SchemaFieldType, type SchemaPositionRef } from 'movement-lang';
+import { pluginName } from 'movement-lang/parser/surface';
 
 /** A member of a union is parenthesised where it would otherwise read as part
  *  of a bigger type (`(text | number)[]`, `(text | null) & Brand<…>`). */
@@ -119,4 +120,10 @@ export function pluginAlias(packageTag: string): string {
 
 export function pluginImportLine(packageTag: string): string {
   return `import { \`${packageTag}\` as ${pluginAlias(packageTag)} } from plugins`;
+}
+
+/** A plugin's call after its package's import line, as the checker binds the
+ *  member: the language's own plugin name, so `is-short` is `words.isShort`. */
+export function pluginCall(packageTag: string, plugin: { key: string; spec: PluginSpec }): string {
+  return `${pluginAlias(packageTag)}.${pluginName(pluginProgramNameOf(plugin.key, plugin.spec))}`;
 }

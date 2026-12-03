@@ -36,7 +36,8 @@ describe("a team's plugins in the handbook", () => {
     expect(chapter?.title).toBe("@acme/words (your team's plugins)");
     expect(chapter?.content).toContain('import { `@acme/words` as words } from plugins');
     expect(chapter?.content).toContain('words.initials(name: text)');
-    expect(chapter?.content).toContain('words.is_short(text: text)');
+    expect(chapter?.content).toContain('words.isShort(text: text)');
+    expect(chapter?.content).not.toContain('is_short');
     expect(chapter?.content).toContain('Answers `boolean`.');
     expect(chapter?.content).toContain('The initials of a name');
     expect(chapter?.content).toContain('Not priced.');

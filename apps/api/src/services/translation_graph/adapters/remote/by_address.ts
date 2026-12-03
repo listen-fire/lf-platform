@@ -17,7 +17,7 @@ import { getAutomationsQb } from '../../../../lib/kysely';
 import type { HostLookup } from '../../../../lib/net/public_address';
 import { publicFetch } from '../../../../lib/net/public_fetch';
 import type { CatalogAudience } from '../../movement/audience';
-import { pluginAlias, pluginArgTypeText, pluginImportLine, pluginOutputText } from '../../movement/plugin_text';
+import { pluginArgTypeText, pluginCall, pluginImportLine, pluginOutputText } from '../../movement/plugin_text';
 import { loadRemoteAdapterSecret } from '../resolve';
 import { installRemoteAdapterFromManifest } from './install';
 import { dependentAutomations, type Dependents } from './dependents';
@@ -29,7 +29,7 @@ import { deleteRemoteAdapter, getRemoteAdapter, listRemoteAdapters, upsertRemote
 import { forgetTeamPlugins } from './team_plugins';
 
 export interface OfferedPlugin {
-  /** As a program calls it: `alias.programName`. */
+  /** As a program calls it after the package's import line: `words.isShort`. */
   call: string;
   description: string | null;
   args: { name: string; type: string; required: boolean }[];
@@ -97,11 +97,10 @@ async function heldBy(teamId: TeamId): Promise<HeldModule[]> {
 
 /** A package's plugins as a page offers them, rendered from their specs. */
 export function offeredPlugins(packageTag: string, specs: Record<string, PluginSpec>): OfferedPlugin[] {
-  const alias = pluginAlias(packageTag);
-  return Object.values(specs).map((spec): OfferedPlugin => {
+  return Object.entries(specs).map(([key, spec]): OfferedPlugin => {
     const required = new Set(spec.requiredArgs ?? []);
     return {
-      call: `${alias}.${spec.name ?? ''}`,
+      call: pluginCall(packageTag, { key, spec }),
       description: spec.description ?? null,
       args: spec.args.map((name) => ({ name, type: pluginArgTypeText(spec.argTypes?.[name]), required: required.has(name) })),
       output: pluginOutputText(spec.output),

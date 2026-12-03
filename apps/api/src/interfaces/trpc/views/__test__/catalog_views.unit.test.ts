@@ -197,14 +197,14 @@ describe('views.plugins', () => {
       kind: null,
       reason: null,
       pluginCount: 2,
-      pluginNames: expect.arrayContaining(['initials', 'is_short']),
+      pluginNames: ['initials', 'isShort'],
     });
   });
 
   it('hides a bundled plugin this deployment could not make work, keeping its package while others remain', async () => {
     hidden.plugins.add('@lf/web/linkedin_enrichment');
     const web = (await plugins().list()).packages.find((item) => item.package === '@lf/web');
-    expect(web?.pluginNames).not.toContain('linkedin_enrichment');
+    expect(web?.pluginNames).not.toContain('linkedinEnrichment');
     expect(web?.pluginCount).toBeGreaterThan(0);
   });
 
@@ -222,7 +222,7 @@ describe('views.plugins', () => {
   it('gives a package its import line, its plugins and where it is served', async () => {
     const detail = await plugins().get({ package: '@acme/words' });
     expect(detail?.importLine).toBe('import { `@acme/words` as words } from plugins');
-    expect(detail?.plugins.map((plugin) => plugin.call)).toEqual(expect.arrayContaining(['words.initials']));
+    expect(detail?.plugins.map((plugin) => plugin.call)).toEqual(['words.initials', 'words.isShort']);
     expect(detail?.team).toEqual({ slug: 'words', baseUrl: server.baseUrl, fetchedAt: new Date(0).toISOString() });
   });
 
@@ -254,6 +254,12 @@ describe('views.plugins', () => {
     expect((await plugins().get({ package: '@lf/web', slug: 'zz_claims_web' }))?.team?.slug).toBe('zz_claims_web');
     expect((await plugins().get({ package: '@lf/web' }))?.team).toBeNull();
     expect(await plugins().get({ package: '@acme/words', slug: 'nobody' })).toBeNull();
+  });
+
+  it("writes a bundled package's calls as the checker binds them", async () => {
+    const detail = await plugins().get({ package: '@lf/web' });
+    expect(detail?.plugins.map((plugin) => plugin.call)).toContain('web.fetchUrl');
+    expect(detail?.pluginNames).toContain('fetchUrl');
   });
 
   it('answers null for a package nobody serves', async () => {

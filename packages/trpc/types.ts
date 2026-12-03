@@ -548,7 +548,7 @@ export type ServerReadFailure = {
 };
 
 export interface OfferedPlugin {
-    /** As a program calls it: `alias.programName`. */
+    /** As a program calls it after the package's import line: `words.isShort`. */
     call: string;
     description: string | null;
     args: {

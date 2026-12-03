@@ -30,7 +30,7 @@ import type { PluginManifest } from '../../../services/translation_graph/engine/
 import type { TeamPluginPackage } from '../../../services/translation_graph/adapters/remote/team_plugins';
 
 import { listAdapterManifests } from '../../../services/translation_graph/adapters/registry';
-import { pluginAlias, pluginArgTypeText, pluginImportLine, pluginOutputText } from '../../../services/translation_graph/movement/plugin_text';
+import { pluginArgTypeText, pluginCall, pluginImportLine, pluginOutputText } from '../../../services/translation_graph/movement/plugin_text';
 
 export { LANGUAGE_SEARCH_KINDS, frontSection, getMovementDoctrine, renderFrontPage } from '@listen-fire/handbook';
 export type { Chapter, Handbook, HandbookChapterId, LanguageEntry, LanguageSearchKind, LanguageSearchResult } from '@listen-fire/handbook';
@@ -87,13 +87,12 @@ export function pluginSectionChapters(manifests: readonly PluginManifest[]): Cha
  *  then each plugin's call as a program writes it, what it answers, what it
  *  does and whether a call is priced. */
 export function teamPluginChapter(installed: Pick<TeamPluginPackage, 'package' | 'description' | 'specs'>): Chapter {
-  const alias = pluginAlias(installed.package);
-  const plugins = Object.values(installed.specs).map((spec) => {
+  const plugins = Object.entries(installed.specs).map(([key, spec]) => {
     const required = new Set(spec.requiredArgs ?? []);
     const args = spec.args.map((name) => `${name}${required.has(name) ? '' : '?'}: ${pluginArgTypeText(spec.argTypes?.[name])}`);
     const output = pluginOutputText(spec.output);
     return [
-      `### ${alias}.${spec.name ?? ''}(${args.join(', ')})`,
+      `### ${pluginCall(installed.package, { key, spec })}(${args.join(', ')})`,
       ...(output !== null ? [`Answers \`${output}\`.`] : []),
       ...(spec.description !== undefined ? [spec.description] : []),
       spec.priced ? 'Priced: each call is charged.' : 'Not priced.',

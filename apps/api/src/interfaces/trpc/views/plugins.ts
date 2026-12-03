@@ -7,8 +7,8 @@
  * read is still listed, as unreadable, with why.
  */
 
-import type { PluginSpec } from 'movement-lang';
-import { pluginProgramName } from 'movement-engine/public/plugins';
+import { pluginProgramNameOf, type PluginSpec } from 'movement-lang';
+import { pluginName } from 'movement-lang/parser/surface';
 import { z } from 'zod';
 
 import type { TeamId } from '../../../generated/kysely/core/Team';
@@ -56,7 +56,7 @@ interface ListedPackage {
   team: PluginPackageDetail['team'];
 }
 
-const programNames = (specs: Record<string, PluginSpec>) => Object.values(specs).map((spec) => pluginProgramName(spec.name ?? ''));
+const programNames = (specs: Record<string, PluginSpec>) => Object.entries(specs).map(([key, spec]) => pluginName(pluginProgramNameOf(key, spec)));
 
 function bundledPackages(): ListedPackage[] {
   const byPackage = new Map<string, Record<string, PluginSpec>>();
