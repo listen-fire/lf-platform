@@ -33,6 +33,19 @@ jest.mock('../../../../services/translation_graph/movement/catalog', () => ({
   loadCredentialRows: (...args: unknown[]) => mockCredentials(...args),
 }));
 
+// The team's MCP servers live in the database; this team has none.
+const mockMcpServers = jest.fn();
+jest.mock('../../../../services/translation_graph/adapters/mcp/servers', () => ({
+  ...jest.requireActual('../../../../services/translation_graph/adapters/mcp/servers'),
+  listMcpServers: (...args: unknown[]) => mockMcpServers(...args),
+}));
+
+// Which saved automations use an adapter is read from the database; none do here.
+jest.mock('../../../../services/adapter_pages/used_by', () => ({
+  ...jest.requireActual('../../../../services/adapter_pages/used_by'),
+  automationsUsing: async () => [],
+}));
+
 // What this deployment could make work, as a stated fact of each test.
 const hidden = { adapters: new Set<string>(), plugins: new Set<string>() };
 jest.mock('../../../../services/usable_built_ins', () => ({
@@ -100,6 +113,7 @@ beforeEach(() => {
   hidden.plugins.clear();
   mockRows.mockReset().mockResolvedValue([crmRow, wordsRow]);
   mockCredentials.mockReset().mockResolvedValue([]);
+  mockMcpServers.mockReset().mockResolvedValue([]);
   forgetTeamPlugins(TEAM);
 });
 
@@ -218,7 +232,7 @@ describe('views.plugins', () => {
     const detail = await plugins().get({ package: '@acme/words' });
     expect(detail?.importLine).toBe('import { `@acme/words` as words } from plugins');
     expect(detail?.plugins.map((plugin) => plugin.call)).toEqual(['words.initials', 'words.isShort']);
-    expect(detail?.team).toEqual({ slug: 'words', baseUrl: server.baseUrl, fetchedAt: new Date(0).toISOString() });
+    expect(detail?.team).toEqual({ slug: 'words', baseUrl: server.baseUrl, fetchedAt: new Date(0).toISOString(), addedOn: new Date(0).toISOString() });
   });
 
   it('keeps a skipped team module reachable by its own slug, beside the package that blocked it', async () => {
