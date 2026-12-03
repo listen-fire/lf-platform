@@ -63,15 +63,24 @@ export async function readModuleManifest(
   const signal = AbortSignal.timeout(timeoutMs);
   const send = options.fetch ?? publicFetch();
 
+  // Built before sending: when a header value is invalid, the runtime's own
+  // error quotes the whole value, which here is the secret.
+  let headers: Headers;
+  try {
+    headers = new Headers({
+      'content-type': 'application/json',
+      [ADAPTER_TEAM_HEADER]: options.teamId,
+      ...authHeader(server.authStrategy, server.secret),
+    });
+  } catch {
+    return failed('secret-refused', "The secret has characters a request header can't carry, such as a line break. Paste it again without them.");
+  }
+
   let body: unknown;
   try {
     const response = await send(server.baseUrl, {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        [ADAPTER_TEAM_HEADER]: options.teamId,
-        ...authHeader(server.authStrategy, server.secret),
-      },
+      headers,
       body: JSON.stringify({ protocolVersion: PROTOCOL_VERSION, method: 'manifest', cacheScopeId: '<none>', params: {} }),
       signal,
     });
@@ -97,7 +106,7 @@ export async function readModuleManifest(
     if (error instanceof RefusedUrl) return failed('address-refused', error.message);
     const refusal = policyRefusalOf(error);
     if (refusal !== undefined) return failed('address-refused', refusal.message);
-    return failed('unreachable', `Couldn't reach the server: ${describe(error)}`);
+    return failed('unreachable', `Couldn't reach the server: ${describe(error).split(server.secret).join('[secret]')}`);
   }
 
   const envelope = RpcResponse.safeParse(body);

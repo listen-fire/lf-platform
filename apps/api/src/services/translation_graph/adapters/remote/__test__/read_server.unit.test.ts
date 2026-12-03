@@ -68,6 +68,13 @@ describe('readModuleManifest', () => {
     expect(read).toMatchObject({ ok: false, failure: { kind: 'secret-refused', message: expect.stringContaining('HTTP 401') } });
   });
 
+  it('never puts the secret in a message, even one a header cannot carry', async () => {
+    const secret = 'hunter2-line-one\nline-two';
+    const read = await readModuleManifest(addressOf(words.baseUrl, secret), { teamId });
+    expect(read).toMatchObject({ ok: false, failure: { kind: 'secret-refused', message: expect.stringContaining("can't carry") } });
+    expect(JSON.stringify(read)).not.toContain('hunter2');
+  });
+
   it('names a server that answers an error status', async () => {
     const url = await rawServer(json({}, 500));
     expect(await readModuleManifest(addressOf(url), { teamId })).toMatchObject({ ok: false, failure: { kind: 'unreachable' } });
