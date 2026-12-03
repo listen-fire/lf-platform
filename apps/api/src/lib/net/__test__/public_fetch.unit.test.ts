@@ -8,7 +8,7 @@ import http from 'node:http';
 import { Agent } from 'undici';
 
 import { NonPublicAddress, POLICY_REFUSAL_CODE, type HostLookup } from '../public_address';
-import { RefusedUrl, publicFetch, publicOnlyLookup, urlRefusal } from '../public_fetch';
+import { RefusedUrl, publicFetch, publicOnlyLookup, publicUrlRefusal, urlRefusal } from '../public_fetch';
 
 const PRODUCTION = { NODE_ENV: 'production' };
 
@@ -196,5 +196,28 @@ describe('urlRefusal', () => {
     );
     expect(urlRefusal('mcp.example.com', { label: 'MCP server', env: PRODUCTION })).toBe('MCP server URL "mcp.example.com" is not a URL.');
     expect(urlRefusal('ftp://mcp.example.com', { label: 'MCP server', env: PRODUCTION })).toMatch(/must be https/);
+  });
+});
+
+describe('publicUrlRefusal', () => {
+  it('names a private address a public looking name resolves to', async () => {
+    const lookup = resolvingTo({ 'x.example': ['10.0.0.5'] });
+    expect(await publicUrlRefusal('https://x.example/', { label: 'Server', env: PRODUCTION, lookup })).toMatch(/10\.0\.0\.5/);
+  });
+
+  it('accepts a name that resolves to a public address', async () => {
+    const lookup = resolvingTo({ 'x.example': ['93.184.216.34'] });
+    expect(await publicUrlRefusal('https://x.example/', { label: 'Server', env: PRODUCTION, lookup })).toBeUndefined();
+  });
+
+  it('refuses plain http outside development, as urlRefusal does', async () => {
+    const lookup = resolvingTo({ 'x.example': ['93.184.216.34'] });
+    expect(await publicUrlRefusal('http://x.example/', { label: 'Server', env: PRODUCTION, lookup })).toMatch(/must be https/);
+  });
+
+  it('allows localhost in development without looking it up', async () => {
+    const lookup = resolvingTo({});
+    expect(await publicUrlRefusal('http://localhost:1/', { label: 'Server', env: { NODE_ENV: 'development' }, lookup })).toBeUndefined();
+    expect(lookup.asked).toEqual([]);
   });
 });

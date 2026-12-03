@@ -69,6 +69,28 @@ export function urlRefusal(url: string, options: { label: string; env?: Environm
   return refusal === undefined ? undefined : `${options.label} URL "${url}" ${refusal}.`;
 }
 
+/**
+ * `urlRefusal`, then the address check `publicFetch` makes before a request:
+ * why `url` would not be reached, or undefined. For a caller that checks an
+ * address on its own, before it has anything to send.
+ */
+export async function publicUrlRefusal(
+  url: string,
+  options: { label: string; env?: Environment; lookup?: HostLookup },
+): Promise<string | undefined> {
+  const env = options.env ?? process.env;
+  const refusal = urlRefusal(url, { label: options.label, env });
+  if (refusal !== undefined) return refusal;
+  const parsed = new URL(url);
+  if (isAllowedLocal(parsed, env)) return undefined;
+  try {
+    await publicAddressesOf(parsed.hostname, options.lookup ?? systemLookup);
+  } catch (error) {
+    return `${options.label} URL "${url}": ${error instanceof Error ? error.message : String(error)}`;
+  }
+  return undefined;
+}
+
 /** The connect-time half: the resolver the connection uses, refusing any
  *  address that is not public, so what was checked is what is connected to. */
 export function publicOnlyLookup(lookup: HostLookup): LookupFunction {
