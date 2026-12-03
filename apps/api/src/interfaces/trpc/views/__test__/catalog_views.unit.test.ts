@@ -104,19 +104,19 @@ beforeEach(() => {
 });
 
 describe('views.adapters', () => {
-  it('lists the bundled adapters and the team module, saying where each came from', async () => {
+  it('lists the bundled adapters and the team module, saying what kind each is', async () => {
     const { items } = await adapters().list();
     expect(items.find((item) => item.slug === 'acme_crm')).toEqual({
       slug: 'acme_crm',
       name: 'Acme CRM',
       description: 'Deals at Acme.',
-      origin: 'team',
+      kind: 'server',
       reads: true,
       writes: true,
       listensForEvents: true,
       state: 'ready',
     });
-    expect(items.find((item) => item.slug === 'attio')).toMatchObject({ origin: 'bundled', state: 'ready' });
+    expect(items.find((item) => item.slug === 'attio')).toMatchObject({ kind: 'built-in', state: 'ready' });
   });
 
   it('hides a bundled adapter this deployment could not make work', async () => {
@@ -130,7 +130,7 @@ describe('views.adapters', () => {
 
   it('lists a team module whose manifest no longer parses as invalid, still named', async () => {
     mockRows.mockResolvedValue([{ ...crmRow, manifest: { adapterType: 'acme_crm' } }]);
-    expect((await adapters().list()).items.find((item) => item.slug === 'acme_crm')).toMatchObject({ origin: 'team', state: 'invalid', name: 'acme_crm' });
+    expect((await adapters().list()).items.find((item) => item.slug === 'acme_crm')).toMatchObject({ kind: 'server', state: 'invalid', name: 'acme_crm' });
   });
 
   it('answers null for a hidden built-in, and for a plugin only module', async () => {
@@ -145,44 +145,39 @@ describe('views.adapters', () => {
     expect((await adapters().list()).mayManage).toBe(true);
   });
 
-  it('gives a team module its connect line, its actions, its source and no sign in', async () => {
+  it('gives a team module its connect line, its source and no sign in', async () => {
     const detail = await adapters().get({ slug: 'acme_crm' });
     expect(detail).toMatchObject({
-      connectLine: 'acme_crm = connect #acme_crm',
-      triggers: ['webhook'],
-      actions: ['createRecord'],
-      connectType: null,
+      use: { kind: 'connect', line: 'acme_crm = connect #acme_crm', placeholder: false },
+      credentials: null,
       connectRef: null,
-      connections: [],
-      team: { baseUrl: 'https://crm.example.com', fetchedAt: new Date(0).toISOString(), invalidReason: null },
+      server: { address: 'https://crm.example.com', lastRead: new Date(0).toISOString(), problem: null },
     });
   });
 
-  it('writes a bundled adapter by its package, with the connection it needs, and names the team connections to it', async () => {
+  it('writes a bundled adapter by its package, with the credential it needs, and names the credentials that serve it', async () => {
     mockCredentials.mockResolvedValue([{ id: 'c1', name: 'main_crm', type: 'ATTIO' }]);
     const detail = await adapters().get({ slug: 'attio' });
-    expect(detail?.connectLine).toBe('attio = connect `@lf/attio` using main_crm');
-    expect(detail?.connectLineMissing).toBeNull();
-    expect(detail?.connectType).toBe('ATTIO');
-    expect(detail?.connections).toEqual(['main_crm']);
-    expect(detail?.team).toBeNull();
+    expect(detail?.use).toEqual({ kind: 'connect', line: 'attio = connect `@lf/attio` using main_crm', placeholder: false });
+    expect(detail?.credentials).toEqual([{ id: 'c1', name: 'main_crm' }]);
+    expect(detail?.server).toBeNull();
   });
 
-  it('gives no connect line, and says why, for a module that needs a connection the caller has none of', async () => {
+  it('prints a placeholder line for a module that needs a credential the caller has none of', async () => {
     const detail = await adapters().get({ slug: 'attio' });
-    expect(detail?.connectLine).toBeNull();
-    expect(detail?.connectLineMissing).toEqual(expect.stringContaining('No connection'));
+    expect(detail?.use).toEqual({ kind: 'connect', line: 'attio = connect `@lf/attio` using <credential>', placeholder: true });
+    expect(detail?.credentials).toEqual([]);
   });
 
-  it('names a run host unit with no connect line', async () => {
-    expect((await adapters().get({ slug: 'manual' }))?.connectLine).toBeNull();
+  it('names a run host unit as one to listen to, with no connect line', async () => {
+    expect((await adapters().get({ slug: 'manual' }))?.use).toEqual({ kind: 'listen' });
   });
 
   it('says why a team module is invalid', async () => {
     mockRows.mockResolvedValue([{ ...crmRow, manifest: { adapterType: 'acme_crm' } }]);
     const detail = await adapters().get({ slug: 'acme_crm' });
     expect(detail?.state).toBe('invalid');
-    expect(detail?.team?.invalidReason).toEqual(expect.any(String));
+    expect(detail?.server?.problem).toEqual(expect.any(String));
   });
 });
 

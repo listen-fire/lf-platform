@@ -13,12 +13,14 @@
 
 import { WRITE_METHODS, type AdapterManifest } from 'movement-engine/public/adapter';
 import { credentialImportNames } from 'movement-engine/public/catalog';
+import { MCP_ADAPTER_TYPE } from '@listen-fire/mcp/manifest';
 import { z } from 'zod';
 
 import type { TeamId } from '../../../generated/kysely/core/Team';
 
 import { currentContext } from '../../../services/context';
 import { connectableServices, type ServiceDescription } from '../../../services/credentials/service_description';
+import { needsCredential } from '../../../services/adapter_pages/describe';
 import { bundledAdapterUsable } from '../../../services/usable_built_ins';
 import { connectWrittenAs } from '../../../services/translation_graph/adapters/builtin_modules';
 import { MCP_CONNECTIONS_ENABLED } from '../../../services/translation_graph/adapters/mcp/enabled';
@@ -32,36 +34,43 @@ import { EXEMPT, decidesEach } from '../../access_route';
 import { actingPrincipal, isTeamAdmin, userProcedure as sharedUserProcedure } from '../procedures';
 import { trpc } from '../trpc';
 
+export type AdapterKind = 'built-in' | 'server' | 'mcp';
+
 export interface AdapterListItem {
   slug: string;
   name: string;
   description: string;
-  origin: 'bundled' | 'team';
+  kind: AdapterKind;
   /** Movements can read records out of this system. */
   reads: boolean;
   /** Movements can create, update or delete records in this system. */
   writes: boolean;
   /** Can start a movement when something happens in this system. */
   listensForEvents: boolean;
-  /** `invalid`: a team module whose stored manifest this release can no longer read. */
+  /** `invalid`: a server whose stored manifest this release can no longer read. */
   state: 'ready' | 'invalid';
 }
 
+/** How a program uses the adapter: connect it (the line as written), listen to a run host unit by name, or neither. */
+export type AdapterUse = { kind: 'connect'; line: string; placeholder: boolean } | { kind: 'listen' } | { kind: 'none' };
+
+export interface AdapterCredential {
+  id: string;
+  name: string;
+}
+
 export interface AdapterDetail extends AdapterListItem {
-  /** How a program connects it, as written (`acme_crm = connect #acme_crm`); null for a run host unit. */
-  connectLine: string | null;
-  /** Why there is no connect line, when the module needs a connection the caller has none of; null otherwise. */
-  connectLineMissing: string | null;
-  triggers: string[];
-  /** The methods that change records in the system. */
-  actions: string[];
-  connectType: string | null;
+  /** Null for a built-in. `by` is null when the creator is not stored. */
+  added: { by: string | null; on: string } | null;
+  use: AdapterUse;
+  /** The credentials the caller may use, oldest first; null when the adapter needs none. */
+  credentials: AdapterCredential[] | null;
   /** The service the credential form takes to connect it; null when this deployment offers no way. */
   connectRef: ServiceDescription['ref'] | null;
-  /** The names of the team's connections to it that the caller may use. */
-  connections: string[];
-  /** Where a team's module is served from; null for a bundled adapter. */
-  team: { baseUrl: string; fetchedAt: string | null; invalidReason: string | null } | null;
+  usedBy: { id: string; name: string }[];
+  /** Where an installed server is served from; null for any other kind. */
+  server: { address: string; lastRead: string | null; problem: string | null } | null;
+  mcp: { serverId: string; credentialCount: number } | null;
 }
 
 /** Methods that let a movement read data back out of the system. */
@@ -70,12 +79,12 @@ const READ_METHODS = ['readRecord', 'getFieldValue', 'getRelated'] as const;
 const isRead = (method: string) => (READ_METHODS as readonly string[]).includes(method);
 const isWrite = (method: string) => (WRITE_METHODS as readonly string[]).includes(method);
 
-function itemOf(manifest: AdapterManifest, origin: AdapterListItem['origin']): AdapterListItem {
+function itemOf(manifest: AdapterManifest, kind: AdapterKind): AdapterListItem {
   return {
     slug: manifest.adapterType,
     name: manifest.displayName,
     description: manifest.description ?? '',
-    origin,
+    kind,
     reads: manifest.methods.some(isRead),
     writes: manifest.methods.some(isWrite),
     listensForEvents: manifest.supportedTriggers.length > 0,
@@ -87,7 +96,7 @@ const invalidItem = (row: RemoteAdapterRow): AdapterListItem => ({
   slug: row.adapter_type,
   name: row.adapter_type,
   description: '',
-  origin: 'team',
+  kind: 'server',
   reads: false,
   writes: false,
   listensForEvents: false,
@@ -101,7 +110,8 @@ type Listed =
 
 async function listedFor(teamId: TeamId): Promise<Listed[]> {
   const bundled = listAdapterManifests()
-    .filter((manifest) => bundledAdapterUsable(manifest))
+    // The generic MCP entry is no adapter to read about: each server is its own.
+    .filter((manifest) => manifest.adapterType !== MCP_ADAPTER_TYPE && bundledAdapterUsable(manifest))
     .map((manifest): Listed => ({ origin: 'bundled', manifest }));
   const team = (await listRemoteAdapters({ teamId })).flatMap((row): Listed[] => {
     const stored = parseStoredManifest(row);
@@ -112,21 +122,20 @@ async function listedFor(teamId: TeamId): Promise<Listed[]> {
 }
 
 function listItemOf(listed: Listed): AdapterListItem {
-  if (listed.origin === 'bundled') return itemOf(listed.manifest, 'bundled');
-  return listed.manifest === undefined ? invalidItem(listed.row) : itemOf(listed.manifest, 'team');
+  if (listed.origin === 'bundled') return itemOf(listed.manifest, 'built-in');
+  return listed.manifest === undefined ? invalidItem(listed.row) : itemOf(listed.manifest, 'server');
 }
 
-const needsConnection = (manifest: AdapterManifest) => manifest.requiredCredentialType !== undefined || (manifest.declaredCredentials ?? []).length > 0;
-
-/** The line is program text, so a module that needs a connection gets one only when the caller has a connection to name. */
-function connectLineOf(manifest: AdapterManifest, connections: readonly string[]): Pick<AdapterDetail, 'connectLine' | 'connectLineMissing'> {
+/** The line is program text, so a module that needs a credential names the first the caller may use, or a placeholder. */
+function useOf(manifest: AdapterManifest, credentials: readonly AdapterCredential[]): AdapterUse {
   const written = connectWrittenAs(manifest.adapterType);
-  if (written === undefined) return { connectLine: null, connectLineMissing: null };
+  if (written === undefined) return { kind: 'listen' };
   const head = `${manifest.adapterType} = connect ${written}`;
-  if (!needsConnection(manifest)) return { connectLine: head, connectLineMissing: null };
-  const [first] = connections;
-  if (first !== undefined) return { connectLine: `${head} using ${first}`, connectLineMissing: null };
-  return { connectLine: null, connectLineMissing: 'No connection to this adapter that you may use yet; connect one first, then name it in the using clause.' };
+  if (!needsCredential(manifest)) return { kind: 'connect', line: head, placeholder: false };
+  const [first] = credentials;
+  return first === undefined
+    ? { kind: 'connect', line: `${head} using <credential>`, placeholder: true }
+    : { kind: 'connect', line: `${head} using ${first.name}`, placeholder: false };
 }
 
 /** The service the credential form takes to connect this adapter, from those the deployment offers. */
@@ -141,30 +150,34 @@ function connectRefOf(manifest: AdapterManifest, services: readonly ServiceDescr
 
 async function detailOf(listed: Listed, teamId: TeamId): Promise<AdapterDetail> {
   const item = listItemOf(listed);
-  const team: AdapterDetail['team'] =
+  const server: AdapterDetail['server'] =
     listed.origin === 'bundled'
       ? null
       : {
-          baseUrl: listed.row.base_url,
-          fetchedAt: listed.row.manifest_fetched_at?.toISOString() ?? null,
-          invalidReason: listed.stored.ok ? null : listed.stored.reason,
+          address: listed.row.base_url,
+          lastRead: listed.row.manifest_fetched_at?.toISOString() ?? null,
+          problem: listed.stored.ok ? null : listed.stored.reason,
         };
+  const added: AdapterDetail['added'] = listed.origin === 'bundled' ? null : { by: null, on: listed.row.created_at.toISOString() };
   const { manifest } = listed;
   if (manifest === undefined) {
-    return { ...item, connectLine: null, connectLineMissing: null, triggers: [], actions: [], connectType: null, connectRef: null, connections: [], team };
+    return { ...item, added, use: { kind: 'none' }, credentials: null, connectRef: null, usedBy: [], server, mcp: null };
   }
   const [services, rows] = await Promise.all([connectableServices(teamId), loadCredentialRows(teamId, callerAudience())]);
   const named = credentialImportNames({ rows, manifests: [manifest] });
-  const connections = Object.entries(named).flatMap(([name, connection]) => (connection.adapters.includes(manifest.adapterType) ? [name] : []));
+  const credentials = rows.flatMap((row): AdapterCredential[] => {
+    const entry = named[row.name];
+    return entry !== undefined && entry.adapters.includes(manifest.adapterType) ? [{ id: entry.id, name: row.name }] : [];
+  });
   return {
     ...item,
-    ...connectLineOf(manifest, connections),
-    triggers: [...manifest.supportedTriggers],
-    actions: manifest.methods.filter(isWrite),
-    connectType: manifest.requiredCredentialType ?? null,
+    added,
+    use: useOf(manifest, credentials),
+    credentials: needsCredential(manifest) ? credentials : null,
     connectRef: connectRefOf(manifest, services),
-    connections,
-    team,
+    usedBy: [],
+    server,
+    mcp: null,
   };
 }
 
@@ -189,7 +202,7 @@ const adaptersRouter = (procedure: typeof trpc.procedure) => {
 
 decidesEach('adapters', {
   list: EXEMPT.teamCatalog,
-  get: EXEMPT.teamCatalog,
+  get: { exempt: 'team catalog; the automations it names are only those the caller may read' },
 });
 
 export { adaptersRouter };

@@ -5,6 +5,7 @@
 // test can state the deployment it asks about.
 
 import { chooseOutboundEmailProvider } from '@listen-fire/email';
+import { NATIVE_VALUATIONS_MANIFEST } from '@listen-fire/native-valuations/manifest';
 import type { AdapterManifest } from 'movement-engine/public/adapter';
 import {
   BUNDLED_PLUGINS_PACKAGE,
@@ -15,7 +16,8 @@ import {
 } from 'movement-engine/public/plugins';
 import { pluginKey } from 'movement-lang';
 
-import { BUILTIN_MODULES } from './translation_graph/adapters/builtin_modules';
+import { compose, type Product } from '../products';
+import { BUILTIN_MODULES, KG_PLATFORM_MANIFEST } from './translation_graph/adapters/builtin_modules';
 import { credentialTypeOf } from './translation_graph/adapters/credential_type';
 import { isKeyEntryConnectable } from './credentials/connect_form_spec';
 import { missingBrightDataSerpVars, resolveWebSearchProvider } from './web_search';
@@ -43,7 +45,18 @@ const CHANNEL_OF_PACKAGE: Readonly<Record<string, BuiltInChannelName>> = {
   '@lf/whatsapp': 'whatsapp',
 };
 
+// An adapter that fronts a product of this platform is no use where that
+// product does not run.
+const PRODUCT_OF_ADAPTER: Readonly<Record<string, Product>> = {
+  [KG_PLATFORM_MANIFEST.adapterType]: 'knowledge',
+  [NATIVE_VALUATIONS_MANIFEST.adapterType]: 'valuations',
+};
+
 export function bundledAdapterUsable(manifest: AdapterManifest, env: NodeJS.ProcessEnv = process.env): boolean {
+  const product = PRODUCT_OF_ADAPTER[manifest.adapterType];
+  // compose, not mounts(): mounts memoizes per process, and this answers for the env it is given.
+  if (product !== undefined && !compose(env).products.has(product)) return false;
+
   const line = Object.values(BUILTIN_MODULES).find(
     (entry) => entry.kind === 'adapter' && entry.line === 'module' && entry.manifest === manifest,
   );
