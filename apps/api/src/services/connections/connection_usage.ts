@@ -129,15 +129,6 @@ export async function connectionUsage(teamId: TeamId, ids: readonly string[]): P
   );
 }
 
-/** A channel the deployment itself receives on: no credential row stands behind it. */
-export type BuiltInChannel = {
-  /** Stable key matching the trigger.kind for this built-in receiver. */
-  kind: string;
-  name: string;
-  identifier: string;
-  automationCount: number;
-};
-
 /** The deployment's own inbound email address or WhatsApp number, if it has one. */
 export function builtInAddress(channel: 'email' | 'whatsapp'): string | null {
   switch (channel) {
@@ -150,31 +141,6 @@ export function builtInAddress(channel: 'email' | 'whatsapp'): string | null {
     default:
       return neverAsAny(channel);
   }
-}
-
-/**
- * Built-in source channels. Identifiers are the human-readable handles the
- * user hands out (the address the system listens on), not internal slugs.
- *
- * The email and WhatsApp ones are the DEPLOYMENT's own inbound address and
- * number, because that is what a user would be told to write to.
- */
-export function builtInChannels(): BuiltInChannel[] {
-  return [
-    {
-      kind: 'INBOUND_EMAIL',
-      name: 'Email',
-      identifier: builtInAddress('email') ?? 'no inbound address configured',
-      automationCount: 0,
-    },
-    {
-      kind: 'INBOUND_WHATSAPP',
-      name: 'WhatsApp',
-      identifier: builtInAddress('whatsapp') ?? 'no WhatsApp number configured',
-      automationCount: 0,
-    },
-    { kind: 'WEB', name: 'Web upload', identifier: 'Upload via the UI', automationCount: 0 },
-  ];
 }
 
 // A trigger of `kind` belongs to which built-in channel? CUSTOM_EMAIL /
