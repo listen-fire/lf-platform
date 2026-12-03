@@ -5,24 +5,30 @@ export const overview: Chapter = {
   title: 'What a remote adapter is',
   content: `## What a remote adapter is
 
-A remote adapter lets Listen-Fire read from and write to a data store you
-host — a homespun CRM, an internal tool, any HTTP-reachable system — as
-if it were a built-in integration. You do not need anything from Listen-Fire's
-codebase to build one. An adapter is just an HTTP server you host that
-speaks a small JSON protocol; any language works.
+**Start with MCP.** If the system already has an MCP server, connect that
+from the **Adapters** page: no server to write. Write a module server only
+for what MCP cannot do: listening for events, triggers, and a typed schema
+of your records.
+
+A module server lets Listen-Fire read from and write to a system you
+host — a homespun CRM, an internal tool, any HTTP-reachable data store — as
+if it were a built-in integration. You need nothing from Listen-Fire's
+codebase to build one. It is an HTTP server that speaks a small JSON
+protocol; any language works.
 
 ### The two halves
 
-Building an adapter is two separate pieces of work:
-
-1. **Build a protocol server.** One HTTP endpoint that answers
-   JSON-RPC-style calls — introspecting your data model, matching
-   records, and reading and writing them. This is the bulk of the work,
-   and it lives entirely in your stack against your own system's API.
-2. **Install it in Listen-Fire.** Register a small manifest (which names the
-   adapter and points at your server's URL) and give it its secret.
-   Once installed, the adapter appears in your automations and behaves
-   like any built-in integration.
+1. **Build a protocol server.** One HTTPS endpoint that answers
+   JSON-RPC-style calls — describing your data model, matching records,
+   and reading and writing them. This is the bulk of the work, and it lives
+   entirely in your stack.
+2. **Install it by address.** A team admin opens **Adapters**, chooses
+   **Add your own**, and pastes the server's address and secret. Listen-Fire
+   asks the server for its manifest, shows what it offers, and installs it
+   on a second click. There is no file to write. **Refresh** reads the
+   manifest again when the server changes; **Remove** takes it away. Both
+   first list the saved automations that would break, or that could not be
+   checked.
 
 ### What Listen-Fire calls it for
 
@@ -50,7 +56,7 @@ where you can, makes that mapping the identity function.
 An adapter can be a write target (Listen-Fire pushes records into it), a read
 source (Listen-Fire reads and traverses from it), or both. You implement only
 the methods that make sense for your system and declare exactly that set
-in the manifest; Listen-Fire never calls a method you did not declare. The
+in your manifest; Listen-Fire never calls a method you did not declare. The
 next chapters cover the protocol, the schema shapes, and a runnable
 reference server you can start from.`,
 };

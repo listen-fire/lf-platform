@@ -1,3 +1,5 @@
+import { PROTOCOL_MINOR } from 'engine-contracts';
+
 import type { Chapter } from '../types';
 
 export const reference: Chapter = {
@@ -74,51 +76,43 @@ app.listen(process.env.PORT ?? 8080);
 
 ### The manifest
 
-A JSON file that registers the adapter with Listen-Fire. **No secret goes in
-here.**
+Your server's \`manifest\` answer is what Listen-Fire stores; there is no
+separate file. See the protocol chapter for its shape. Points that matter
+when you write it:
 
-\`\`\`json
-{
-  "protocolVersion": 2,
-  "adapterType": "acme_crm",
-  "displayName": "Acme CRM",
-  "description": "Our internal CRM.",
-  "baseUrl": "https://crm.acme.example/listen-fire-adapter",
-  "authStrategy": { "kind": "bearer" },
-  "supportedTriggers": [],
-  "runtimeCapabilities": { "traversal": { "incoming": false, "edgeProperties": false }, "resources": false },
-  "methods": ["listEntryPoints","describe","resolveEntity","getFieldValue","getRelated","createRecord","updateRecord","deleteRecord"]
-}
-\`\`\`
 - \`adapterType\` is the slug an automation connects it by, after \`#\`
-  (\`crm = connect #acme_crm\`). One install per slug per team.
-- \`authStrategy\` matches the auth section of the protocol chapter. For
-  \`shared_secret\` add \`"header": "X-Your-Header"\`.
+  (\`connect #acme_crm using acme\`). A slug a team already sees (built in,
+  or installed) is refused.
+- \`description\` (optional) is shown when installing.
 - \`methods\` must equal what your server implements.
-- \`protocolVersion\` is \`2\`; installing asks your server's
-  \`manifest\` and refuses anything else.
-- \`protocolMinor\` may sit beside it (0 for this adapter); a server that
-  states a minor above 4 is refused by name.
+- \`protocolVersion\` is \`2\`. \`protocolMinor\` is optional: the minor of
+  version 2 your server needs its host to speak, up to \`2.${PROTOCOL_MINOR}\`
+  (the current one); a higher minor is refused by name.
+- The address and the secret are not in the manifest. The installer gives
+  them.
 
 ### Installing it in Listen-Fire
 
-1. Host your server at a stable \`baseUrl\`.
-2. In Listen-Fire, open the **Adapters** page and import the manifest
-   JSON, entering your adapter's **secret** in the same step (stored
-   encrypted, bound to this adapter). That is it — the adapter now
-   appears in your automations.
-   - Or, if an agent is setting this up for you, it gives you a browser
-     link to paste the secret into out-of-band; the chat never sees it.
-3. Use it in an automation exactly like a built-in:
+1. Host your server at a stable public HTTPS address.
+2. A team admin opens the **Adapters** page and chooses **Add your own**.
+   They paste the address and secret, and say how your server checks the
+   secret: bearer (the default), or a shared secret header.
+3. Listen-Fire reads your manifest and shows what the server offers. Install
+   it. The adapter now appears in your automations.
+4. When your server changes, choose **Refresh** to read the manifest again.
+   **Remove** takes the adapter away. Both first list the saved automations
+   that would break, or that could not be checked.
+5. Use it in an automation:
    \`\`\`
-   import { acme_crm } from adapters
-   crm = acme_crm()
+   crm = connect #acme_crm using acme
    function push(e: <inbox-[:\`Email Received\`]->>) {
      e-[m:record]-> {
        write crm-[:Company]-> { Name: m.\`Subject\` }
      }
    }
    \`\`\`
+   \`connect #acme_crm\` is the plain form; \`using acme\` names the
+   connection that holds the secret.
 
 ### Prompt to hand your coding agent
 
@@ -137,11 +131,11 @@ bracketed parts for your deployment):
 >    real \`resolveEntity\` matching on <our unique fields> so records
 >    dedupe instead of duplicating. Return \`{ notFound: true }\` from
 >    \`updateRecord\` for a missing id.
-> 2. The \`manifest.json\`, filled in for our deployment (\`baseUrl\`,
->    \`authStrategy\`, the exact \`methods\` you implemented).
+> 2. The \`manifest\` answer, with the exact \`methods\` you implemented, and
+>    how to run the server at a public HTTPS address.
 > If our CRM can tell us when records are created or change, also follow
 > the events chapter.
 > Confirm both \`ok:true\` and \`ok:false\` responses use HTTP 200, and
-> that the \`manifest.methods\` array matches the implemented handlers.
+> that the manifest's \`methods\` array matches the implemented handlers.
 > Do not put the secret in the manifest.`,
 };

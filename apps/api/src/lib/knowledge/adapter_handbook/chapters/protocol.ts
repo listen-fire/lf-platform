@@ -1,3 +1,5 @@
+import { PROTOCOL_MINOR } from 'engine-contracts';
+
 import type { Chapter } from '../types';
 
 export const protocol: Chapter = {
@@ -12,7 +14,7 @@ you may implement.
 
 ### Transport contract
 
-- **One endpoint.** All methods POST to a single URL (your \`baseUrl\`).
+- **One endpoint.** All methods POST to a single URL (the address the installer gives).
   The method name is in the request body, not the path.
 - **Request body** (\`application/json\`):
   \`\`\`json
@@ -36,18 +38,18 @@ you may implement.
 
 ### Authentication
 
-Listen-Fire sends your secret in a header on every request. Pick ONE strategy
-and declare it in the manifest:
+Listen-Fire sends your secret in a header on every request. Your server
+checks it and returns **401** if it is missing or wrong:
 
-- \`bearer\` → header \`Authorization: Bearer <secret>\`
-- \`shared_secret\` → a header of your choosing (default
-  \`x-listen-fire-adapter-secret\`), value \`<secret>\`
+- \`bearer\` (the default) → \`Authorization: Bearer <secret>\`
+- \`shared_secret\` → \`x-listen-fire-adapter-secret: <secret>\`, unless the
+  installer names another header
 
-Your server checks that header and returns **401** if it is missing or
-wrong. The secret is entered into Listen-Fire separately (at install time) and
-stored encrypted — **it never lives in the manifest**. When your server
-calls Listen-Fire (the push doors, events chapter), it sends the same header
-with the same secret.
+The installer picks the strategy when pasting the server's address. The
+secret is entered then, stored encrypted, and never lives in your manifest.
+The address must be public HTTPS (loopback is allowed only in development),
+and a redirect is refused. When your server calls Listen-Fire (the push
+doors, events chapter), it sends the same header with the same secret.
 
 ### Methods to implement
 
@@ -111,7 +113,7 @@ methods, and mark entry points \`readable: false\`.
   its host to speak: 0 unless it relies on a host behaviour a later minor
   added. The methods you list never raise it; a host calls only the methods
   it speaks. Leave it out and it reads as 0; installing refuses a minor
-  above 4.
+  above \`2.${PROTOCOL_MINOR}\`.
 - \`methods\` MUST list exactly the methods you implement — Listen-Fire
   prunes calls to anything absent.
 

@@ -10,6 +10,7 @@ import type { TeamPluginPackage } from '../../../services/translation_graph/adap
 import { adapterHandbook } from '../adapter_handbook';
 import { frontSection, getMovementHandbook, renderFrontPage } from '../movement_handbook';
 import { modelHandbook } from '../model_handbook';
+import { pluginHandbook } from '../plugin_handbook';
 import { queryHandbook } from '../query_handbook';
 import { getUsingListenFireHandbook } from '../using_listen_fire_handbook';
 
@@ -293,12 +294,12 @@ export function getLibraryShelf(
         'Working with your data in conversation: how to aim a question, how stated facts become records, merging duplicates, and tracing any answer back to its source.',
       status: 'available',
     }),
-    stub({
+    bookFrom(pluginHandbook, {
       bookId: 'plugin-authoring',
       title: 'Plugin authoring',
       description:
-        'How to write transform plugins — reusable steps an automation can import to reshape, clean, or enrich data as it moves.',
-      status: 'coming_soon',
+        'How to build a plugin — an HTTPS server whose functions an automation imports and calls: the manifest and its typed signatures, the invokePlugin call, serving it, and installing it for your team.',
+      status: 'available',
     }),
     bookFrom(adapterHandbook, {
       bookId: 'adapter-authoring',

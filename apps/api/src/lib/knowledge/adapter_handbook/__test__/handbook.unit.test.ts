@@ -1,3 +1,5 @@
+import { PROTOCOL_MINOR } from 'engine-contracts';
+
 import type { ChapterId } from '../types';
 
 import { readBook, getLibraryShelf } from '../../library';
@@ -13,6 +15,7 @@ const MARKERS: Record<ChapterId, string> = {
   schema: 'Keeping the two in sync',
   events: 'The two ways are independent and unordered',
   files: 'Fetch and store their bytes exactly as above',
+  declarations: 'The third kind',
   reference: 'Do not put the secret in the manifest',
 };
 
@@ -28,6 +31,7 @@ describe('adapter_handbook on the Library shelf', () => {
       'schema',
       'events',
       'files',
+      'declarations',
       'reference',
     ]);
   });
@@ -54,5 +58,18 @@ describe('adapter_handbook on the Library shelf', () => {
     for (const e of adapterHandbook.intentIndex) {
       expect(adapterHandbook.chapters[e.chapter]).toBeDefined();
     }
+  });
+
+  it('the adapter guide speaks the current protocol', () => {
+    const all = Object.values(adapterHandbook.chapters).map((c) => c.content).join('\n');
+    expect(all).not.toMatch(/from adapters|minor above 4|\/settings\/remote-adapters/);
+    expect(all).toContain(`2.${PROTOCOL_MINOR}`);
+    expect(all).toContain('connect #acme_crm using acme');
+    expect(all).toContain('Add your own');
+  });
+
+  it('the adapter guide opens with the MCP choice', () => {
+    const res = readBook({ bookId: 'adapter-authoring', chapter: 'overview' });
+    expect('content' in res ? res.content : '').toMatch(/^[\s\S]{0,600}MCP server/);
   });
 });

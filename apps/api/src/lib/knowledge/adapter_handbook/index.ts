@@ -16,6 +16,7 @@ import { protocol } from './chapters/protocol';
 import { schema } from './chapters/schema';
 import { events } from './chapters/events';
 import { files } from './chapters/files';
+import { declarations } from './chapters/declarations';
 import { reference } from './chapters/reference';
 
 const PREFACE = `## Building a remote adapter
@@ -26,8 +27,8 @@ HTTP-reachable data store — as if it were a built-in integration. You do
 not need anything from Listen-Fire's codebase: the adapter just speaks a small
 JSON protocol, and any language works. These chapters cover what an
 adapter is, the wire protocol, how to describe your data model, how your
-system announces events and wakes waiting automations, and a runnable
-reference server with the manifest that registers it.`;
+system announces events and wakes waiting automations, and declarations such as credentials and limits, and a
+runnable reference server with the manifest it answers.`;
 
 const CONVENTIONS = `## Conventions (always in play)
 
@@ -57,6 +58,7 @@ const INTENT_INDEX: IntentEntry[] = [
   { intent: 'Read files or attachments out of your system', chapter: 'files' },
   { intent: 'Expose a document to Listen-Fire via resolveFileRef', chapter: 'files' },
   { intent: 'Understand whether Listen-Fire can write a file into your system', chapter: 'files' },
+  { intent: 'Declare credentials, settings, limits, polling, or periodic work in the manifest', chapter: 'declarations' },
   { intent: 'Start from a runnable server skeleton', chapter: 'reference' },
   { intent: 'Write the manifest and install the adapter in Listen-Fire', chapter: 'reference' },
   { intent: 'Hand the build to a coding agent', chapter: 'reference' },
@@ -68,6 +70,7 @@ const CHAPTERS: Record<ChapterId, Chapter> = {
   schema,
   events,
   files,
+  declarations,
   reference,
 };
 
