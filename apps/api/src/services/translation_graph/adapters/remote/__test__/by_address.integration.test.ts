@@ -8,6 +8,7 @@ import type { PluginModuleDefinition } from 'module-kit';
 import type { TeamId } from '../../../../../generated/kysely/core/Team';
 import type { UserId } from '../../../../../generated/kysely/core/User';
 
+import ExternalServiceType from '../../../../../generated/kysely/automations/ExternalServiceType';
 import { getAutomationsQb, getCoreQb } from '../../../../../lib/kysely';
 import { FAKE_PLUGIN_TOKEN, WORDS_MODULE, startFakePluginServer, type FakePluginServer } from '../../../../../scripts/dev/fake_plugin_server';
 
@@ -19,6 +20,7 @@ jest.mock('../../../../../interfaces/access_route', () => ({
   connectionUnseen: async () => false,
 }));
 
+import { persistCredential } from '../../../../credentials/persist_credential';
 import { mintRemoteCredential } from '../../../../credentials/remote_credential';
 import { installModuleByAddress, previewModule, refreshModule, removeModule } from '../by_address';
 import { installRemoteAdapterFromManifest } from '../install';
@@ -113,6 +115,53 @@ describe('a module by its address', () => {
       failure: { kind: 'secret-refused' },
     });
     expect(await getRemoteAdapter({ teamId, adapterType: 'words' })).toBeNull();
+  });
+});
+
+describe("an install's connection name", () => {
+  const connectionNamed = (name: string) =>
+    getAutomationsQb(['external_service_credentials'])
+      .selectFrom('external_service_credentials')
+      .where('team_id', '=', teamId)
+      .where('name', '=', name)
+      .select(['id', 'app_id'])
+      .executeTakeFirst();
+
+  it("refuses a name another module's secret holds, shown in the preview, and leaves that secret", async () => {
+    const { credentialsId } = await mintRemoteCredential({ teamId, adapterType: 'acme_crm', displayName: 'words', secret: 'crm-secret', use: TEAM });
+
+    const preview = await previewModule({ teamId, server });
+    expect(preview).toMatchObject({ ok: true, problems: [expect.objectContaining({ kind: 'connection-name-taken' })] });
+    await expect(installModuleByAddress({ teamId, userId, server, use: TEAM })).rejects.toMatchObject({
+      problems: [expect.objectContaining({ kind: 'connection-name-taken' })],
+    });
+
+    expect(await connectionNamed('words')).toEqual({ id: credentialsId, app_id: 'acme_crm' });
+    expect(await getRemoteAdapter({ teamId, adapterType: 'words' })).toBeNull();
+  });
+
+  it('refuses a name a connection of another kind holds, by name', async () => {
+    await persistCredential({ teamId, userId: null, name: 'attio key', type: ExternalServiceType.ATTIO, credentials: { apiKey: 'k' }, use: TEAM });
+
+    const preview = await previewModule({ teamId, server, displayName: 'attio key' });
+    expect(preview).toMatchObject({ ok: true, problems: [expect.objectContaining({ kind: 'connection-name-taken' })] });
+    await expect(installModuleByAddress({ teamId, userId, server, displayName: 'attio key', use: TEAM })).rejects.toMatchObject({
+      problems: [expect.objectContaining({ kind: 'connection-name-taken' })],
+    });
+  });
+
+  it('replaces the secret the module left behind when it was removed', async () => {
+    await installModuleByAddress({ teamId, userId, server, use: TEAM });
+    const before = await connectionNamed('words');
+    await removeModule({ teamId, slug: 'words' });
+
+    expect(await previewModule({ teamId, server })).toMatchObject({ ok: true, problems: [] });
+    await installModuleByAddress({ teamId, userId, server, use: TEAM });
+
+    const after = await connectionNamed('words');
+    expect(after?.app_id).toBe('words');
+    expect(after?.id).not.toBe(before?.id);
+    expect((await getRemoteAdapter({ teamId, adapterType: 'words' }))?.credentials_id).toBe(after?.id);
   });
 });
 

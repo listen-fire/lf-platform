@@ -11992,6 +11992,7 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                         kind: "shared_secret";
                         header?: string | undefined;
                     };
+                    displayName?: string | undefined;
                 };
                 _input_out: {
                     baseUrl: string;
@@ -12002,6 +12003,7 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                         kind: "shared_secret";
                         header?: string | undefined;
                     };
+                    displayName?: string | undefined;
                 };
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;

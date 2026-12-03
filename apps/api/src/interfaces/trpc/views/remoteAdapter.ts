@@ -39,6 +39,9 @@ const ServerInput = z.object({
   authStrategy: RemoteAdapterManifestFile.shape.authStrategy,
 });
 
+/** A server and the name its secret's connection takes; the module's slug when none is given. */
+const NamedServerInput = ServerInput.extend({ displayName: z.string().trim().min(1).optional() });
+
 const SlugInput = z.object({ slug: z.string().min(1) });
 
 /** A refusal of an install or refresh, as the caller reads it. */
@@ -62,12 +65,15 @@ const remoteAdapterRouter = (procedure: typeof trpc.procedure) => {
   const teamOfCall = () => currentContext().user.teamId as TeamId;
 
   return trpc.router({
-    /** What the server at an address offers, and what would stop it being installed. Stores nothing. */
-    preview: adminProcedure.input(ServerInput).mutation(({ input }) => previewModule({ teamId: teamOfCall(), server: input })),
+    /** What the server at an address offers, and what would stop it being installed under the name given. Stores nothing. */
+    preview: adminProcedure.input(NamedServerInput).mutation(({ input }) => {
+      const { displayName, ...server } = input;
+      return previewModule({ teamId: teamOfCall(), server, ...(displayName !== undefined ? { displayName } : {}) });
+    }),
 
     /** Add the module at an address; its secret becomes a connection the `use` list may use. */
     install: adminProcedure
-      .input(ServerInput.extend({ displayName: z.string().trim().min(1).optional(), use: GranteesInput.optional() }))
+      .input(NamedServerInput.extend({ use: GranteesInput.optional() }))
       .mutation(async ({ input }) => {
         const teamId = teamOfCall();
         const { use: given, displayName, ...server } = input;

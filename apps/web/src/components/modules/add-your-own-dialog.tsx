@@ -83,6 +83,8 @@ export function AddYourOwnDialog({
   const trimmedUrl = baseUrl.trim();
   const auth = authStrategyFromForm({ kind: authKind, header });
   const server = { baseUrl: trimmedUrl, secret, authStrategy: auth.ok ? auth.strategy : ({ kind: 'bearer' } as const) };
+  // The preview is asked with the name too, so a name another connection holds is shown before Add.
+  const named = displayName.trim() !== '' ? { displayName: displayName.trim() } : {};
 
   // Bumped on close so a read or install still in flight cannot land in a closed or reset dialog.
   const session = useRef(0);
@@ -108,7 +110,7 @@ export function AddYourOwnDialog({
     setStep({ step: 'reading' });
     const mine = session.current;
     try {
-      const result = await preview(server);
+      const result = await preview({ ...server, ...named });
       if (mine !== session.current) return;
       setOffered(result);
       setStep({ step: 'offer', preview: result });
@@ -125,11 +127,7 @@ export function AddYourOwnDialog({
     setStep({ step: 'installing' });
     const mine = session.current;
     try {
-      const { slug } = await install({
-        ...server,
-        ...(displayName.trim() !== '' ? { displayName: displayName.trim() } : {}),
-        use,
-      });
+      const { slug } = await install({ ...server, ...named, use });
       if (mine !== session.current) return;
       await Promise.all([utils.views.adapters.list.invalidate(), utils.views.plugins.list.invalidate(), utils.views.credentials.list.invalidate()]);
       const href = addedHref({ slug, offer: toAdd.offer });

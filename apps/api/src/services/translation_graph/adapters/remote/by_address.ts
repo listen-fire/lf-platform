@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { pluginProgramName } from 'movement-engine/public/plugins';
 import type { PluginSpec } from 'movement-lang';
 
+import ExternalServiceType from '../../../../generated/kysely/automations/ExternalServiceType';
 import type { TeamId } from '../../../../generated/kysely/core/Team';
 import type { UserId } from '../../../../generated/kysely/core/User';
 import type { Grantee } from '../../../access/statement';
@@ -123,11 +124,41 @@ function offerOf(manifest: WireManifestResultShape): ModuleOffer {
   };
 }
 
-/** What the server at `server` offers, and what would stop it being installed. */
-export async function previewModule(input: { teamId: TeamId; server: ServerAddress }): Promise<ModulePreview> {
+/** Why the connection an install mints its secret into may not take its name.
+ *  Installing replaces a connection of that name, so only the module's own
+ *  install secret, left behind when it was removed, may be replaced, and only
+ *  by a caller who may use it. Any other would leave its owner unconnected. */
+async function connectionNameProblem(input: { teamId: TeamId; slug: string; name: string }): Promise<ModuleProblem | undefined> {
+  const sameName = await getAutomationsQb(['external_service_credentials'])
+    .selectFrom('external_service_credentials')
+    .where('team_id', '=', input.teamId)
+    .where('name', '=', input.name)
+    .select(['id', 'type', 'app_id', 'declared_credential'])
+    .executeTakeFirst();
+  if (sameName === undefined) return undefined;
+  const ownInstallSecret = sameName.type === ExternalServiceType.REMOTE && sameName.app_id === input.slug && sameName.declared_credential === null;
+  if (!ownInstallSecret) {
+    return { kind: 'connection-name-taken', message: `Your team already has a connection called "${input.name}"; choose another name.` };
+  }
+  if (await connectionUnseen(sameName.id)) {
+    return { kind: 'connection-name-taken', message: `The name "${input.name}" is taken by a connection you may not use; choose another name.` };
+  }
+  return undefined;
+}
+
+/** What stops the module read at an address being installed under `displayName`. */
+async function installProblems(manifest: WireManifestResultShape, input: { teamId: TeamId; displayName?: string }): Promise<ModuleProblem[]> {
+  const problems = moduleProblems(manifest, { held: await heldBy(input.teamId) });
+  const slug = manifest.adapterType;
+  const named = await connectionNameProblem({ teamId: input.teamId, slug, name: input.displayName ?? slug });
+  return named === undefined ? problems : [...problems, named];
+}
+
+/** What the server at `server` offers, and what would stop it being installed under `displayName`. */
+export async function previewModule(input: { teamId: TeamId; server: ServerAddress; displayName?: string }): Promise<ModulePreview> {
   const read = await readModuleManifest(input.server, readOptions(input.teamId, {}));
   if (!read.ok) return read;
-  return { ok: true, offer: offerOf(read.manifest), problems: moduleProblems(read.manifest, { held: await heldBy(input.teamId) }) };
+  return { ok: true, offer: offerOf(read.manifest), problems: await installProblems(read.manifest, input) };
 }
 
 /** What a person typed about a module rather than read from its server: its
@@ -159,22 +190,9 @@ export async function installModuleByAddress(input: {
 }): Promise<{ slug: string }> {
   const read = await readModuleManifest(input.server, readOptions(input.teamId, {}));
   if (!read.ok) throw new ModuleRefused({ failure: read.failure });
-  const problems = moduleProblems(read.manifest, { held: await heldBy(input.teamId) });
-
-  // Installing mints the secret into a connection named after the module,
-  // replacing one of that name; one the caller may not use is not theirs to replace.
-  const slug = read.manifest.adapterType;
-  const name = input.displayName ?? slug;
-  const sameName = await getAutomationsQb(['external_service_credentials'])
-    .selectFrom('external_service_credentials')
-    .where('team_id', '=', input.teamId)
-    .where('name', '=', name)
-    .select(['id'])
-    .executeTakeFirst();
-  if (sameName !== undefined && (await connectionUnseen(sameName.id))) {
-    problems.push({ kind: 'connection-name-taken', message: `The name "${name}" is taken by a connection you may not use; choose another name.` });
-  }
+  const problems = await installProblems(read.manifest, input);
   if (problems.length > 0) throw new ModuleRefused({ problems });
+  const slug = read.manifest.adapterType;
 
   await installRemoteAdapterFromManifest({
     teamId: input.teamId,
