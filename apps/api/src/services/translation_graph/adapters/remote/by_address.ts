@@ -218,7 +218,7 @@ type HeldRead =
 async function readHeld(input: { teamId: TeamId; slug: string }, seams: ReadSeams): Promise<HeldRead> {
   const row = await getRemoteAdapter({ teamId: input.teamId, adapterType: input.slug });
   if (row === null) throw new Error(`Your team has no module called "${input.slug}".`);
-  const credentialsId = row.credentials_id as unknown as string | null;
+  const credentialsId: string | null = row.credentials_id;
   if (credentialsId === null) {
     return { ok: false, failure: { kind: 'secret-refused', message: 'This module has no secret to ask its server with yet. Connect it first.' } };
   }
