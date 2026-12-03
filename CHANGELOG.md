@@ -17,6 +17,20 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+## [0.16.10] - 2026-12-03
+
+Add your own module servers, as adapters and plugins. One additive migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
+
+- **Add your own.** A team admin pastes a module server's address and secret on the Adapters or Plugins page. The platform reads the server's manifest, shows what it offers, and installs it for the team. When MCP connections are on, the Adapters page offers an MCP server first.
+- **Team plugins run.** An automation imports a team plugin by its package, or by its bare name when no other plugin holds it, and the engine calls the server over the adapter protocol. A plugin whose bare name another plugin already holds is refused at install, by name.
+- **Refresh and Remove check your automations first.** Each lists the saved automations that would stop working, or that could not be checked, before you go ahead or cancel.
+- **Only team admins add, refresh or remove a server.** Anyone on the team may use what is installed.
+- **The Adapters and Plugins pages are a list beside a detail pane,** like Credentials. Built-ins this deployment cannot use are hidden: email shows when outbound email is configured, WhatsApp when the Meta app is.
+- **Cmd-K finds credentials, adapters and plugins.**
+- **A run that names a plugin that does not exist fails, naming it.** It used to skip the plugin and log `[movement:transform] no such plugin — skipping`. Search your logs for that line before upgrading: each hit is an automation that will now fail.
+- **The Settings form for typing an adapter's details by hand is gone.** Existing installs keep working; refreshing one reads its manifest from the server.
+- **Upgrading.** The migration records when each installed server's manifest was last read. Installs typed by hand have none until they are refreshed.
+
 ## [0.16.9] - 2026-12-03
 
 The run debugger keeps and shows more of what a run saw. No migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`. Takes listen-fire 0.16.4.
@@ -2428,7 +2442,8 @@ Releases before v0.11 are kept one file per minor line, newest first:
 - [v0.2.x](docs/changelog/v0.2.md) (v0.2.0)
 - [v0.1.x](docs/changelog/v0.1.md) (v0.1.0 to v0.1.2)
 
-[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.9...HEAD
+[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.10...HEAD
+[0.16.10]: https://github.com/listen-fire/lf-platform/compare/v0.16.9...v0.16.10
 [0.16.9]: https://github.com/listen-fire/lf-platform/compare/v0.16.8...v0.16.9
 [0.16.8]: https://github.com/listen-fire/lf-platform/compare/v0.16.7...v0.16.8
 [0.16.7]: https://github.com/listen-fire/lf-platform/compare/v0.16.6...v0.16.7
