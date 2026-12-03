@@ -7,6 +7,7 @@
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Trash2 } from 'lucide-react';
 
 import { trpc } from '@/lib/trpc';
@@ -196,6 +197,7 @@ export function AdapterDetailView({
 
 function RemoveMcpMenu({ detail, serverId, credentialCount }: { detail: AdapterDetail; serverId: string; credentialCount: number }) {
   const utils = trpc.useUtils();
+  const router = useRouter();
   const [removing, setRemoving] = useState(false);
   return (
     <>
@@ -209,7 +211,11 @@ function RemoveMcpMenu({ detail, serverId, credentialCount }: { detail: AdapterD
         onClose={() => setRemoving(false)}
         name={detail.name}
         serverId={serverId}
-        onRemoved={() => void utils.views.adapters.invalidate()}
+        onRemoved={() => {
+          void utils.views.adapters.invalidate();
+          // The server is gone: its pane would only say "Not found".
+          router.push('/adapters');
+        }}
       />
     </>
   );
