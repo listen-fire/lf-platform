@@ -34,7 +34,6 @@ type MovementListEntry = RouterOutputs["views"]["movement"]["list"][number];
 type MovementListItem = Extract<MovementListEntry, { locked: false }>;
 type LockedMovement = Extract<MovementListEntry, { locked: true }>;
 type MovementListener = MovementListItem["listeners"][number];
-type OtherTrigger = RouterOutputs["views"]["triggers"]["otherTriggers"][number];
 function formatRelativeTime(date: string | Date) {
   const d = new Date(date);
   const now = new Date();
@@ -209,30 +208,10 @@ function AutomationsTable({
   );
 }
 
-// Listens of kinds no credential or built-in channel covers: the Credentials
-// page has no place for them, so they are shown here.
-function OtherTriggers({ triggers }: { triggers: OtherTrigger[] }) {
-  return (
-    <section>
-      <h2 className="mb-3 text-[13px] font-semibold text-gray-800">Other triggers</h2>
-      <MovementsTable columns={["Name", "Kind", "Config"]}>
-        {triggers.map((t) => (
-          <tr key={t.id} data-testid="other-trigger">
-            <td className="py-3 pl-4 pr-4 font-medium text-gray-800">{t.name}</td>
-            <td className="py-3 pr-4 text-gray-500">{t.kindLabel}</td>
-            <td className="py-3 pr-4 text-gray-500">{t.configSummary}</td>
-          </tr>
-        ))}
-      </MovementsTable>
-    </section>
-  );
-}
-
 export default function AutomationsPage() {
   usePageTitle("Automations — Listen-Fire");
 
   const { data: movements, isLoading } = trpc.views.movement.list.useQuery();
-  const { data: otherTriggers } = trpc.views.triggers.otherTriggers.useQuery();
   const [accessTarget, setAccessTarget] = useState<LockedMovement | null>(null);
 
   // A movement was saved or deleted elsewhere (another tab, or an agent over
@@ -282,9 +261,6 @@ export default function AutomationsPage() {
             />
           ) : (
             <AutomationsTable movements={movements} onOpenLocked={setAccessTarget} />
-          )}
-          {otherTriggers !== undefined && otherTriggers.length > 0 && (
-            <OtherTriggers triggers={otherTriggers} />
           )}
         </div>
       </PageBody>

@@ -384,12 +384,6 @@ export type TriggerListItem = {
     createdAt: Date;
     updatedAt: Date;
 };
-export type OtherTrigger = {
-    id: string;
-    name: string;
-    kindLabel: string;
-    configSummary: string;
-};
 /**
  * A source a user can start a manual automation from — surfaced in the
  * "Create automation" modal's source picker. `connected` is false when
@@ -12391,28 +12385,6 @@ declare const trpcRouter: _trpc_server.CreateRouterInner<_trpc_server.RootConfig
                 _output_in: typeof _trpc_server.unsetMarker;
                 _output_out: typeof _trpc_server.unsetMarker;
             }, TriggerListItem[]>;
-            otherTriggers: _trpc_server.BuildProcedure<"query", {
-                _config: _trpc_server.RootConfig<{
-                    ctx: {
-                        authorise: () => Promise<void>;
-                    };
-                    meta: object;
-                    errorShape: {
-                        message: string;
-                        code: _trpc_server_rpc.TRPC_ERROR_CODE_NUMBER;
-                        data: _trpc_server_dist_error_formatter.DefaultErrorData;
-                    };
-                    transformer: _trpc_server.DefaultDataTransformer;
-                }>;
-                _meta: object;
-                _ctx_out: {
-                    authorise: () => Promise<void>;
-                };
-                _input_in: typeof _trpc_server.unsetMarker;
-                _input_out: typeof _trpc_server.unsetMarker;
-                _output_in: typeof _trpc_server.unsetMarker;
-                _output_out: typeof _trpc_server.unsetMarker;
-            }, OtherTrigger[]>;
             get: _trpc_server.BuildProcedure<"query", {
                 _config: _trpc_server.RootConfig<{
                     ctx: {

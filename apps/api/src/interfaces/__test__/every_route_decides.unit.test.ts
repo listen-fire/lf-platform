@@ -1065,7 +1065,6 @@ const TRPC_CALLS: Record<string, { input: (refs: Refs) => unknown; list?: true }
   'views.movement.runWithEvent': { input: (r) => ({ id: r.automationId, deliveryId: r.deliveryId, arrivalIndex: 0 }) },
   'views.movement.runStatus': { input: (r) => ({ runId: r.runId }) },
   'views.triggers.list': { input: () => undefined, list: true },
-  'views.triggers.otherTriggers': { input: () => undefined, list: true },
   'views.triggers.get': { input: (r) => ({ id: r.listenId }) },
   'views.triggers.getAutomationDetail': { input: (r) => ({ id: r.listenId }) },
   'views.triggers.onRunActivity': { input: () => undefined, list: true },
