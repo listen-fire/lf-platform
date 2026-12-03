@@ -23,17 +23,28 @@ export function RefreshModuleDialog({ open, onClose, slug, onRefreshed }: { open
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const started = useRef(false);
+  // Counts reads so one still in flight when the dialog closes is discarded.
+  const session = useRef(0);
 
   useEffect(() => {
     if (!open) {
       started.current = false;
+      session.current += 1;
       setRead(null);
       setError(null);
       return;
     }
     if (started.current) return;
     started.current = true;
-    previewRefresh({ slug }).then(setRead, (e) => setError(failureText(e, 'read this server')));
+    const mine = ++session.current;
+    previewRefresh({ slug }).then(
+      (result) => {
+        if (mine === session.current) setRead(result);
+      },
+      (e) => {
+        if (mine === session.current) setError(failureText(e, 'read this server'));
+      },
+    );
   }, [open, slug, previewRefresh]);
 
   const go = async () => {

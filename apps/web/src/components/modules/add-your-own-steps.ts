@@ -23,3 +23,21 @@ export function addedHref(input: { slug: string; offer: Extract<ModulePreview, {
   if (offer.connections !== null || offer.plugins === null) return `/adapters/${encodeURIComponent(input.slug)}`;
   return pluginHref(offer.plugins.package, input.slug);
 }
+
+export type AuthKind = 'bearer' | 'shared_secret';
+
+/** What the protocol sends when a shared secret install names no header (adapter-protocol.md, "auth"). */
+export const DEFAULT_SHARED_SECRET_HEADER = 'x-listen-fire-adapter-secret';
+
+const HEADER_TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+
+export type AuthStrategyResult = { ok: true; strategy: { kind: 'bearer' } | { kind: 'shared_secret'; header?: string } } | { ok: false; message: string };
+
+/** An empty header name is the shared secret kind with the protocol's default header, never bearer. */
+export function authStrategyFromForm(input: { kind: AuthKind; header: string }): AuthStrategyResult {
+  if (input.kind === 'bearer') return { ok: true, strategy: { kind: 'bearer' } };
+  const header = input.header.trim();
+  if (header === '') return { ok: true, strategy: { kind: 'shared_secret' } };
+  if (!HEADER_TOKEN.test(header)) return { ok: false, message: 'A header name uses letters, digits and these marks only: ! # $ % & \' * + - . ^ _ ` | ~' };
+  return { ok: true, strategy: { kind: 'shared_secret', header } };
+}

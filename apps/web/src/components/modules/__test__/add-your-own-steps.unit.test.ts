@@ -1,4 +1,4 @@
-import { addedHref, canInstall, firstStep, type ModulePreview } from '../add-your-own-steps';
+import { addedHref, authStrategyFromForm, canInstall, firstStep, type ModulePreview } from '../add-your-own-steps';
 
 const offer = {
   slug: 'acme',
@@ -48,4 +48,21 @@ describe('addedHref', () => {
         },
       }),
     ).toBe('/plugins/%40acme/words?module=words'));
+});
+
+describe('authStrategyFromForm', () => {
+  it('bearer ignores any header text', () =>
+    expect(authStrategyFromForm({ kind: 'bearer', header: 'X-Ignored' })).toEqual({ ok: true, strategy: { kind: 'bearer' } }));
+  it('shared secret with no header name keeps the kind and leaves the header to the protocol default', () => {
+    expect(authStrategyFromForm({ kind: 'shared_secret', header: '' })).toEqual({ ok: true, strategy: { kind: 'shared_secret' } });
+    expect(authStrategyFromForm({ kind: 'shared_secret', header: '   ' })).toEqual({ ok: true, strategy: { kind: 'shared_secret' } });
+  });
+  it('shared secret with a named header carries it, trimmed', () =>
+    expect(authStrategyFromForm({ kind: 'shared_secret', header: ' X-Acme-Key ' })).toEqual({
+      ok: true,
+      strategy: { kind: 'shared_secret', header: 'X-Acme-Key' },
+    }));
+  it('refuses a header name that is not a valid header token', () => {
+    for (const header of ['X Acme', 'X-Acme:', 'Ключ', 'a,b']) expect(authStrategyFromForm({ kind: 'shared_secret', header }).ok).toBe(false);
+  });
 });

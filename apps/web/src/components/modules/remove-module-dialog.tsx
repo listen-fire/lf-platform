@@ -19,17 +19,28 @@ export function RemoveModuleDialog({ open, onClose, slug, onRemoved }: { open: b
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const started = useRef(false);
+  // Counts reads so one still in flight when the dialog closes is discarded.
+  const session = useRef(0);
 
   useEffect(() => {
     if (!open) {
       started.current = false;
+      session.current += 1;
       setDependents(null);
       setError(null);
       return;
     }
     if (started.current) return;
     started.current = true;
-    previewRemoval({ slug }).then(setDependents, (e) => setError(failureText(e, 'check what this would affect')));
+    const mine = ++session.current;
+    previewRemoval({ slug }).then(
+      (result) => {
+        if (mine === session.current) setDependents(result);
+      },
+      (e) => {
+        if (mine === session.current) setError(failureText(e, 'check what this would affect'));
+      },
+    );
   }, [open, slug, previewRemoval]);
 
   const go = async () => {

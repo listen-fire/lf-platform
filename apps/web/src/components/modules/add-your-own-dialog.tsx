@@ -5,7 +5,7 @@
 // nothing is stored until the person adds it. Choosing MCP leaves for the
 // existing MCP credential form, so the dialog's steps are only about a module server.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { TRPCClientError } from '@trpc/client';
 
@@ -15,7 +15,7 @@ import { Button } from '@/components/ui';
 import { useConnectionUseChoice } from '@/components/access/creation';
 import { CredentialForm } from '@/components/credentials/credential-form';
 
-import { addedHref, canInstall, firstStep, type AddStep, type ModulePreview } from './add-your-own-steps';
+import { DEFAULT_SHARED_SECRET_HEADER, addedHref, authStrategyFromForm, canInstall, firstStep, type AddStep, type AuthKind, type ModulePreview } from './add-your-own-steps';
 import { ModuleOfferView, ModuleProblems } from './module-offer';
 
 const LABEL = 'mb-1 block text-[12px] font-medium text-gray-600';
@@ -26,7 +26,6 @@ const HELP = 'mt-1 text-[11px] text-gray-400';
 export const FOOTER = 'flex flex-col-reverse gap-2 border-t border-gray-100 px-5 py-3.5 min-[720px]:flex-row min-[720px]:justify-end';
 export const FOOTER_BUTTON = 'w-full justify-center min-[720px]:w-auto';
 
-type AuthKind = 'bearer' | 'shared_secret';
 
 /** What a person sees when a call fails: the server's own words when it gave them, a plain line otherwise. */
 export function failureText(error: unknown, doing: string): string {
@@ -82,13 +81,14 @@ export function AddYourOwnDialog({
   const { mutateAsync: install } = trpc.views.remoteAdapter.install.useMutation();
 
   const trimmedUrl = baseUrl.trim();
-  const server = {
-    baseUrl: trimmedUrl,
-    secret,
-    authStrategy: authKind === 'bearer' || header.trim() === '' ? ({ kind: 'bearer' } as const) : ({ kind: 'shared_secret', header: header.trim() } as const),
-  };
+  const auth = authStrategyFromForm({ kind: authKind, header });
+  const server = { baseUrl: trimmedUrl, secret, authStrategy: auth.ok ? auth.strategy : ({ kind: 'bearer' } as const) };
+
+  // Bumped on close so a read or install still in flight cannot land in a closed or reset dialog.
+  const session = useRef(0);
 
   const close = () => {
+    session.current += 1;
     setStep(firstStep({ from, mcpAvailable }));
     setBaseUrl('');
     setSecret('');
@@ -103,13 +103,17 @@ export function AddYourOwnDialog({
   };
 
   const readServer = async () => {
+    if (!auth.ok) return;
     setError(null);
     setStep({ step: 'reading' });
+    const mine = session.current;
     try {
       const result = await preview(server);
+      if (mine !== session.current) return;
       setOffered(result);
       setStep({ step: 'offer', preview: result });
     } catch (e) {
+      if (mine !== session.current) return;
       setError(failureText(e, 'read this server'));
       setStep({ step: 'address' });
     }
@@ -119,17 +123,20 @@ export function AddYourOwnDialog({
     if (!toAdd.ok || use === null) return;
     setError(null);
     setStep({ step: 'installing' });
+    const mine = session.current;
     try {
       const { slug } = await install({
         ...server,
         ...(displayName.trim() !== '' ? { displayName: displayName.trim() } : {}),
         use,
       });
+      if (mine !== session.current) return;
       await Promise.all([utils.views.adapters.list.invalidate(), utils.views.plugins.list.invalidate(), utils.views.credentials.list.invalidate()]);
       const href = addedHref({ slug, offer: toAdd.offer });
       close();
       router.push(href);
     } catch (e) {
+      if (mine !== session.current) return;
       setError(failureText(e, 'add this server'));
       setStep({ step: 'offer', preview: toAdd });
     }
@@ -240,10 +247,17 @@ export function AddYourOwnDialog({
                       id="module-header"
                       className={INPUT}
                       value={header}
+                      placeholder={DEFAULT_SHARED_SECRET_HEADER}
                       onChange={(e) => setHeader(e.target.value)}
                       autoComplete="off"
                       spellCheck={false}
                     />
+                    {!auth.ok && (
+                      <p role="alert" className="mt-1 break-words text-[12px] text-red-600">
+                        {auth.message}
+                      </p>
+                    )}
+                    <p className="mt-1 text-[12px] text-gray-500">Leave empty to use {DEFAULT_SHARED_SECRET_HEADER}.</p>
                   </div>
                 )}
               </div>
@@ -258,7 +272,7 @@ export function AddYourOwnDialog({
             <Button type="button" variant="ghost" className={FOOTER_BUTTON} onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" className={FOOTER_BUTTON} disabled={step.step === 'reading' || trimmedUrl === '' || secret === ''}>
+            <Button type="submit" variant="primary" className={FOOTER_BUTTON} disabled={step.step === 'reading' || trimmedUrl === '' || secret === '' || !auth.ok}>
               {step.step === 'reading' ? 'Reading…' : 'Read server'}
             </Button>
           </div>
