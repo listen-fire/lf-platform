@@ -43,6 +43,9 @@ import {
   staticRemoteModuleFields,
 } from '../../../services/credentials/remote_module_connect';
 import { listRemoteAdapters } from '../../../services/translation_graph/adapters/remote/store';
+import { mcpCredsShape } from '../../../services/translation_graph/adapters/mcp';
+import { placeMcpCredential } from '../../../services/translation_graph/adapters/mcp/servers';
+import { inOneTransaction } from '../../../services/context/one_transaction';
 import { neverAsAny } from 'movement-engine/public/types';
 import { isTestHarnessTeam, injectFakeBaseUrl } from '../../../lib/recording';
 import { resolveAdapter } from '../../../services/translation_graph/adapters/resolve';
@@ -624,14 +627,21 @@ const credentialsRouter = (procedure: typeof trpc.procedure) => {
                 made: async (baseUrl) => rebasedIntrinsicCredentials(await madeKey(row, input.id), baseUrl),
               });
 
-        await updateStoredCredential({
-          teamId,
-          id: input.id,
-          name: row.name,
-          encrypted: await encryptToken(JSON.stringify(credentials), input.id),
-          identifier: credentialIdentifier(row.type, credentials),
-          setBy: ctx.user.id as UserId,
-          appId: appIdForArrival({ type: row.type, arrival: arrivalOf(input.entry), credentials }),
+        const encrypted = await encryptToken(JSON.stringify(credentials), input.id);
+        // A changed address moves the credential to that address's server, with the new key.
+        await inOneTransaction(async () => {
+          await updateStoredCredential({
+            teamId,
+            id: input.id,
+            name: row.name,
+            encrypted,
+            identifier: credentialIdentifier(row.type, credentials),
+            setBy: ctx.user.id as UserId,
+            appId: appIdForArrival({ type: row.type, arrival: arrivalOf(input.entry), credentials }),
+          });
+          if (row.type !== ExternalServiceType.MCP) return;
+          const mcp = mcpCredsShape.safeParse(credentials);
+          if (mcp.success) await placeMcpCredential({ teamId, credentialId: input.id, url: mcp.data.url, userId: ctx.user.id });
         });
         forgetCachedClients(row.type, input.id);
         return { id: input.id };

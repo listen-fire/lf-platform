@@ -489,6 +489,12 @@ if ! compose run --rm --no-deps --entrypoint /usr/local/bin/with-generated-env a
     node build/scripts/state_unstated.js; then
   echo "[up] could not state what is still unstated — run: node build/scripts/state_unstated.js" >&2
 fi
+# The same window for MCP credentials: one the previous api stored while
+# `migrate` grouped them is under no server. Grouping again places only those.
+if ! compose run --rm --no-deps --entrypoint /usr/local/bin/with-generated-env api \
+    node build/scripts/group_mcp_credentials.js; then
+  echo "[up] could not group MCP credentials by server — run: node build/scripts/group_mcp_credentials.js" >&2
+fi
 echo
 
 echo -n "[up] waiting for the web app"

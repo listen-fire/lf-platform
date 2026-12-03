@@ -9,6 +9,7 @@ import type { default as ReleaseSeenTable } from './ReleaseSeen';
 import type { default as MovementStoryTokenTable } from './MovementStoryToken';
 import type { default as SystemEventTable } from './SystemEvent';
 import type { default as ExposedFileTable } from './ExposedFile';
+import type { default as McpServerTable } from './McpServer';
 import type { default as InboundEmailRouteTable } from './InboundEmailRoute';
 import type { default as ExternalServiceCredentialsTable } from './ExternalServiceCredentials';
 import type { default as MovementVersionTable } from './MovementVersion';
@@ -73,6 +74,8 @@ export default interface AutomationsSchema {
   system_event: SystemEventTable;
 
   exposed_file: ExposedFileTable;
+
+  mcp_server: McpServerTable;
 
   inbound_email_route: InboundEmailRouteTable;
 

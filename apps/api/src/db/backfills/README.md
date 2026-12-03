@@ -63,6 +63,37 @@ a use list is refused at its landing with a plain message, expires within 24
 hours anyway, and the row cannot tell one from the Telegram link that carries
 none by design. Minting a fresh link is the remedy.
 
+## 2026-12-03_mcp_credentials_grouped_by_server (script, also a deploy step)
+
+Each MCP server a team connects to is a record (`automations.mcp_server`), and
+each MCP credential points at its server. Two credentials are under one server
+when their URLs match without the query string and fragment (which can carry a
+key), ignoring a trailing slash and the host's letter case. Every path that
+stores or changes an MCP credential places it; this places the ones stored
+before, oldest first, so a server's creator is whoever connected to it first.
+
+It is not a `.sql` migration because a credential's URL sits inside its
+encrypted contents: it needs `ENCRYPTION_MASTER_KEY` and
+`ENCRYPTION_SALT_BASE64`. `deploy:render-pre` and the compose `migrate`
+one-shot run it after the access statements, on every deployment. A placed
+credential is never read again, so a re-run changes nothing. A credential it
+cannot decrypt or read is counted as unreadable and left under no server; it
+fails the deployment only when the database fails it.
+
+```bash
+# report — read-only: how many credentials would be grouped, per team
+pnpm mcp:group-credentials --check [--team <teamId>]
+
+# apply — place them
+pnpm mcp:group-credentials [--team <teamId>]
+```
+
+The previous api keeps serving while the deploy step runs, and an MCP
+credential it stores in that window is under no server. `up.sh` runs the step
+once more after the new api is healthy; on Render, run
+`node build/scripts/group_mcp_credentials.js` once by hand after the first
+deployment that carries it.
+
 ## 2026-08-18_valuations_cache_degree_buckets (script)
 
 The valuations cache became degree-bucketed: each row is now the sum of the

@@ -23,6 +23,8 @@ import { getAutomationsQb } from '../../lib/kysely';
 import { recomputeLibraryStanding, stateAtCreation } from '../access/decide';
 import { inOneTransaction } from '../context/one_transaction';
 import { defaultAppIdForType } from './app_id';
+import { mcpCredsShape } from '../translation_graph/adapters/mcp';
+import { placeMcpCredential } from '../translation_graph/adapters/mcp/servers';
 import ExternalServiceType from '../../generated/kysely/automations/ExternalServiceType';
 import { ExternalServiceCredentialsId } from '../../generated/kysely/automations/ExternalServiceCredentials';
 
@@ -156,6 +158,10 @@ export async function persistCredential(input: PersistCredentialInput): Promise<
         throw new CredentialNameTakenError(input.name);
       }
       throw err;
+    }
+    if (input.type === ExternalServiceType.MCP) {
+      const mcp = mcpCredsShape.safeParse(credentials);
+      if (mcp.success) await placeMcpCredential({ teamId: input.teamId, credentialId: id, url: mcp.data.url, userId: input.userId });
     }
     const created: Target<'connection'> = { thing: 'connection', id };
     // A new key for the same connection is not a choice of who may use it: the

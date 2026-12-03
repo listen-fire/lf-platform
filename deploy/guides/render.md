@@ -64,11 +64,13 @@ pnpm deploy:render-pre
 
 Between the two, `node build/scripts/state_unstated.js` gives every automation and connection that has no access statement the reach it has today. It is idempotent, and it fails the deploy if it cannot finish, because a thing left unstated is a thing nobody can reach. After the first deployment that carries it, run `node build/scripts/state_unstated.js` once by hand (the previous service kept serving while it ran, and what that created has no statement).
 
+After it, `node build/scripts/group_mcp_credentials.js` puts each MCP credential under the server its address names, decrypting it with `ENCRYPTION_MASTER_KEY` and `ENCRYPTION_SALT_BASE64` as the api does. It is idempotent, and it fails the deploy only when the database fails it; a credential it cannot read is counted and left as it is. Because the previous service keeps serving during a rolling deploy, run `node build/scripts/group_mcp_credentials.js` once more by hand after the first deployment that carries it, to place any MCP credential stored in that window.
+
 The second half is the deploy check: once per release it re-validates every saved automation and reports which ones validate cleanly under the release's current language version. It moves none: only an explicit upgrade does. It always exits 0, so it never blocks a deploy; `node build/scripts/deploy_check.js --summary` prints what it did.
 
 It runs inside the API image, which carries the migration files and `pnpm`, after the image is pulled and before the new process serves. The migration runner takes the database as an **argument**. It does not read the ambient environment, which is why the URL is passed explicitly here and in the compose file.
 
-**Or by hand**, from a shell on the service, before the first deploy and before every upgrade: `bash src/db/migrate.sh "$DATABASE_URL"`, then `node build/scripts/state_unstated.js`, then `node build/scripts/deploy_check.js`, in that order. Migrations are forward-only, applied by file name, tracked in `_migrations.migrations`. Back up before an upgrade; there is no down-migration path.
+**Or by hand**, from a shell on the service, before the first deploy and before every upgrade: `bash src/db/migrate.sh "$DATABASE_URL"`, then `node build/scripts/state_unstated.js`, then `node build/scripts/group_mcp_credentials.js`, then `node build/scripts/deploy_check.js`, in that order. Migrations are forward-only, applied by file name, tracked in `_migrations.migrations`. Back up before an upgrade; there is no down-migration path.
 
 Whichever you choose, the ordering is the point: the schema must be current before the new process serves a request.
 

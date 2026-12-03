@@ -405,6 +405,7 @@ export const MANIFEST: Record<Product, TableSpec[]> = {
       },
     },
     { table: 'remote_adapter', tenancy: { kind: 'team_column' } },
+    { table: 'mcp_server', tenancy: { kind: 'team_column' } },
     { table: 'webhook_subscription', tenancy: { kind: 'team_column' } },
     { table: 'telegram_identity', tenancy: { kind: 'team_column' } },
     { table: 'telegram_token', tenancy: { kind: 'team_column' } },

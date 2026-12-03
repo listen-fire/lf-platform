@@ -4167,7 +4167,11 @@ CREATE TABLE automations.external_service_credentials (
     -- both; a background token refresh moves neither (`updated_at` moves on
     -- both). `user_id` stays whoever created the row.
     set_by_user_id uuid, -- opaque user id; no foreign key (D3)
-    set_at timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    set_at timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    -- An MCP credential's server, the one its address names. NULL on every
+    -- other row, and on an MCP row stored before servers were records until
+    -- the grouping step places it.
+    mcp_server_id uuid -- @DEF: external_service_credentials_mcp_server_id_fkey
 );
 
 
@@ -4294,6 +4298,34 @@ ALTER TABLE ONLY automations.remote_adapter
     ADD CONSTRAINT remote_adapter_credentials_id_fkey FOREIGN KEY (credentials_id) REFERENCES automations.external_service_credentials(id) ON UPDATE CASCADE ON DELETE SET NULL;
 
 CREATE TRIGGER remote_adapter_audit AFTER INSERT OR DELETE OR UPDATE ON automations.remote_adapter FOR EACH ROW EXECUTE FUNCTION automations.audit();
+
+
+-- ### MCP Server --------------------------------------------------------------
+-- An MCP server a team connects to, by its address. Each person's credential
+-- for it holds their own token; the address keeps no query string, which can
+-- carry a key.
+CREATE TABLE automations.mcp_server (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    team_id uuid NOT NULL, -- opaque tenant id; no foreign key (D3)
+    address text NOT NULL,
+    created_by_user_id uuid, -- opaque user id; no foreign key (D3)
+    created_at timestamp(3) without time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+ALTER TABLE ONLY automations.mcp_server
+    ADD CONSTRAINT mcp_server_pkey PRIMARY KEY (id);
+
+-- One server per address per team
+ALTER TABLE ONLY automations.mcp_server
+    ADD CONSTRAINT mcp_server_team_id_address_key UNIQUE (team_id, address);
+
+CREATE TRIGGER mcp_server_audit AFTER INSERT OR DELETE OR UPDATE ON automations.mcp_server FOR EACH ROW EXECUTE FUNCTION automations.audit();
+
+-- A server is removed only once no credential names it.
+-- @DEF: external_service_credentials_mcp_server_id_fkey
+ALTER TABLE ONLY automations.external_service_credentials
+    ADD CONSTRAINT external_service_credentials_mcp_server_id_fkey FOREIGN KEY (mcp_server_id) REFERENCES automations.mcp_server(id) ON UPDATE CASCADE ON DELETE RESTRICT;
 
 -- The trigger's credential pointer is an in-schema foreign key again — it
 -- crossed a schema boundary for exactly two chunks (2B dropped it when

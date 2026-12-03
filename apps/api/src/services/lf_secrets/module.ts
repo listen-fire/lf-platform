@@ -26,6 +26,9 @@ import { lockLease, unlockLease } from './lease';
 import { servedCredentials, wireReading, wireTarget, type WireTarget } from './rows';
 import { accessTo, readableIds } from '../access/decide';
 import { connectionWithNoPerson } from '../access/no_person';
+import { inOneTransaction } from '../context/one_transaction';
+import { mcpCredsShape } from '../translation_graph/adapters/mcp';
+import { placeMcpCredential } from '../translation_graph/adapters/mcp/servers';
 
 export type SecretsMethod = (typeof SECRETS_METHODS)[number];
 
@@ -154,22 +157,29 @@ export function platformSecretsModule({
     const kept = Object.fromEntries(Object.entries(prior).filter(([key, value]) => typeof value !== 'string' && !lfSetsKey(target.shape, key, value)));
     const next: unknown = target.shape.withFields(kept, fields);
     const now = new Date();
-    await credentials()
-      .updateTable('external_service_credentials')
-      .set({
-        credentials: await encryptToken(JSON.stringify(next), row.id),
-        app_id: target.appId,
-        declared_credential: target.declaredCredential,
-        wire_binding: target.wireBinding,
-        identifier: slackIdentifier(row.type, isPayload(next) ? next : {}),
-        reconnect_required_at: null,
-        set_by_user_id: userId,
-        set_at: now,
-        updated_at: now,
-      })
-      .where('id', '=', row.id)
-      .where('team_id', '=', teamId)
-      .execute();
+    const encrypted = await encryptToken(JSON.stringify(next), row.id);
+    // A replaced address moves an MCP credential to that address's server.
+    await inOneTransaction(async () => {
+      await credentials()
+        .updateTable('external_service_credentials')
+        .set({
+          credentials: encrypted,
+          app_id: target.appId,
+          declared_credential: target.declaredCredential,
+          wire_binding: target.wireBinding,
+          identifier: slackIdentifier(row.type, isPayload(next) ? next : {}),
+          reconnect_required_at: null,
+          set_by_user_id: userId,
+          set_at: now,
+          updated_at: now,
+        })
+        .where('id', '=', row.id)
+        .where('team_id', '=', teamId)
+        .execute();
+      if (row.type !== ExternalServiceType.MCP) return;
+      const mcp = mcpCredsShape.safeParse(next);
+      if (mcp.success) await placeMcpCredential({ teamId, credentialId: row.id, url: mcp.data.url, userId });
+    });
     forgetCachedClients(row.type, row.id);
     return null;
   };

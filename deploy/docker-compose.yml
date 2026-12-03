@@ -234,6 +234,12 @@ services:
         # is a thing nobody can reach, so it stops the deployment whenever it
         # cannot finish. Idempotent: it states only what is unstated.
         node build/scripts/state_unstated.js || exit 1
+        # Each MCP credential stored before MCP servers were records is put
+        # under the server its address names (apps/api/src/scripts/
+        # group_mcp_credentials.ts). It decrypts them, with the key every
+        # service sources from /config. Idempotent: a placed credential is
+        # never read again.
+        node build/scripts/group_mcp_credentials.js || exit 1
         # The deploy check: once per release, re-validate every saved automation
         # and report which are clean under this release; it moves no language
         # version pin (apps/api/src/scripts/deploy_check.ts). HERE because this

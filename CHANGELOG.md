@@ -17,6 +17,8 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+- **Each MCP server is a team record, with each person's credential under it.** One additive migration (`automations.mcp_server`, and `mcp_server_id` on `external_service_credentials`) and one new deploy step after the access statements, `node build/scripts/group_mcp_credentials.js`, which puts each existing MCP credential under its server by address (the address without its query string, which can carry a key). The step decrypts credentials, so it needs `ENCRYPTION_MASTER_KEY` and `ENCRYPTION_SALT_BASE64` wherever it runs; compose and Render's pre-deploy command already have them. After a rolling deploy, run it once more by hand (`up.sh` does). Programs that say ``connect `@lf/mcp` using X`` are unchanged.
+
 ## [0.16.10] - 2026-12-03
 
 Add your own module servers, as adapters and plugins. One additive migration and no change to how you deploy: follow 0.16.1's order in `deploy/UPGRADING.md`.
