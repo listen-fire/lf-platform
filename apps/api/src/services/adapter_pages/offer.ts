@@ -32,15 +32,12 @@ export interface OfferedRecordType {
   update: boolean;
   delete: boolean;
   fields: OfferedField[] | null;
-  moreFields: number;
 }
 
 export interface OfferedTool {
   name: string;
   description: string | null;
 }
-
-export const RECORD_FIELDS_SHOWN = 6;
 
 /** The landing's properties, or null when the edge lands on a stub or nothing. */
 function landingProperties(edge: WalkedEdge): Record<string, WalkedProperty> | null {
@@ -96,8 +93,7 @@ export function offerOfNode(input: { node: WalkedNode; methods: readonly string[
         create: edge.writable,
         update: input.methods.includes('updateRecord') && someWritable,
         delete: input.methods.includes('deleteRecord') && edge.writable,
-        fields: ordered === null ? null : ordered.slice(0, RECORD_FIELDS_SHOWN),
-        moreFields: ordered === null ? 0 : Math.max(ordered.length - RECORD_FIELDS_SHOWN, 0),
+        fields: ordered,
       };
     });
   return { events, records };
@@ -181,8 +177,7 @@ export function offerOfSchema(input: { schema: InstanceSchema; methods: readonly
         create: shape !== undefined,
         update: input.methods.includes('updateRecord') && Object.keys(shape?.fields ?? {}).length > 0,
         delete: input.methods.includes('deleteRecord') && shape !== undefined,
-        fields: ordered === null ? null : ordered.slice(0, RECORD_FIELDS_SHOWN),
-        moreFields: ordered === null ? 0 : Math.max(ordered.length - RECORD_FIELDS_SHOWN, 0),
+        fields: ordered,
       };
     });
 

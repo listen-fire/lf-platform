@@ -92,8 +92,8 @@ export function CredentialMenuList({
 
 /**
  * The picked credential's name, as a button that opens the menu. The menu
- * hangs from the start of the line rather than from the button, so on a
- * phone it never runs off the screen's edge.
+ * hangs under the button, moved left as far as it must be to stay inside the
+ * line's row, so on a phone it never runs off the screen's edge.
  */
 function CredentialMenu({
   credentials,
@@ -110,10 +110,11 @@ function CredentialMenu({
   const wrapRef = useRef<HTMLSpanElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLSpanElement>(null);
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
 
-  const close = (refocus: boolean) => {
+  const close = () => {
     setOpen(false);
-    if (refocus) buttonRef.current?.focus();
+    buttonRef.current?.focus();
   };
 
   useEffect(() => {
@@ -138,9 +139,32 @@ function CredentialMenu({
     };
   }, [open]);
 
+  // The menu's width is known only once it is drawn, so it is placed after, unseen until then.
+  useEffect(() => {
+    if (!open) {
+      setPlace(null);
+      return;
+    }
+    function placeMenu() {
+      const menu = menuRef.current;
+      const button = buttonRef.current;
+      const row = menu?.offsetParent;
+      if (menu === null || button === null || !(row instanceof HTMLElement)) return;
+      const within = row.getBoundingClientRect();
+      const under = button.getBoundingClientRect();
+      setPlace({ left: Math.max(0, Math.min(under.left - within.left, within.width - menu.offsetWidth)), top: under.bottom - within.top + 4 });
+    }
+    placeMenu();
+    window.addEventListener('resize', placeMenu);
+    return () => window.removeEventListener('resize', placeMenu);
+  }, [open]);
+
   const onMenuKeyDown = (e: ReactKeyboardEvent) => {
     if (moveFocus(menuRef.current, e.key)) e.preventDefault();
-    if (e.key === 'Tab') setOpen(false);
+    if (e.key !== 'Tab') return;
+    // The focused item is about to unmount: hand focus back to the button rather than to the page.
+    e.preventDefault();
+    close();
   };
 
   return (
@@ -169,20 +193,21 @@ function CredentialMenu({
           role="menu"
           aria-label="Credential"
           onKeyDown={onMenuKeyDown}
-          className="absolute left-0 top-full z-20 mt-1 flex w-max min-w-[220px] max-w-[min(320px,calc(100vw-32px))] flex-col whitespace-normal rounded-[10px] border border-gray-200 bg-white p-1.5 font-sans shadow-lg"
+          style={place === null ? { left: 0, top: '100%', opacity: 0 } : place}
+          className="absolute z-20 flex w-max min-w-[220px] max-w-[min(320px,calc(100vw-32px))] flex-col whitespace-normal rounded-[10px] border border-gray-200 bg-white p-1.5 font-sans shadow-lg"
         >
           <CredentialMenuList
             credentials={credentials}
             pickedId={picked.id}
             onPick={(id) => {
-              close(true);
+              close();
               onPick(id);
             }}
             onAdd={
               onAdd === undefined
                 ? undefined
                 : () => {
-                    close(false);
+                    close();
                     onAdd();
                   }
             }

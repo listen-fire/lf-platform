@@ -1,7 +1,7 @@
 import type { InstanceSchema } from 'movement-lang';
 
 import type { WalkedEdge, WalkedNode, WalkedProperty } from '../../translation_graph/movement/walk';
-import { eventsBelowRoot, listenExample, offerOfNode, offerOfSchema, RECORD_FIELDS_SHOWN, toolsOfNode, toolsOfSchema } from '../offer';
+import { eventsBelowRoot, listenExample, offerOfNode, offerOfSchema, toolsOfNode, toolsOfSchema } from '../offer';
 
 const prop = (overrides: Partial<WalkedProperty> = {}): WalkedProperty => ({
   type: 'text',
@@ -42,19 +42,17 @@ describe('offerOfNode', () => {
     const { events, records } = offerOfNode({ node: ROOT, methods: ['createRecord', 'updateRecord'] });
     expect(events).toEqual([{ name: 'Ticks', description: "A schedule's ticks", fields: [{ name: 'Fired at', type: 'date', description: null }] }]);
     expect(records).toEqual([
-      { name: 'Companies', description: null, read: true, create: true, update: true, delete: false, fields: [{ name: 'Name', type: 'text', description: 'The company name' }], moreFields: 0 },
-      { name: 'Notes', description: null, read: true, create: false, update: false, delete: false, fields: null, moreFields: 0 },
+      { name: 'Companies', description: null, read: true, create: true, update: true, delete: false, fields: [{ name: 'Name', type: 'text', description: 'The company name' }] },
+      { name: 'Notes', description: null, read: true, create: false, update: false, delete: false, fields: null },
     ]);
   });
 
-  it('shows required fields first and counts the rest past six', () => {
+  it('lists every field, required ones first', () => {
     const properties: Record<string, WalkedProperty> = {};
     for (let i = 1; i <= 9; i++) properties[`F${i}`] = prop({ required: i === 7 || i === 9 });
     const node = rootOf([edge('Deals', { readable: true, target: { name: 'Deal', properties } })]);
     const [deals] = offerOfNode({ node, methods: [] }).records;
-    expect(RECORD_FIELDS_SHOWN).toBe(6);
-    expect(deals?.fields?.map((f) => f.name)).toEqual(['F7', 'F9', 'F1', 'F2', 'F3', 'F4']);
-    expect(deals?.moreFields).toBe(3);
+    expect(deals?.fields?.map((f) => f.name)).toEqual(['F7', 'F9', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F8']);
   });
 
   it('puts identifying fields after required ones and before the rest', () => {
@@ -202,9 +200,8 @@ describe('offerOfSchema', () => {
           { name: 'Secret', type: 'text', description: null },
           { name: 'id', type: 'text', description: null },
         ],
-        moreFields: 0,
       },
-      { name: 'Notes', description: null, read: true, create: false, update: false, delete: false, fields: null, moreFields: 0 },
+      { name: 'Notes', description: null, read: true, create: false, update: false, delete: false, fields: null },
     ]);
   });
 

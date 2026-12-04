@@ -52,9 +52,10 @@ function addedDate(iso: string): string {
 /** The header's tag beside the name: "Built in", or the kind and who added it when. */
 export function addedLine(detail: Pick<AdapterDetail, 'kind' | 'added'>): string {
   const { kind, added } = detail;
-  const tag = kindTag(kind) ?? 'Built in';
-  if (added === null) return tag;
-  return `${tag} · added ${added.by === null ? '' : `by ${added.by} `}on ${addedDate(added.on)}`;
+  if (kind === 'built-in') return 'Built in';
+  const what = kind === 'mcp' ? 'MCP server' : 'Listen-Fire server';
+  if (added === null) return what;
+  return `${what} · added ${added.by === null ? '' : `by ${added.by} `}on ${addedDate(added.on)}`;
 }
 
 export function mcpRemainingNote(count: number): string {
@@ -119,39 +120,36 @@ export function connectLineFor(detail: Pick<AdapterDetail, 'use' | 'credentials'
 const SENTENCE_END = /^\s+\p{Lu}/u;
 
 /**
- * A description's first sentence, for a reader scanning the page: up to the
- * first full stop, question or exclamation mark that ends the text or is
- * followed by a space and a capital. Marks inside parentheses, double quotes
- * or backticks never end it, since module descriptions quote addresses and
- * code. With no such mark, the whole text.
+ * Where the first sentence ends (one past its mark), or null. With `nesting`,
+ * marks inside parentheses, double quotes or backticks don't count;
+ * `balanced` says whether every one of those closed again.
  */
-export function firstSentence(text: string): string {
-  const trimmed = text.trim();
+function sentenceEnd(text: string, nesting: boolean): { end: number | null; balanced: boolean } {
   let parens = 0;
   let quoted = false;
   let curly = 0;
   let code = false;
-  for (let i = 0; i < trimmed.length; i++) {
-    const ch = trimmed[i];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
     if (code) {
       if (ch === '`') code = false;
       continue;
     }
     switch (ch) {
       case '`':
-        code = true;
+        code = nesting;
         break;
       case '"':
-        quoted = !quoted;
+        quoted = nesting && !quoted;
         break;
       case '\u201c':
-        curly++;
+        if (nesting) curly++;
         break;
       case '\u201d':
         curly = Math.max(0, curly - 1);
         break;
       case '(':
-        parens++;
+        if (nesting) parens++;
         break;
       case ')':
         parens = Math.max(0, parens - 1);
@@ -160,19 +158,34 @@ export function firstSentence(text: string): string {
       case '?':
       case '!': {
         if (parens > 0 || quoted || curly > 0) break;
-        const rest = trimmed.slice(i + 1);
-        if (rest === '' || SENTENCE_END.test(rest)) return trimmed.slice(0, i + 1);
+        const rest = text.slice(i + 1);
+        if (rest === '' || SENTENCE_END.test(rest)) return { end: i + 1, balanced: true };
         break;
       }
       default:
         break;
     }
   }
-  return trimmed;
+  return { end: null, balanced: parens === 0 && !quoted && curly === 0 && !code };
+}
+
+/**
+ * A description's first sentence, for a reader scanning the page: up to the
+ * first full stop, question or exclamation mark that ends the text or is
+ * followed by a space and a capital. Marks inside parentheses, double quotes
+ * or backticks don't end it, since module descriptions quote addresses and
+ * code. With no such mark, the whole text.
+ */
+export function firstSentence(text: string): string {
+  const trimmed = text.trim();
+  const nested = sentenceEnd(trimmed, true);
+  // A stray quote or bracket (5" for inches, a ":(") would otherwise hide every end after it.
+  const end = nested.end ?? (nested.balanced ? null : sentenceEnd(trimmed, false).end);
+  return end === null ? trimmed : trimmed.slice(0, end);
 }
 
 /** Whether a description says more than its first sentence, so the page offers the rest. */
-export function saysMore(text: string | null): text is string {
+export function saysMore(text: string | null): boolean {
   return text !== null && text.trim() !== firstSentence(text);
 }
 

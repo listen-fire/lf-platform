@@ -84,12 +84,12 @@ describe('kindTag', () => {
 describe('addedLine', () => {
   it('says who added it when stored', () => {
     expect(addedLine({ kind: 'built-in', added: null })).toBe('Built in');
-    expect(addedLine({ kind: 'server', added: { by: null, on: '2026-12-03T10:00:00.000Z' } })).toBe('Server · added on 3 Dec 2026');
-    expect(addedLine({ kind: 'mcp', added: { by: 'Alice', on: '2026-12-03T10:00:00.000Z' } })).toBe('MCP · added by Alice on 3 Dec 2026');
+    expect(addedLine({ kind: 'server', added: { by: null, on: '2026-12-03T10:00:00.000Z' } })).toBe('Listen-Fire server · added on 3 Dec 2026');
+    expect(addedLine({ kind: 'mcp', added: { by: 'Alice', on: '2026-12-03T10:00:00.000Z' } })).toBe('MCP server · added by Alice on 3 Dec 2026');
   });
 
   it('tags an installed kind whose date is not stored', () => {
-    expect(addedLine({ kind: 'server', added: null })).toBe('Server');
+    expect(addedLine({ kind: 'server', added: null })).toBe('Listen-Fire server');
   });
 });
 
@@ -134,6 +134,12 @@ describe('firstSentence', () => {
     expect(firstSentence('   ')).toBe('');
   });
 
+  it('still cuts after a stray quote or bracket', () => {
+    expect(firstSentence('Fits frames up to 5" across. Ships flat.')).toBe('Fits frames up to 5" across.');
+    expect(firstSentence('Fails sometimes :( when busy. Retry later.')).toBe('Fails sometimes :( when busy.');
+    expect(firstSentence('Opens `the tag. Then more.')).toBe('Opens `the tag.');
+  });
+
   it('ends at a full stop before a new line', () => {
     expect(firstSentence('One line.\nAnother line.')).toBe('One line.');
   });
@@ -145,6 +151,7 @@ describe('saysMore', () => {
     expect(saysMore('One.')).toBe(false);
     expect(saysMore('  One.  ')).toBe(false);
     expect(saysMore(null)).toBe(false);
+    expect(saysMore('Fits 5" frames. Ships flat.')).toBe(true);
   });
 });
 

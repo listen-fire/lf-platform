@@ -2208,7 +2208,6 @@ export interface OfferedRecordType {
     update: boolean;
     delete: boolean;
     fields: OfferedField[] | null;
-    moreFields: number;
 }
 export interface OfferedTool {
     name: string;

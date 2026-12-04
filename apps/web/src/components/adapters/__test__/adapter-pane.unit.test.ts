@@ -98,8 +98,7 @@ const CATALOG: AdapterDescription = {
       create: true,
       update: false,
       delete: false,
-      fields: [{ name: 'email', type: 'text', description: null }],
-      moreFields: 3,
+      fields: Array.from({ length: 9 }, (_, i) => ({ name: `field_${i + 1}`, type: 'text', description: null })),
     },
   ],
 };
@@ -166,7 +165,7 @@ describe('AdapterDetailView', () => {
     const html = render(INVALID_SERVER, { menu: createElement('span', null, 'MENU') });
     expect(html).toContain('MENU');
     expect(html).toContain('Can&#x27;t be read');
-    expect(html).toContain('Server · added by Alice on 3 Dec 2026');
+    expect(html).toContain('Listen-Fire server · added by Alice on 3 Dec 2026');
     expect(html).toContain('https://acme.example.com/lf');
     expect(html).toContain('Last read');
     expect(html).toContain('2 Dec 2026');
@@ -178,6 +177,7 @@ describe('AdapterDetailView', () => {
     expect(html).toContain('Used by');
     expect(html).toContain('href="/movements/m1"');
     expect(html).toContain('href="/movements/m2"');
+    expect(html).toMatch(/<ul[^>]*>(<li[^>]*><a [^>]*>[^<]*<\/a><\/li>){2}<\/ul>/);
   });
 
   it('marks the section icons as decoration', () => {
@@ -226,7 +226,7 @@ describe('Use it', () => {
     expect(render(TWO_CREDENTIALS)).toContain('affinity_main');
   });
 
-  it('falls back to the oldest when the picked credential is no longer listed', () => {
+  it('picks the oldest, in the helpers, when the picked credential is no longer listed', () => {
     const picked = pickedCredential(TWO_CREDENTIALS.credentials, 'gone');
     expect(picked).toEqual({ id: 'c1', name: 'affinity_main' });
     expect(connectLineFor(TWO_CREDENTIALS, picked)).toMatchObject({ kind: 'named', name: 'affinity_main' });
@@ -334,7 +334,14 @@ describe('the live sections', () => {
     expect(html).not.toContain('after the record is saved');
     expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>.*?Fired at/);
     expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*Person Id/);
-    expect(html).toContain('+3 more fields');
+    for (let i = 1; i <= 9; i++) expect(html).toContain(`field_${i}`);
+    expect(html).not.toContain('more fields');
+  });
+
+  it('announces the text a field or Details opens', () => {
+    const html = render(AFFINITY, { description: ready(CATALOG) });
+    const panel = /aria-controls="([^"]+)"/.exec(html)?.[1];
+    expect(html).toContain(`id="${panel}" aria-live="polite"`);
   });
 
   it('offers Details for an item that says more than its row', () => {

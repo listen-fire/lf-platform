@@ -119,16 +119,15 @@ export function AdapterDetailView({
 
         {detail.usedBy.length > 0 && (
           <Section icon={Workflow} title="Used by">
-            <p className={`${BODY} [overflow-wrap:anywhere]`}>
-              {detail.usedBy.map((automation, i) => (
-                <span key={automation.id}>
-                  {i > 0 && <span className="text-gray-500"> · </span>}
+            <ul className={`${BODY} flex list-none flex-wrap p-0 [overflow-wrap:anywhere]`}>
+              {detail.usedBy.map((automation) => (
+                <li key={automation.id} className="min-w-0 before:mx-1.5 before:text-gray-500 before:content-['·'] first:before:hidden">
                   <Link href={`/movements/${encodeURIComponent(automation.id)}`} className="text-primary-700 hover:underline">
                     {automation.name}
                   </Link>
-                </span>
+                </li>
               ))}
-            </p>
+            </ul>
           </Section>
         )}
 

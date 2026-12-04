@@ -66,7 +66,7 @@ function PanelBody({ shown, fields, about }: { shown: NonNullable<Shown>; fields
 }
 
 /** Names and types only; a field with a description opens it in the panel below. */
-function FieldGrid({ fields, moreFields, about }: { fields: Field[]; moreFields: number; about: string | null }) {
+function FieldGrid({ fields, about }: { fields: Field[]; about: string | null }) {
   const [shown, setShown] = useState<Shown>(null);
   const panelId = useId();
   const toggle = (next: NonNullable<Shown>) => setShown((was) => (sameShown(was, next) ? null : next));
@@ -92,24 +92,24 @@ function FieldGrid({ fields, moreFields, about }: { fields: Field[]; moreFields:
           ),
         )}
       </div>
-      {(moreFields > 0 || about !== null) && (
-        <div className="mt-2 flex flex-wrap items-baseline gap-x-3 text-[13px] text-gray-500">
-          {moreFields > 0 && <span>+{moreFields} more fields</span>}
-          {about !== null && (
-            <button
-              type="button"
-              aria-expanded={sameShown(shown, { kind: 'item' })}
-              aria-controls={panelId}
-              onClick={() => toggle({ kind: 'item' })}
-              className="cursor-pointer font-medium text-primary-700 hover:underline"
-            >
-              Details
-            </button>
-          )}
-        </div>
+      {about !== null && (
+        <button
+          type="button"
+          aria-expanded={sameShown(shown, { kind: 'item' })}
+          aria-controls={panelId}
+          onClick={() => toggle({ kind: 'item' })}
+          className="mt-2 cursor-pointer text-[13px] font-medium text-primary-700 hover:underline"
+        >
+          Details
+        </button>
       )}
-      <div id={panelId} hidden={shown === null} className="mt-3 max-w-[520px] rounded-lg bg-gray-50 px-3 py-2.5 text-[14px] leading-normal text-gray-700">
-        {shown !== null && <PanelBody shown={shown} fields={fields} about={about} />}
+      {/* Always mounted, so a screen reader announces each text it is given. */}
+      <div id={panelId} aria-live="polite">
+        {shown !== null && (
+          <div className="mt-3 max-w-[520px] rounded-lg bg-gray-50 px-3 py-2.5 text-[14px] leading-normal text-gray-700">
+            <PanelBody shown={shown} fields={fields} about={about} />
+          </div>
+        )}
       </div>
     </>
   );
@@ -125,13 +125,11 @@ export function OfferRow({
   summary,
   about,
   fields = null,
-  moreFields = 0,
 }: {
   name: string;
   summary: string | null;
   about: string | null;
   fields?: Field[] | null;
-  moreFields?: number;
 }) {
   const title = (
     <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
@@ -155,7 +153,7 @@ export function OfferRow({
         {title}
       </summary>
       <div className="pb-[18px] pl-[23px]">
-        {hasFields ? <FieldGrid fields={fields} moreFields={moreFields} about={about} /> : <p className={LONG_TEXT}>{about}</p>}
+        {hasFields ? <FieldGrid fields={fields} about={about} /> : <p className={LONG_TEXT}>{about}</p>}
       </div>
     </details>
   );
@@ -197,7 +195,6 @@ function Catalog({ offered }: { offered: Offered<'catalog'> }) {
                 summary={accessLine(record)}
                 about={record.description}
                 fields={record.fields}
-                moreFields={record.moreFields}
               />
             ))}
           </Rows>
