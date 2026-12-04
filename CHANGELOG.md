@@ -17,6 +17,12 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+## [0.16.13] - 2026-12-04
+
+A security fix. No migration, no new setting, no deploy step.
+
+- **DOMPurify moves to 3.5.1**, past GHSA-hrxw-jjj6-2g2j (high), for the web app's own copy and the PDF library's.
+
 ## [0.16.12] - 2026-12-04
 
 A calmer adapter page. No migration, no new setting, no deploy step.
@@ -2460,7 +2466,8 @@ Releases before v0.11 are kept one file per minor line, newest first:
 - [v0.2.x](docs/changelog/v0.2.md) (v0.2.0)
 - [v0.1.x](docs/changelog/v0.1.md) (v0.1.0 to v0.1.2)
 
-[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.12...HEAD
+[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.13...HEAD
+[0.16.13]: https://github.com/listen-fire/lf-platform/compare/v0.16.12...v0.16.13
 [0.16.12]: https://github.com/listen-fire/lf-platform/compare/v0.16.11...v0.16.12
 [0.16.11]: https://github.com/listen-fire/lf-platform/compare/v0.16.10...v0.16.11
 [0.16.10]: https://github.com/listen-fire/lf-platform/compare/v0.16.9...v0.16.10
