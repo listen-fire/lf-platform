@@ -338,6 +338,21 @@ describe('the live sections', () => {
     expect(html).not.toContain('more fields');
   });
 
+  it('cuts a long field type to its cell, with the full type in title', () => {
+    const type = 'enum(Prospect, Active customer, Churned, Partner, Investor, Advisor)';
+    const catalog: AdapterDescription = {
+      ...CATALOG,
+      records: [{ ...CATALOG.records[0], fields: [{ name: 'Stage', type, description: null }] }],
+    };
+    const html = render(AFFINITY, { description: ready(catalog) });
+    expect(html).toMatch(new RegExp(`<span title="${type.replace(/[()]/g, '\\$&')}" class="[^"]*\\btruncate\\b[^"]*">`));
+  });
+
+  it('clamps a closed row summary to one line, with the full sentence in title', () => {
+    const html = render(AFFINITY, { description: ready(CATALOG) });
+    expect(html).toMatch(/<span title="A person was added\."[^>]*class="[^"]*\btruncate\b/);
+  });
+
   it('announces the text a field or Details opens', () => {
     const html = render(AFFINITY, { description: ready(CATALOG) });
     const panel = /aria-controls="([^"]+)"/.exec(html)?.[1];

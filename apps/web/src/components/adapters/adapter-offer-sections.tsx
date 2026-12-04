@@ -25,7 +25,7 @@ type Field = NonNullable<Offered<'catalog'>['events'][number]['fields']>[number]
 type Shown = { kind: 'field'; name: string } | { kind: 'item' } | null;
 
 const NAME = 'mr-3 text-[15px] font-semibold text-gray-900 @[460px]:text-[16px]';
-const SUMMARY = 'text-[14px] text-gray-500 @[460px]:text-[15px]';
+const SUMMARY = 'min-w-0 max-w-full flex-1 basis-40 truncate text-[14px] text-gray-500 @[460px]:text-[15px]';
 const LONG_TEXT = 'm-0 max-w-[520px] whitespace-pre-line text-[14px] leading-normal text-gray-700';
 
 function sameShown(a: Shown, b: NonNullable<Shown>): boolean {
@@ -33,11 +33,18 @@ function sameShown(a: Shown, b: NonNullable<Shown>): boolean {
   return a.kind === 'item' || (b.kind === 'field' && a.name === b.name);
 }
 
-function FieldName({ field }: { field: Field }) {
+/** In the grid a long type is cut to its cell (full text in `title`); in the panel it wraps whole. */
+function FieldName({ field, clip = false }: { field: Field; clip?: boolean }) {
   return (
     <>
-      <span className="min-w-0 font-mono text-[13px] text-gray-900 [overflow-wrap:anywhere]">{field.name}</span>
-      <span className="shrink-0 font-mono text-[12px] text-gray-500">{field.type}</span>
+      <span className="min-w-0 max-w-full font-mono text-[13px] text-gray-900 [overflow-wrap:anywhere]">{field.name}</span>
+      {clip ? (
+        <span title={field.type} className="min-w-0 truncate font-mono text-[12px] text-gray-500">
+          {field.type}
+        </span>
+      ) : (
+        <span className="min-w-0 font-mono text-[12px] text-gray-500 [overflow-wrap:anywhere]">{field.type}</span>
+      )}
     </>
   );
 }
@@ -75,8 +82,8 @@ function FieldGrid({ fields, about }: { fields: Field[]; about: string | null })
       <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-x-4 gap-y-2">
         {fields.map((field) =>
           field.description === null ? (
-            <span key={field.name} className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-              <FieldName field={field} />
+            <span key={field.name} className="flex min-w-0 items-baseline gap-x-1.5">
+              <FieldName field={field} clip />
             </span>
           ) : (
             <button
@@ -85,9 +92,9 @@ function FieldGrid({ fields, about }: { fields: Field[]; about: string | null })
               aria-expanded={sameShown(shown, { kind: 'field', name: field.name })}
               aria-controls={panelId}
               onClick={() => toggle({ kind: 'field', name: field.name })}
-              className="flex min-w-0 cursor-pointer flex-wrap items-baseline gap-x-1.5 rounded text-left hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              className="flex min-w-0 cursor-pointer items-baseline gap-x-1.5 rounded text-left hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
             >
-              <FieldName field={field} />
+              <FieldName field={field} clip />
             </button>
           ),
         )}
@@ -132,9 +139,13 @@ export function OfferRow({
   fields?: Field[] | null;
 }) {
   const title = (
-    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-      <span className={NAME}>{name}</span>
-      {summary !== null && <span className={SUMMARY}>{summary}</span>}
+    <span className="flex min-w-0 flex-1 flex-wrap items-baseline">
+      <span className={`${NAME} [overflow-wrap:anywhere]`}>{name}</span>
+      {summary !== null && (
+        <span title={summary} className={SUMMARY}>
+          {summary}
+        </span>
+      )}
     </span>
   );
   const hasFields = fields !== null && fields.length > 0;
