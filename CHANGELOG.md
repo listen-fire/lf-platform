@@ -17,6 +17,13 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+## [0.16.12] - 2026-12-04
+
+A calmer adapter page. No migration, no new setting, no deploy step.
+
+- **An adapter's page has four levels of text.** The header shows the description's first sentence; the full description is an About section at the bottom. Each event and record is one line until opened, and an opened one lists every field by name and type, with a field's description shown on click. A record now lists all its fields, not the first six.
+- **The credential is picked in the connect line.** The credential's name in the connect line opens a menu of the credentials you may use, ending in "Add credential"; the pick sets both the line and what the page describes. The separate Credentials card is gone. With no credential yet, the page offers to add one in its place.
+
 ## [0.16.11] - 2026-12-03
 
 The Adapters and Plugins pages are a reference for writing automations, and each MCP server is its own adapter. One additive migration and one new deploy step, `group_mcp_credentials.js`, after the access statements: see `deploy/UPGRADING.md`. If MCP connections are on, check your MCP addresses before upgrading (below).
@@ -2453,7 +2460,8 @@ Releases before v0.11 are kept one file per minor line, newest first:
 - [v0.2.x](docs/changelog/v0.2.md) (v0.2.0)
 - [v0.1.x](docs/changelog/v0.1.md) (v0.1.0 to v0.1.2)
 
-[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.11...HEAD
+[Unreleased]: https://github.com/listen-fire/lf-platform/compare/v0.16.12...HEAD
+[0.16.12]: https://github.com/listen-fire/lf-platform/compare/v0.16.11...v0.16.12
 [0.16.11]: https://github.com/listen-fire/lf-platform/compare/v0.16.10...v0.16.11
 [0.16.10]: https://github.com/listen-fire/lf-platform/compare/v0.16.9...v0.16.10
 [0.16.9]: https://github.com/listen-fire/lf-platform/compare/v0.16.8...v0.16.9
