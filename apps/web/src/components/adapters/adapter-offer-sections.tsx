@@ -37,7 +37,8 @@ function sameShown(a: Shown, b: NonNullable<Shown>): boolean {
 function FieldName({ field, clip = false }: { field: Field; clip?: boolean }) {
   return (
     <>
-      <span className="min-w-0 max-w-full font-mono text-[13px] text-gray-900 [overflow-wrap:anywhere]">{field.name}</span>
+      {/* In the grid the name keeps its width and the type gives way; a name wider than its cell still wraps. */}
+      <span className={`${clip ? 'shrink-0' : 'min-w-0'} max-w-full font-mono text-[13px] text-gray-900 [overflow-wrap:anywhere]`}>{field.name}</span>
       {clip ? (
         <span title={field.type} className="min-w-0 truncate font-mono text-[12px] text-gray-500">
           {field.type}
