@@ -1,22 +1,21 @@
 'use client';
 
-// One adapter's detail pane, a reader's reference: what it is, how an
-// automation uses it, which credentials it has, what uses it, and where a
-// server is served from. A hidden or unknown adapter answers null and shows
-// "Not found".
+// One adapter's page, a reader's reference: what it is, how an automation
+// uses it (with the credential it reads through), what it offers, what uses
+// it, and where a server is served from. A hidden or unknown adapter answers
+// null and shows "Not found".
 
 import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Trash2 } from 'lucide-react';
+import { Info, Server, Trash2, Workflow } from 'lucide-react';
 
 import { trpc } from '@/lib/trpc';
-import { Badge, Button } from '@/components/ui';
-import { ServiceIcon } from '@/components/service-icon';
+import { Badge } from '@/components/ui';
 import { CredentialForm } from '@/components/credentials/credential-form';
 import { PaneBody } from '@/components/credentials/credential-detail';
 import { PaneMessage } from '@/components/credentials/credential-pane';
-import { Card, Code, CopyButton, Row, SkeletonPane } from '@/components/credentials/detail-sections';
+import { SkeletonPane } from '@/components/credentials/detail-sections';
 import { MoreMenu } from '@/components/list-detail/more-menu';
 import { ManageModule } from '@/components/modules/manage-module';
 
@@ -24,54 +23,61 @@ import {
   addedLine,
   connectLineFor,
   credentialPrefill,
+  firstSentence,
   mcpRemainingNote,
   pickedCredential,
+  saysMore,
   type AdapterDetail,
   type DescriptionState,
 } from './adapter-items';
 import { OfferSections } from './adapter-offer-sections';
-import { adapterIconType } from './adapter-list';
+import { Section } from './adapter-section';
+import { UseSection } from './adapter-use-section';
 import { RemoveMcpServerDialog } from './remove-mcp-server-dialog';
 
 function lastReadDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-// A long name is cut to its card's width; the whole name is on hover.
-const CHIP = 'min-w-0 max-w-full truncate rounded-md bg-gray-50 px-2 py-0.5 text-[12px] text-gray-700 hover:bg-gray-100';
+const BODY = 'm-0 text-[14px] leading-relaxed @[460px]:text-[15px]';
 
-/** "What [credential] can see": a menu among several credentials, the one's name when there is only one. */
-function CredentialHeading({
-  credentials,
-  pickedId,
-  onPick,
-}: {
-  credentials: { id: string; name: string }[];
-  pickedId: string;
-  onPick?: (id: string) => void;
-}) {
-  const single = credentials.length === 1 ? credentials[0] : undefined;
+function Header({ detail, menu }: { detail: AdapterDetail; menu?: ReactNode }) {
+  const summary = firstSentence(detail.description);
   return (
-    <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 px-0.5 text-[13px] text-gray-500">
-      <span>What</span>
-      {single !== undefined ? (
-        <span className="min-w-0 max-w-full truncate font-mono text-gray-800">{single.name}</span>
-      ) : (
-        <select
-          aria-label="Credential"
-          value={pickedId}
-          onChange={(event) => onPick?.(event.target.value)}
-          className="min-w-0 max-w-[min(100%,16rem)] truncate rounded-md border border-gray-200 bg-white py-0.5 pl-1.5 pr-1 font-mono text-[12px] text-gray-800"
-        >
-          {credentials.map((credential) => (
-            <option key={credential.id} value={credential.id}>
-              {credential.name}
-            </option>
-          ))}
-        </select>
-      )}
-      <span>can see</span>
-    </div>
+    <header className="flex items-start gap-3">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="m-0 min-w-0 text-[20px] font-semibold text-gray-900 [overflow-wrap:anywhere] @[460px]:text-[26px]">{detail.name}</h1>
+          <span className="text-[13px] text-gray-500">{addedLine(detail)}</span>
+          {detail.state === 'invalid' && <Badge tone="amber">Can&apos;t be read</Badge>}
+        </div>
+        {summary !== '' && <p className={`${BODY} text-gray-500`}>{summary}</p>}
+      </div>
+      {menu !== undefined && <div className="shrink-0">{menu}</div>}
+    </header>
+  );
+}
+
+function ServerSection({ server }: { server: NonNullable<AdapterDetail['server']> }) {
+  return (
+    <Section icon={Server} title="Server">
+      <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[14px]">
+        <dt className="text-gray-500">Address</dt>
+        <dd className="m-0 break-all font-mono text-[13px] text-gray-900">{server.address}</dd>
+        {server.lastRead !== null && (
+          <>
+            <dt className="text-gray-500">Last read</dt>
+            <dd className="m-0 text-gray-900">{lastReadDate(server.lastRead)}</dd>
+          </>
+        )}
+        {server.problem !== null && (
+          <>
+            <dt className="text-gray-500">Problem</dt>
+            <dd className="m-0 text-amber-700">{server.problem}</dd>
+          </>
+        )}
+      </dl>
+    </Section>
   );
 }
 
@@ -90,107 +96,50 @@ export function AdapterDetailView({
   menu?: ReactNode;
   onAddCredential?: () => void;
 }) {
-  const canAdd = detail.connectRef !== null && onAddCredential !== undefined;
+  // A deployment that offers no way to connect this adapter has no form to open.
+  const addCredential = detail.connectRef !== null ? onAddCredential : undefined;
   const picked = pickedCredential(detail.credentials, pickedCredentialId);
-  const connectLine = connectLineFor(detail, picked);
   const listenExample =
     detail.use.kind === 'listen' && description?.status === 'ready' && description.value.state === 'catalog' ? description.value.listenExample : null;
   return (
     <PaneBody>
-      <div className="mb-[18px] flex items-start gap-3.5">
-        <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[11px] bg-gray-100 text-gray-600 @[460px]:h-12 @[460px]:w-12">
-          <ServiceIcon type={adapterIconType(detail)} className="h-6 w-6" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-[15px] font-semibold text-gray-900 @[460px]:text-[17px]">{detail.name}</span>
-            {detail.state === 'invalid' && (
-              <span className="shrink-0">
-                <Badge tone="amber">Can&apos;t be read</Badge>
-              </span>
-            )}
-          </div>
-          {detail.description !== '' && <div className="mt-0.5 text-gray-500">{detail.description}</div>}
-          <div className="mt-0.5 text-[12px] text-gray-400">{addedLine(detail)}</div>
-        </div>
-        {menu !== undefined && <div className="shrink-0">{menu}</div>}
-      </div>
+      <div className="flex max-w-[760px] flex-col gap-7 @[460px]:gap-10">
+        <Header detail={detail} menu={menu} />
 
-      {connectLine !== null && (
-        <Card>
-          <Row label="Use it in an automation" end={<CopyButton text={connectLine} />}>
-            <Code>{connectLine}</Code>
-          </Row>
-        </Card>
-      )}
+        <UseSection
+          line={connectLineFor(detail, picked)}
+          listenExample={listenExample}
+          credentials={detail.credentials ?? []}
+          picked={picked}
+          onPickCredential={onPickCredential}
+          onAddCredential={addCredential}
+        />
 
-      {listenExample !== null && (
-        <Card>
-          <Row label="Use it in an automation" end={<CopyButton text={listenExample} />}>
-            <Code>{listenExample}</Code>
-          </Row>
-        </Card>
-      )}
+        {description !== null && <OfferSections detail={detail} description={description} onAddCredential={addCredential} />}
 
-      {detail.credentials !== null && (detail.credentials.length > 0 || canAdd) && (
-        <Card>
-          <Row
-            label="Credentials"
-            end={
-              canAdd && (
-                <Button type="button" size="sm" onClick={onAddCredential}>
-                  Add credential
-                </Button>
-              )
-            }
-          >
-            {detail.credentials.length > 0 && (
-              <div className="flex min-w-0 max-w-full flex-wrap gap-1.5">
-                {detail.credentials.map((credential) => (
-                  <Link key={credential.id} href={`/credentials/${encodeURIComponent(credential.id)}`} title={credential.name} className={`${CHIP} font-mono`}>
-                    {credential.name}
+        {detail.usedBy.length > 0 && (
+          <Section icon={Workflow} title="Used by">
+            <p className={`${BODY} [overflow-wrap:anywhere]`}>
+              {detail.usedBy.map((automation, i) => (
+                <span key={automation.id}>
+                  {i > 0 && <span className="text-gray-500"> · </span>}
+                  <Link href={`/movements/${encodeURIComponent(automation.id)}`} className="text-primary-700 hover:underline">
+                    {automation.name}
                   </Link>
-                ))}
-              </div>
-            )}
-          </Row>
-        </Card>
-      )}
-
-      {description !== null && (
-        <>
-          {picked !== null && <CredentialHeading credentials={detail.credentials ?? []} pickedId={picked.id} onPick={onPickCredential} />}
-          <OfferSections detail={detail} description={description} />
-        </>
-      )}
-
-      {detail.usedBy.length > 0 && (
-        <Card>
-          <Row label="Used by">
-            <div className="flex min-w-0 flex-wrap gap-1.5">
-              {detail.usedBy.map((automation) => (
-                <Link key={automation.id} href={`/movements/${encodeURIComponent(automation.id)}`} title={automation.name} className={CHIP}>
-                  {automation.name}
-                </Link>
+                </span>
               ))}
-            </div>
-          </Row>
-        </Card>
-      )}
+            </p>
+          </Section>
+        )}
 
-      {detail.server !== null && (
-        <Card>
-          <Row label="Address">
-            <span className="min-w-0 break-all font-mono text-[12px] text-gray-700">{detail.server.address}</span>
-          </Row>
-          {detail.server.lastRead !== null && <Row label="Last read">{lastReadDate(detail.server.lastRead)}</Row>}
-          {detail.server.problem !== null && (
-            <Row label="Problem">
-              <span className="text-amber-700">{detail.server.problem}</span>
-            </Row>
-          )}
-        </Card>
-      )}
+        {detail.server !== null && <ServerSection server={detail.server} />}
+
+        {saysMore(detail.description) && (
+          <Section icon={Info} title={`About ${detail.name}`}>
+            <p className={`${BODY} whitespace-pre-line text-gray-700`}>{detail.description}</p>
+          </Section>
+        )}
+      </div>
     </PaneBody>
   );
 }

@@ -49,11 +49,12 @@ function addedDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
+/** The header's tag beside the name: "Built in", or the kind and who added it when. */
 export function addedLine(detail: Pick<AdapterDetail, 'kind' | 'added'>): string {
   const { kind, added } = detail;
-  if (kind === 'built-in' || added === null) return 'Built in';
-  const what = kind === 'mcp' ? 'MCP server' : 'Listen-Fire server';
-  return `${what} · added ${added.by === null ? '' : `by ${added.by} `}on ${addedDate(added.on)}`;
+  const tag = kindTag(kind) ?? 'Built in';
+  if (added === null) return tag;
+  return `${tag} · added ${added.by === null ? '' : `by ${added.by} `}on ${addedDate(added.on)}`;
 }
 
 export function mcpRemainingNote(count: number): string {
@@ -81,15 +82,106 @@ export function pickedCredential(credentials: AdapterDetail['credentials'], pick
 }
 
 /**
- * The connect line as the reader would write it with the picked credential.
- * The server writes it with the oldest credential, so a different pick swaps
- * that name for the picked one.
+ * The connect line in its parts, since the credential it names is a control
+ * on the page rather than text. `plain`: the adapter names no credential.
+ * `named`: `head` ends in "using ", and `text` is the whole line to copy.
+ * `missing`: no credential yet, so there is nothing a program could copy.
  */
-export function connectLineFor(detail: Pick<AdapterDetail, 'use' | 'credentials'>, picked: { name: string } | null): string | null {
+export type ConnectLine =
+  | { kind: 'plain'; text: string }
+  | { kind: 'named'; head: string; name: string; text: string }
+  | { kind: 'missing'; head: string };
+
+const PLACEHOLDER = '<credential>';
+
+/**
+ * The connect line as the reader would write it with the picked credential.
+ * The server writes it with the oldest credential, or a placeholder when
+ * there is none, so the page finds that name at the end and puts the picked
+ * one in its place. A line written some other way stays as it is.
+ */
+export function connectLineFor(detail: Pick<AdapterDetail, 'use' | 'credentials'>, picked: { name: string } | null): ConnectLine | null {
   if (detail.use.kind !== 'connect') return null;
   const { line, placeholder } = detail.use;
-  const oldest = detail.credentials?.[0];
-  if (placeholder || picked === null || oldest === undefined) return line;
-  const suffix = ` using ${oldest.name}`;
-  return line.endsWith(suffix) ? `${line.slice(0, line.length - suffix.length)} using ${picked.name}` : line;
+  const plain: ConnectLine = { kind: 'plain', text: line };
+  if (detail.credentials === null) return plain;
+  if (placeholder) {
+    const suffix = ` using ${PLACEHOLDER}`;
+    return line.endsWith(suffix) ? { kind: 'missing', head: line.slice(0, line.length - PLACEHOLDER.length) } : plain;
+  }
+  const oldest = detail.credentials[0];
+  if (oldest === undefined || !line.endsWith(` using ${oldest.name}`)) return plain;
+  const head = line.slice(0, line.length - oldest.name.length);
+  const name = picked?.name ?? oldest.name;
+  return { kind: 'named', head, name, text: `${head}${name}` };
+}
+
+const SENTENCE_END = /^\s+\p{Lu}/u;
+
+/**
+ * A description's first sentence, for a reader scanning the page: up to the
+ * first full stop, question or exclamation mark that ends the text or is
+ * followed by a space and a capital. Marks inside parentheses, double quotes
+ * or backticks never end it, since module descriptions quote addresses and
+ * code. With no such mark, the whole text.
+ */
+export function firstSentence(text: string): string {
+  const trimmed = text.trim();
+  let parens = 0;
+  let quoted = false;
+  let curly = 0;
+  let code = false;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (code) {
+      if (ch === '`') code = false;
+      continue;
+    }
+    switch (ch) {
+      case '`':
+        code = true;
+        break;
+      case '"':
+        quoted = !quoted;
+        break;
+      case '\u201c':
+        curly++;
+        break;
+      case '\u201d':
+        curly = Math.max(0, curly - 1);
+        break;
+      case '(':
+        parens++;
+        break;
+      case ')':
+        parens = Math.max(0, parens - 1);
+        break;
+      case '.':
+      case '?':
+      case '!': {
+        if (parens > 0 || quoted || curly > 0) break;
+        const rest = trimmed.slice(i + 1);
+        if (rest === '' || SENTENCE_END.test(rest)) return trimmed.slice(0, i + 1);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return trimmed;
+}
+
+/** Whether a description says more than its first sentence, so the page offers the rest. */
+export function saysMore(text: string | null): text is string {
+  return text !== null && text.trim() !== firstSentence(text);
+}
+
+type OfferedRecord = Extract<AdapterDescription, { state: 'catalog' }>['records'][number];
+
+const ACCESS = ['read', 'create', 'update', 'delete'] as const;
+
+/** A record's row says what it allows, in a sentence's case: "Read, create". */
+export function accessLine(record: Pick<OfferedRecord, (typeof ACCESS)[number]>): string | null {
+  const allowed = ACCESS.filter((access) => record[access]).join(', ');
+  return allowed === '' ? null : allowed.charAt(0).toUpperCase() + allowed.slice(1);
 }
