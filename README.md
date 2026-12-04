@@ -61,7 +61,7 @@ The valuations unit is reachable the same way, as a system of its own. Beyond th
 Listen-Fire comes apart into five units (`core`, `knowledge`, `automations`, `valuations`, `asks`) which are the same image with a different environment. You name the ones you want.
 
 ```bash
-git clone https://github.com/listen-fire/listen-fire.git && cd listen-fire
+git clone https://github.com/listen-fire/lf-platform.git && cd lf-platform
 cp deploy/.env.example deploy/.env      # set ANTHROPIC_API_KEY, or set nothing and add --demo
 ./deploy/up.sh knowledge automations    # any combination of the five units
 ```
