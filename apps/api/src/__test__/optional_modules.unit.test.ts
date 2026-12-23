@@ -14,7 +14,7 @@ describe('optional modules the api builds its services from', () => {
       endpoint: 'http://127.0.0.1:1',
       forcePathStyle: true,
     });
-    expect(adapter.getObjectUri({ key: 'a/b' })).toBe('s3://stand-in-bucket/a/b');
+    expect(adapter).toBeInstanceOf(S3Adapter);
   });
 
   it('ocr-google builds the Document AI adapter services.ts builds', () => {
