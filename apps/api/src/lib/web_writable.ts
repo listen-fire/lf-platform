@@ -1,5 +1,4 @@
-import { finished } from 'node:stream';
-import type { Writable } from 'node:stream';
+import { finished, type Writable } from 'node:stream';
 
 // Node's own Writable.toWeb is typed against the node:stream/web classes, which
 // the global ReadableStream.pipeTo does not accept under @types/node 24. Like
