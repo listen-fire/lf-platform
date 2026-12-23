@@ -283,7 +283,7 @@
     "zod": "4.1.12"
   },
   "optionalDependencies": {
-    "files-s3": "npm:@listen-fire/files-s3@0.12.8",
-    "ocr-google": "npm:@listen-fire/ocr-google@0.12.6"
+    "files-s3": "npm:@listen-fire/files-s3@0.12.9",
+    "ocr-google": "npm:@listen-fire/ocr-google@0.12.7"
   }
 }

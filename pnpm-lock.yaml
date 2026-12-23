@@ -650,11 +650,11 @@ importers:
         version: 4.6.7
     optionalDependencies:
       files-s3:
-        specifier: npm:@listen-fire/files-s3@0.12.8
-        version: '@listen-fire/files-s3@0.12.8(@listen-fire/engine-contracts@0.16.4)'
+        specifier: npm:@listen-fire/files-s3@0.12.9
+        version: '@listen-fire/files-s3@0.12.9(@listen-fire/engine-contracts@0.16.4)'
       ocr-google:
-        specifier: npm:@listen-fire/ocr-google@0.12.6
-        version: '@listen-fire/ocr-google@0.12.6(@listen-fire/engine@0.16.4)(encoding@0.1.13)'
+        specifier: npm:@listen-fire/ocr-google@0.12.7
+        version: '@listen-fire/ocr-google@0.12.7(@listen-fire/engine@0.16.4)(encoding@0.1.13)'
     devDependencies:
       '@babel/core':
         specifier: 7.24.5
@@ -3371,9 +3371,9 @@ packages:
     resolution: {integrity: sha512-OZI2wy7SlNHHB7TVcSL7rKZ53k8DfAaQbeBVlWeZ6OsWWH3hmS34wqZdk6M4XU3bo/KmPvnP/m37e8vvX2Ha/g==}
     engines: {node: '>=22.23.4 <23'}
 
-  '@listen-fire/files-s3@0.12.8':
-    resolution: {integrity: sha512-V91p8MzaxOsnA+bGNrVRXoZ4rw/K4K/8eJOZmDyi6TSnjgozg7YCgYAhPjhKN4gm0g3Thafij6zIvcGl2S6Hsw==}
-    engines: {node: '>=22.23.4 <23'}
+  '@listen-fire/files-s3@0.12.9':
+    resolution: {integrity: sha512-OEXWvd6gms6RmPjUYpGneY1O/Ht72ySNfojAnAUf46fC6tEP2Pi/K7Y6COhtllem9bJgdz5jtZ6siDOPTiiiAA==}
+    engines: {node: '>=24.20.0 <25'}
 
   '@listen-fire/gmail@0.13.3':
     resolution: {integrity: sha512-x7vnFuzYXDDRMg+X0Bw72nFpHTYwtxrHcyI6Ii+a5evBDwyI4MKGG9weJhE3Ev0k4wyySrd3tN2bFHhjPhPCgg==}
@@ -3497,6 +3497,12 @@ packages:
     peerDependencies:
       '@listen-fire/engine-contracts': '>=0.12.0 <1.0.0'
 
+  '@listen-fire/module-runtime@0.12.9':
+    resolution: {integrity: sha512-XlGLkKnCsCpDuR9A7uIp7hGX2o+ToAARp+VXr6pt75fwcSAte2xjXk9tokSOI31CJ4F3HDe+6v0KXk68krvuJw==}
+    engines: {node: '>=24.20.0 <25'}
+    peerDependencies:
+      '@listen-fire/engine-contracts': '>=0.12.0 <1.0.0'
+
   '@listen-fire/movement-lang@0.15.3':
     resolution: {integrity: sha512-o3e1iV6kz5rXNMbSGJWecUYKDCW0l2m6LhNqMZpg5Y/AIOCnuUKLpALBAleUz0NSh5QSVXEbW18NQsLpEo0CJA==}
     engines: {node: '>=22.23.4 <23'}
@@ -3505,9 +3511,9 @@ packages:
     resolution: {integrity: sha512-EHxnXYnfRyjJzPLSY/aMwZq4uQnnOFdxAaKlyFtk/HTHgiont7Hy7svZOdvjkxnLNvrw5QEuiAhd8q1NIKLHOA==}
     engines: {node: '>=22.23.4 <23'}
 
-  '@listen-fire/ocr-google@0.12.6':
-    resolution: {integrity: sha512-liCKNNzQA44DXosn0dnrX8+yamqVmDehRm1lz1/e3CGaItmJWaCiP3IvngI6iVomCjLEl+BudhctA/Yj4GpGiA==}
-    engines: {node: '>=22.23.4 <23'}
+  '@listen-fire/ocr-google@0.12.7':
+    resolution: {integrity: sha512-O2G+r3jcaYxhoFrtafkSTMV0Ukud3AOnZE3zIoXvG9ZfCqVuT4pZzpzT7Sm3uz7ZDqVB7y6UKNCiD+bF936vRA==}
+    engines: {node: '>=24.20.0 <25'}
     peerDependencies:
       '@listen-fire/engine': '>=0.12.0 <1.0.0'
 
@@ -14223,11 +14229,11 @@ snapshots:
     transitivePeerDependencies:
       - '@napi-rs/canvas'
 
-  '@listen-fire/files-s3@0.12.8(@listen-fire/engine-contracts@0.16.4)':
+  '@listen-fire/files-s3@0.12.9(@listen-fire/engine-contracts@0.16.4)':
     dependencies:
       '@aws-sdk/client-s3': 3.649.0
       '@aws-sdk/s3-request-presigner': 3.649.0
-      '@listen-fire/module-runtime': 0.12.8(@listen-fire/engine-contracts@0.16.4)
+      '@listen-fire/module-runtime': 0.12.9(@listen-fire/engine-contracts@0.16.4)
     transitivePeerDependencies:
       - '@listen-fire/engine-contracts'
       - aws-crt
@@ -14438,6 +14444,12 @@ snapshots:
       '@listen-fire/engine-contracts': 0.16.4
       zod: 4.6.7
 
+  '@listen-fire/module-runtime@0.12.9(@listen-fire/engine-contracts@0.16.4)':
+    dependencies:
+      '@listen-fire/engine-contracts': 0.16.4
+      zod: 4.6.7
+    optional: true
+
   '@listen-fire/movement-lang@0.15.3':
     dependencies:
       typescript: 5.5.4
@@ -14446,7 +14458,7 @@ snapshots:
     dependencies:
       typescript: 5.5.4
 
-  '@listen-fire/ocr-google@0.12.6(@listen-fire/engine@0.16.4)(encoding@0.1.13)':
+  '@listen-fire/ocr-google@0.12.7(@listen-fire/engine@0.16.4)(encoding@0.1.13)':
     dependencies:
       '@google-cloud/documentai': 9.4.0
       '@google-cloud/storage': 7.12.1(encoding@0.1.13)
