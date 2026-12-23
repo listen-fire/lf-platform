@@ -13,6 +13,8 @@
 //     would claim or rewrite a concurrent suite's rows. Parallelism needs a
 //     database per worker (cloned from the migrated one), not team scoping.
 
+import { esmOnlyTransform, transformIgnorePatternsFor } from './esm_only_dependencies';
+
 // eslint-disable-next-line local-rules/bottom-exports
 export default {
   // Automatically clear mock calls and instances between every test
@@ -36,10 +38,13 @@ export default {
   // ts-jest required for Prisma >= 5.10.x. Transpile only: types are owned
   // by `pnpm code:type-check`.
   preset: 'ts-jest',
-  transform: { '^.+\\.tsx?$': ['ts-jest', { isolatedModules: true, diagnostics: false }] },
+  transform: {
+    '^.+\\.tsx?$': ['ts-jest', { isolatedModules: true, diagnostics: false }],
+    ...esmOnlyTransform,
+  },
   // `@listen-fire/fake-channels` publishes its test harness as TypeScript
   // (`/testing` is `testing.ts`), so it is transformed like ours.
-  transformIgnorePatterns: ['/node_modules/(?!\\.pnpm/@listen-fire\\+fake-channels|@listen-fire/fake-channels/)'],
+  transformIgnorePatterns: transformIgnorePatternsFor('\\.pnpm/@listen-fire\\+fake-channels|@listen-fire/fake-channels/'),
   testEnvironment: 'node',
   // Real-DB integration tests need a generous timeout — migration
   // application + ontology seeding can take 5-10s on first run.

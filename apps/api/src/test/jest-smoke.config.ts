@@ -1,3 +1,5 @@
+import { esmOnlyTransform, transformIgnorePatternsFor } from './esm_only_dependencies';
+
 // Fast, bounded regression smoke set for CI — the high-risk paths, NOT the full
 // suite. Unit-only (no DB), so it stays fast and can't OOM/timeout. Keep this
 // list curated as coverage of vulnerable paths grows.
@@ -14,7 +16,11 @@ export default {
   rootDir: '../../',
   preset: 'ts-jest',
   // Transpile only: types are owned by `pnpm code:type-check`.
-  transform: { '^.+\\.tsx?$': ['ts-jest', { isolatedModules: true, diagnostics: false }] },
+  transform: {
+    '^.+\\.tsx?$': ['ts-jest', { isolatedModules: true, diagnostics: false }],
+    ...esmOnlyTransform,
+  },
+  transformIgnorePatterns: transformIgnorePatternsFor(),
   testEnvironment: 'node',
   // Inert env defaults so the suite loads env-reading modules (prisma, adapters)
   // without a real .env and without touching real systems. See the file header.
