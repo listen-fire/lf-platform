@@ -93,7 +93,13 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 make g++ ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv/fake-channels
-RUN npm init -y >/dev/null && npm install --omit=dev @listen-fire/fake-channels@${FAKE_CHANNELS_VERSION}
+# The pnpm override of better-sqlite3 does not reach this plain npm install:
+# 0.13.2 asks for ^11.7.0, which does not compile on Node 24, so npm is told the
+# same version the workspace uses. Drop the override once a fake-channels release
+# asks for better-sqlite3 12 and FAKE_CHANNELS_VERSION moves to it.
+RUN npm init -y >/dev/null \
+  && npm pkg set overrides.better-sqlite3=12.11.1 \
+  && npm install --omit=dev @listen-fire/fake-channels@${FAKE_CHANNELS_VERSION}
 ENV NODE_ENV=development
 ENV TZ=UTC
 ENV FAKE_CHANNELS_PORT=5556
