@@ -68,7 +68,7 @@
   "//pnpm.overrides": {
     "@grpc/grpc-js@>=1.14.0 <1.14.5": "GHSA-5375-pq7m-f5r2, GHSA-99f4-grh7-6pcq, GHSA-m9gg-hp2v-232j",
     "@modelcontextprotocol/sdk@>=1.0.0 <1.32.0": "GHSA-6qxp-vccf-f47h, GHSA-22jm-h49p-29qw, GHSA-46jr-4wx8-v453 (via @google/genai)",
-    "axios@>=1.0.0 <1.16.0": "GHSA-4hjh-wcwx-xvwj and ten more axios advisories fixed by 1.16.0 (via mailgun.js)",
+    "axios@>=1.0.0 <1.21.0": "GHSA-4hjh-wcwx-xvwj and ten more axios advisories fixed by 1.16.0, and GHSA-6746-99mh-37fc fixed by 1.21.0 (via mailgun.js and @slack/web-api, which ask for ^1.7.2 and ^1.11.0). Remove once both are on releases that ask for 1.21 or later.",
     "better-sqlite3@<12": "better-sqlite3 11.x does not compile on Node 24, and @listen-fire/fake-channels 0.13.2 asks for ^11.7.0. Remove once fake-channels is on a release that asks for 12 (0.13.3 or later), and deploy/Dockerfile.web names the same version for its own npm install.",
     "body-parser@>=1.0.0 <1.20.9": "GHSA-27r3-jxmh-p828 (via express 4)",
     "body-parser@>=2.0.0 <2.4.0": "GHSA-27r3-jxmh-p828 (via express 5 under @modelcontextprotocol/sdk)",
@@ -127,7 +127,7 @@
       "@pinecone-database/pinecone>@sinclair/typebox": "0.32.30",
       "@grpc/grpc-js@>=1.14.0 <1.14.5": "1.14.6",
       "@modelcontextprotocol/sdk@>=1.0.0 <1.32.0": "1.32.1",
-      "axios@>=1.0.0 <1.16.0": "1.20.0",
+      "axios@>=1.0.0 <1.21.0": "1.23.0",
       "better-sqlite3@<12": "12.11.1",
       "body-parser@>=1.0.0 <1.20.9": "1.20.9",
       "body-parser@>=2.0.0 <2.4.0": "2.4.0",
