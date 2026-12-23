@@ -17,11 +17,19 @@ const packageFiles = (): string[] =>
 const matches = (file: string, pattern: RegExp): string[] =>
   [...read(file).matchAll(pattern)].map((match) => match[1] ?? '');
 
+const enginesNode = (packageJson: string): unknown => {
+  const parsed: unknown = JSON.parse(packageJson);
+  if (typeof parsed !== 'object' || parsed === null || !('engines' in parsed)) return undefined;
+  const { engines } = parsed;
+  if (typeof engines !== 'object' || engines === null || !('node' in engines)) return undefined;
+  return engines.node;
+};
+
 describe('Node pins', () => {
   it('every package that states engines.node states the version in .nvmrc', () => {
     expect(read('.node-version').trim()).toBe(nvmrc());
     const stated = packageFiles()
-      .map((file) => ({ file, node: JSON.parse(read(file))?.engines?.node as unknown }))
+      .map((file) => ({ file, node: enginesNode(read(file)) }))
       .filter(({ node }) => node !== undefined);
     expect(stated.length).toBeGreaterThan(0);
     for (const { file, node } of stated) {
