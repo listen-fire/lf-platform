@@ -17,6 +17,15 @@ versions are the git tags described in [`deploy/UPGRADING.md`](deploy/UPGRADING.
 
 <!-- add merged PRs here -->
 
+Node 24. No migration, no new setting, no deploy step.
+
+- **The images run Node 24.23.0** (they ran 22.23.4). The language's next releases need Node 24.20 or later; this release changes nothing else about what the platform does.
+- **Before upgrading:** if you run the api outside the published images (your own Dockerfile, a buildpack, a VM), install Node 24.20 or later there first. A custom image built from a published one needs a rebuild on the new base; one built from `node:22` needs its base moved to `node:24`.
+- **The SQLite library moves to version 12** (`better-sqlite3` 12.11.1, from 11). Version 11 does not compile on Node 24. The api uses it to export a knowledge graph as a SQLite file, and the published images carry a prebuilt copy. If you build the api yourself you need nothing extra for it; if you build the demo's stand-in services image, it installs version 12 as well. Nothing to do for the published images.
+- **The S3 file storage and Google OCR packages move to `@listen-fire/files-s3` 0.12.9 and `@listen-fire/ocr-google` 0.12.7** (from 0.12.8 and 0.12.6). Between those releases the only change in each package is the Node range it accepts (`>=24.20.0 <25`, it was `>=22.23.4 <23`); no code, option or environment variable changed. If you leave these optional packages out of your build, leave them out as before. If you include them, they need Node 24.20 or later and will not install on Node 22.
+- **After upgrading:** check `/healthz/workers` for the version, then compare one trusted automation's run with its previous run, as for any release.
+- **Rolling back** is the previous image; nothing in the database changed.
+
 ## [0.16.13] - 2026-12-04
 
 A security fix. No migration, no new setting, no deploy step.
