@@ -201,7 +201,6 @@
     "better-sqlite3": "^12.11.1",
     "bottleneck": "2.19.5",
     "canvas": "^3.2.1",
-    "cheerio": "1.0.0",
     "clime": "0.5.16",
     "cookie-parser": "^1.4.7",
     "cors": "2.8.5",
