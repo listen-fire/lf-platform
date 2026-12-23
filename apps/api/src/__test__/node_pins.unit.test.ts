@@ -64,6 +64,18 @@ describe('Node pins', () => {
     }
   });
 
+  it('the docs name the image version in .nvmrc', () => {
+    const version = nvmrc();
+    const named = ['CONTRIBUTING.md', 'deploy/SELF_HOSTING.md'].flatMap((file) =>
+      matches(file, /node:(\d+\.\d+\.\d+)-slim/g).map((image) => ({ file, image })),
+    );
+    expect(named.length).toBeGreaterThan(0);
+    for (const { file, image } of named) {
+      expect({ file, image }).toEqual({ file, image: version });
+    }
+    expect(read('CONTRIBUTING.md')).toContain(`Node ${version}`);
+  });
+
   it('the repository runs on Node 24.20 or later', () => {
     const [major, minor] = nvmrc().split('.').map(Number);
     expect(major).toBe(24);
