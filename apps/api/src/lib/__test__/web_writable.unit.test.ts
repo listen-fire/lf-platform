@@ -18,3 +18,33 @@ describe('toWebWritable', () => {
     expect(sink.writableEnded).toBe(true);
   });
 });
+
+describe('toWebWritable when the response goes away', () => {
+  const stalledSource = () => {
+    const cancelled = jest.fn();
+    const source = new ReadableStream<Uint8Array>({
+      pull: () => new Promise<void>(() => undefined),
+      cancel: cancelled,
+    });
+    return { source, cancelled };
+  };
+
+  it('stops the pipe at once when the sink closes while the source is stalled', async () => {
+    const sink = new PassThrough();
+    const { source, cancelled } = stalledSource();
+    const piped = source.pipeTo(toWebWritable(sink));
+    sink.destroy();
+    await expect(piped).rejects.toBeDefined();
+    expect(cancelled).toHaveBeenCalled();
+  });
+
+  it('stops the pipe with the sink error', async () => {
+    const sink = new PassThrough();
+    const { source, cancelled } = stalledSource();
+    const piped = source.pipeTo(toWebWritable(sink));
+    const failure = new Error('socket reset');
+    sink.destroy(failure);
+    await expect(piped).rejects.toBe(failure);
+    expect(cancelled).toHaveBeenCalled();
+  });
+});
