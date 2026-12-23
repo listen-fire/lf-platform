@@ -5,7 +5,7 @@
   "version": "0.0.1",
   "description": "The identity contract every product imports: Principal + Directory types, the ambient principal store, the static single-tenant provider, and an express adapter",
   "engines": {
-    "node": "22.23.4"
+    "node": "24.23.0"
   },
   "scripts": {
     "code:type-check": "tsc --pretty --noEmit",
@@ -16,7 +16,7 @@
   "type": "commonjs",
   "devDependencies": {
     "@types/jest": "29.5.14",
-    "@types/node": "20.16.5",
+    "@types/node": "24.19.5",
     "typescript": "5.5.4"
   }
 }

@@ -22,7 +22,7 @@ mkdir -p "$CONFIG_DIR"
 # the only thing that gates re-generation.
 rm -f "$TARGET.tmp" "$PGPASS_FILE.tmp" "$OBJECTSTORE_PASS_FILE.tmp"
 
-# node, not openssl: node:22-slim carries no openssl CLI.
+# node, not openssl: node:24.23.0-slim carries no openssl CLI.
 rand_base64() { node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64"))'; }
 rand_url()    { node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("base64url"))'; }
 new_uuid()    { node -e 'process.stdout.write(require("crypto").randomUUID())'; }
