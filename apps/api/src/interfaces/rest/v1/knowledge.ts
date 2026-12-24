@@ -21,6 +21,7 @@ import {
   MutationNotAllowedError,
   loadOntology,
 } from '../../../lib/knowledge/cypher';
+import { toWebWritable } from '../../../lib/web_writable';
 import { toCsv } from '../../../lib/knowledge/csv';
 import { describeOntology, planAndExecuteQuery } from '../../../lib/knowledge/knowledge_query';
 import { applyImport } from '../../../lib/knowledge/import_host_functions';
@@ -723,8 +724,7 @@ const documentDownloadHandler: RequestHandler = async (req, res) => {
       res.setHeader('Content-Disposition', `inline; filename="${doc.description}"`);
     }
 
-    const { Writable } = await import('node:stream');
-    await rs.webStream.pipeTo(Writable.toWeb(res));
+    await rs.webStream.pipeTo(toWebWritable(res));
     return;
   } catch (err) {
     return internalError(res, err);

@@ -1,7 +1,6 @@
-import { Writable } from 'node:stream';
-
 import { Request, RequestHandler } from 'express';
 
+import { toWebWritable } from '../../lib/web_writable';
 import { DocumentService } from '../../services/document';
 import { getIconForUrl } from '../../services/icons';
 import { extractDistinctQueryParams } from './utils';
@@ -56,7 +55,7 @@ const documentDownloadHandler: RequestHandler = async (req, res) => {
     if (req.query.filename) {
       res.setHeader('Content-Disposition', `inline; filename="${req.query.filename}"`);
     }
-    const webstream = await rs?.webStream?.pipeTo(Writable.toWeb(res));
+    const webstream = await rs?.webStream?.pipeTo(toWebWritable(res));
     return res.status(200).send(webstream);
   } catch (err) {
     // The error stays server-side: it names storage keys and internals to a

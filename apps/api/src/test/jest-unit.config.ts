@@ -1,3 +1,5 @@
+import { esmOnlyTransform, transformIgnorePatternsFor } from './esm_only_dependencies';
+
 // eslint-disable-next-line local-rules/bottom-exports
 export default {
   // Automatically clear mock calls and instances between every test
@@ -31,7 +33,11 @@ export default {
   // Transpile only: types are owned by `pnpm code:type-check`, and per-worker
   // type-checking was most of each suite's fixed cost.
   preset: 'ts-jest',
-  transform: { '^.+\\.tsx?$': ['ts-jest', { isolatedModules: true, diagnostics: false }] },
+  transform: {
+    '^.+\\.tsx?$': ['ts-jest', { isolatedModules: true, diagnostics: false }],
+    ...esmOnlyTransform,
+  },
+  transformIgnorePatterns: transformIgnorePatternsFor(),
   testEnvironment: 'node',
 
   // Sources before compiled output. The preset's default order tries `.js`

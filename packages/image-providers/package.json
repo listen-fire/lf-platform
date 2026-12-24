@@ -4,7 +4,7 @@
   "version": "0.16.13",
   "description": "Image generation behind the model map (OpenAI, Gemini). The vendor SDKs are optional peers loaded on first use; the environment and the host answers (usage recording, token counting) are passed in as @listen-fire/model-providers' ModelHost.",
   "engines": {
-    "node": "22.23.4"
+    "node": "24.23.0"
   },
   "scripts": {
     "code:type-check": "tsc --pretty --noEmit",
@@ -31,7 +31,7 @@
   "devDependencies": {
     "@google/genai": "^2.24.0",
     "@types/jest": "29.5.14",
-    "@types/node": "20.16.5",
+    "@types/node": "24.19.5",
     "movement-engine": "catalog:",
     "openai": "5.22.0",
     "typescript": "5.5.4",

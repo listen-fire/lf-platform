@@ -10,6 +10,8 @@ The same procedure applies wherever the installation runs, because every deploym
 
 **Read the release notes in [CHANGELOG.md](../CHANGELOG.md) for every tag between the one you are on and the one you are going to.** Releases are cumulative but their notes are not: a required environment variable introduced in `v0.2.0` still applies when you jump from `v0.1.0` to `v0.3.0`.
 
+**A self built api needs Node 24.20 or later from the release that moves the images to Node 24.23.0** (your own Dockerfile, a buildpack, a VM); the published images already carry it.
+
 **Know which version you are on.** `curl -s http://localhost:8081/healthz/workers` reports it as `version`, and the web UI shows it under Settings → About.
 
 ## 1. Snapshot the database

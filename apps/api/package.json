@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "version": "1.0.0",
   "engines": {
-    "node": "22.23.4"
+    "node": "24.23.0"
   },
   "prettier": "./prettier.js",
   "prisma": {
@@ -184,12 +184,11 @@
     "@types/lodash": "4.17.7",
     "@types/mime": "4.0.0",
     "@types/mustache": "4.2.6",
-    "@types/node": "20.16.5",
+    "@types/node": "24.19.5",
     "@types/object-hash": "3.0.6",
     "@types/pg": "8.11.9",
     "@types/react": "18.3.18",
     "@types/react-dom": "18.3.5",
-    "@types/react-world-flags": "1.4.5",
     "@types/redis-info": "3.0.3",
     "@types/sax": "1.2.7",
     "@types/tmp": "0.2.6",
@@ -198,10 +197,9 @@
     "@types/yauzl-promise": "4.0.1",
     "arcsecond": "^5.0.0",
     "axios": "1.20.0",
-    "better-sqlite3": "^11.7.0",
+    "better-sqlite3": "^12.11.1",
     "bottleneck": "2.19.5",
     "canvas": "^3.2.1",
-    "cheerio": "1.0.0",
     "clime": "0.5.16",
     "cookie-parser": "^1.4.7",
     "cors": "2.8.5",
@@ -259,7 +257,6 @@
     "quickjs-emscripten": "^0.32.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "react-world-flags": "1.6.0",
     "resolve-tspaths": "0.8.19",
     "rimraf": "5.0.10",
     "runtypes": "6.7.0",
@@ -283,7 +280,7 @@
     "zod": "4.1.12"
   },
   "optionalDependencies": {
-    "files-s3": "npm:@listen-fire/files-s3@0.12.8",
-    "ocr-google": "npm:@listen-fire/ocr-google@0.12.6"
+    "files-s3": "npm:@listen-fire/files-s3@0.12.9",
+    "ocr-google": "npm:@listen-fire/ocr-google@0.12.7"
   }
 }
